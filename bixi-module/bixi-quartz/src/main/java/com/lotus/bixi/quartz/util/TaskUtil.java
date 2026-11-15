@@ -264,7 +264,7 @@ public class TaskUtil {
 
 	private IllegalStateException schedulerFailure(String action, SchedulerException failure) {
 		log.error("{}失败", action, failure);
-		return new IllegalStateException(action + "失败: " + failure.getMessage(), failure);
+		return new IllegalStateException(action + "失败", failure);
 	}
 
 	/**

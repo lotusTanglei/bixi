@@ -195,13 +195,13 @@ rabbit_docker exec "$rabbit_test_mysql_container" sh -c \
 
 # Compile the selected module without touching unrelated dirty test sources in the reactor.
 mvn -Pcloud -pl bixi-common/bixi-common-mq -am -Dmaven.test.skip=true package
-mvn -pl bixi-common/bixi-common-mq \
+mvn -pl bixi-common/bixi-common-mq -am \
   -Dtest=RabbitOwnerEndpointIntegrationTest,RabbitInboxListenerTest \
   -Dsurefire.failIfNoSpecifiedTests=false test
 
 # Keep the broker-restart assertion across separate JVMs: seed a durable queue,
 # restart the actual broker container, then start a fresh consumer process.
-mvn -pl bixi-common/bixi-common-mq \
+mvn -pl bixi-common/bixi-common-mq -am \
   -Dtest=RabbitBrokerRestartIntegrationTest#seedDurableMessageBeforeExternalBrokerRestart \
   -Dsurefire.failIfNoSpecifiedTests=false test
 rabbit_test_broker_port_before_restart="$rabbit_test_broker_port"
@@ -223,7 +223,7 @@ if [[ "$rabbit_test_broker_ready" != true ]]; then
 fi
 export RELIABLE_RABBIT_TEST_PORT="$rabbit_test_broker_port"
 echo "RabbitMQ broker restart ready: ${rabbit_test_broker_port_before_restart} -> ${rabbit_test_broker_port}"
-mvn -pl bixi-common/bixi-common-mq \
+mvn -pl bixi-common/bixi-common-mq -am \
   -Dtest=RabbitBrokerRestartIntegrationTest#consumeDurableMessageAfterExternalBrokerRestart \
   -Dsurefire.failIfNoSpecifiedTests=false test
 
@@ -235,12 +235,12 @@ mvn -Pcloud -pl bixi-module/bixi-workflow-biz -am \
 
 # Commit the target business transaction, stop the consumer JVM before manual ack,
 # then prove a fresh JVM acknowledges the broker redelivery without rerunning the handler.
-RELIABLE_RABBIT_ACK_PHASE=seed mvn -pl bixi-common/bixi-common-mq \
+RELIABLE_RABBIT_ACK_PHASE=seed mvn -pl bixi-common/bixi-common-mq -am \
   -Dtest=RabbitAckCrashIntegrationTest#seedPersistentDelivery \
   -Dsurefire.failIfNoSpecifiedTests=false -DforkCount=0 test
 
 rabbit_ack_worker_log="$(mktemp "${TMPDIR:-/tmp}/bixi-rabbit-ack-crash.XXXXXX.log")"
-RELIABLE_RABBIT_ACK_PHASE=hold mvn -pl bixi-common/bixi-common-mq \
+RELIABLE_RABBIT_ACK_PHASE=hold mvn -pl bixi-common/bixi-common-mq -am \
   -Dtest=RabbitAckCrashIntegrationTest#processWaitsAfterCommitBeforeManualAck \
   -Dsurefire.failIfNoSpecifiedTests=false -DforkCount=0 test >"$rabbit_ack_worker_log" 2>&1 &
 rabbit_ack_worker_pid=$!
@@ -272,7 +272,7 @@ kill -KILL "$rabbit_ack_worker_pid" 2>/dev/null || true
 wait "$rabbit_ack_worker_pid" 2>/dev/null || true
 rabbit_ack_worker_pid=""
 
-RELIABLE_RABBIT_ACK_PHASE=resume mvn -pl bixi-common/bixi-common-mq \
+RELIABLE_RABBIT_ACK_PHASE=resume mvn -pl bixi-common/bixi-common-mq -am \
   -Dtest=RabbitAckCrashIntegrationTest#freshConsumerAcknowledgesRedeliveryWithoutRepeatingBusinessEffect \
   -Dsurefire.failIfNoSpecifiedTests=false -DforkCount=0 test
 

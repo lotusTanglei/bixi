@@ -1,4 +1,4 @@
-package com.lotus.bixi.upms.notification;
+package com.lotus.bixi.upms.api.dto;
 
 import com.lotus.bixi.upms.api.constant.NoticeChannel;
 

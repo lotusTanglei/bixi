@@ -35,7 +35,7 @@ test('full application restart gates each requested mode before creating its rep
 	const source = await readFile(resolve(root, 'scripts/test-full-application-restart.sh'), 'utf8');
 	assert.match(source, /scripts\/local-test-preflight\.sh/);
 	assert.match(source, /BIXI_LOCAL_PREFLIGHT_SKIP/);
-	assert.match(source, /for mode in "\$\{modes\[@\]\}"/);
+	assert.match(source, /for mode in "\$\{(?:modes|requested_modes)\[@\]\}"/);
 	const preflight = source.indexOf('scripts/local-test-preflight.sh');
 	const reportDirectory = source.indexOf('mkdir -p "${RUN_DIR}"');
 	assert.ok(preflight !== -1 && reportDirectory !== -1 && preflight < reportDirectory,
@@ -62,7 +62,7 @@ test('a low-memory local preflight stops a disposable harness before docker run'
 case "$1 $2" in
   "info --format") printf '1073741824\\n' ;;
   "compose version") printf 'Docker Compose version v5\\n' ;;
-  "ps --format") printf '' ;;
+  "ps --all") printf '' ;;
   "system df") printf '' ;;
   "run --detach") touch "${marker}"; exit 99 ;;
   *) exit 1 ;;

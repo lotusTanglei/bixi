@@ -44,6 +44,12 @@ test('process restart script bounds the preflight and records an observed recove
 	assert.match(script, /not an SLO/);
 });
 
+test('restart worker and recovery tests resolve the common MQ reactor dependencies', () => {
+	const invocations = script.match(/(?:^|\n)RELIABLE_RABBIT_PROCESS_PHASE=[^\n]+/g) ?? [];
+	assert.equal(invocations.length, 2, invocations.join('\n'));
+	for (const invocation of invocations) assert.match(invocation, /mvn -pl bixi-common\/bixi-common-mq -am /, invocation);
+});
+
 test('cleanup is limited to the temporary database created by this invocation', () => {
 	assert.match(script, /bixi-workflow-process-restart-mysql-\$\$/);
 	assert.match(script, /bixi-workflow-process-restart-mysql-\$\$-\$\(openssl rand -hex 6\)/);

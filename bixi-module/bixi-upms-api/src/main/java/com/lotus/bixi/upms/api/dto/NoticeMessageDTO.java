@@ -46,4 +46,10 @@ public class NoticeMessageDTO implements Serializable {
     @Schema(description = "通告对象ID（逗号分隔）")
     private String targetIds;
 
+    /** Optional A3 reconciliation target; absent means notify all recipients. */
+    private Long recipientId;
+
+    /** Optional stable A2/A3 event identity used by controlled retries. */
+    private String eventId;
+
 }

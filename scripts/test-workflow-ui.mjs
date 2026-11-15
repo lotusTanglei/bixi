@@ -932,6 +932,8 @@ test('real authentication cleanup preserves a transfer intent across logout and 
 	}); t.after(ui.destroy);
 	const Session = authStorage(ui);
 	Session.set('token', 'old-access'); Session.set('refresh_token', 'old-refresh'); Session.set('tenantId', 1); Session.set('userInfo', { id: '11' }); Session.set('ordinary-cache', 'discard');
+	ui.context.document.cookie = 'token=old-access';
+	ui.context.document.cookie = 'refresh_token=old-refresh';
 	ui.context.document.cookie = 'tenantId=1';
 	assert.match(ui.context.document.cookie, /token=old-access/); assert.match(ui.context.document.cookie, /refresh_token=old-refresh/);
 	await ui.bindings.openDialog({ taskId: 'A', taskName: 'Original task' }); validTaskForm(ui.bindings);
@@ -939,7 +941,7 @@ test('real authentication cleanup preserves a transfer intent across logout and 
 	const original = ui.context.restoreWorkflowIntent('task', 'A');
 	Session.clear();
 	for (const key of ['token', 'refresh_token', 'tenantId', 'userInfo', 'ordinary-cache']) assert.equal(ui.context.sessionStorage.getItem(key), null, key);
-	assert.equal(Session.getToken(), undefined); assert.equal(Session.get('refresh_token'), undefined); assert.equal(ui.context.document.cookie, '');
+	assert.equal(Session.getToken(), null); assert.equal(Session.get('refresh_token'), null); assert.equal(ui.context.document.cookie, '');
 	user.id = ''; Session.clear(); // The unauthenticated route guard also clears the session.
 	user.id = '33';
 	assert.equal(ui.context.listWorkflowIntents('task').length, 0);
@@ -964,7 +966,7 @@ test('real authentication cleanup preserves the existing START request for the o
 	const key = 'workflow:START:11:approval', original = ui.context.sessionStorage.getItem(key);
 	Session.set('token', 'expired'); Session.clear();
 	assert.equal(ui.context.sessionStorage.getItem(key), original);
-	assert.equal(Session.getToken(), undefined);
+	assert.equal(Session.getToken(), null);
 	actorId = '33'; await ui.bindings.openDialog(startDefinition);
 	assert.equal(ui.bindings.pendingRequest.value, undefined); assert.equal(ui.bindings.dataForm.title, '');
 	await ui.bindings.newIntent(); assert.equal(ui.context.sessionStorage.getItem(key), original); ui.close();

@@ -2,6 +2,7 @@ name: bixi
 
 x-backend-environment: &backend-environment
   TZ: ${TIME_ZONE:-Asia/Shanghai}
+  JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Djava.io.tmpdir=/tmp/}
   WORKFLOW_ENABLED: ${WORKFLOW_ENABLED:-false}
   WORKFLOW_SCHEMA_UPDATE: ${WORKFLOW_SCHEMA_UPDATE:-false}
   WORKFLOW_ASYNC_EXECUTOR_ACTIVATE: ${WORKFLOW_ASYNC_EXECUTOR_ACTIVATE:-true}
@@ -14,6 +15,7 @@ x-backend-environment: &backend-environment
   NOTICE_WEBHOOK_ENABLED: ${NOTICE_WEBHOOK_ENABLED:-false}
   NOTICE_WEBHOOK_ENDPOINT: ${NOTICE_WEBHOOK_ENDPOINT:-}
   NOTICE_WEBHOOK_BEARER_TOKEN: ${NOTICE_WEBHOOK_BEARER_TOKEN:-}
+  NOTICE_WEBHOOK_SIGNING_SECRET: ${NOTICE_WEBHOOK_SIGNING_SECRET:-}
   NOTICE_EMAIL_ENABLED: ${NOTICE_EMAIL_ENABLED:-false}
   NOTICE_EMAIL_ENDPOINT: ${NOTICE_EMAIL_ENDPOINT:-}
   NOTICE_EMAIL_API_KEY: ${NOTICE_EMAIL_API_KEY:-}
@@ -275,7 +277,7 @@ services:
       NACOS_HOST: nacos
       NACOS_PORT: 8848
       NACOS_NAMESPACE: ${NACOS_NAMESPACE:-bixi}
-      JAVA_OPTS: ${AUTH_JAVA_OPTS:--Xms192m -Xmx384m}
+      JAVA_OPTS: ${AUTH_JAVA_OPTS:--Xms192m -Xmx384m -Djava.io.tmpdir=/tmp/}
     depends_on:
       redis:
         condition: service_healthy
@@ -514,7 +516,7 @@ services:
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
       GENERATOR_ENABLED: ${GENERATOR_ENABLED:-true}
       GENERATOR_PROJECT_ROOT: /data/generator-output
-      JAVA_OPTS: ${SINGLE_JAVA_OPTS:--Xms384m -Xmx768m}
+      JAVA_OPTS: ${SINGLE_JAVA_OPTS:--Xms384m -Xmx768m -Djava.io.tmpdir=/tmp/}
     volumes:
       - upms-files:/data/files
       - ${GENERATOR_OUTPUT_PATH:-generator-output}:/data/generator-output

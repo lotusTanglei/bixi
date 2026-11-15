@@ -387,3 +387,59 @@ CREATE TABLE `sys_user_notice` (
   KEY `idx_sys_user_notice_delivery` (`notice_id`, `delivery_status`, `del_flag`) USING BTREE,
   KEY `sys_user_notice_del_flag` (`del_flag`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='用户消息关联表';
+
+-- ----------------------------
+-- Table structure for sys_notice_delivery_ledger
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_notice_delivery_ledger`;
+CREATE TABLE `sys_notice_delivery_ledger` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `tenant_id` bigint NOT NULL COMMENT '租户ID',
+  `notice_id` bigint NOT NULL COMMENT '通知ID',
+  `channel` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '投递渠道',
+  `recipient_id` bigint NOT NULL COMMENT '收件人ID',
+  `recipient_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '收件人地址摘要',
+  `event_id` varchar(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '稳定事件ID',
+  `payload_sha256` char(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '正文摘要',
+  `state` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'PENDING' COMMENT '台账状态',
+  `attempt_count` int NOT NULL DEFAULT 0 COMMENT '尝试次数',
+  `first_attempt_at` datetime DEFAULT NULL,
+  `last_attempt_at` datetime DEFAULT NULL,
+  `error_category` varchar(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,
+  `last_error` varchar(500) DEFAULT NULL COMMENT '脱敏错误文本',
+  `reconciled_at` datetime DEFAULT NULL,
+  `reconciled_by` bigint DEFAULT NULL,
+  `reconciliation_reason` varchar(500) DEFAULT NULL,
+  `create_by` bigint DEFAULT NULL,
+  `update_by` bigint DEFAULT NULL,
+  `create_time` datetime DEFAULT NULL,
+  `update_time` datetime DEFAULT NULL,
+  `del_flag` char(1) DEFAULT '0',
+  `status` char(1) DEFAULT '0',
+  `data_status` char(1) DEFAULT '0',
+  `remark` varchar(500) DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_notice_delivery_ledger_event` (`event_id`),
+  KEY `idx_notice_delivery_ledger_tenant_state` (`tenant_id`,`state`,`last_attempt_at`),
+  KEY `idx_notice_delivery_ledger_notice` (`tenant_id`,`notice_id`,`channel`,`recipient_id`),
+  CONSTRAINT `chk_notice_delivery_ledger_state` CHECK (`state` IN ('PENDING','SENT','FAILED','UNKNOWN')),
+  CONSTRAINT `chk_notice_delivery_ledger_attempts` CHECK (`attempt_count` >= 0 AND `attempt_count` <= 3)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='通知外部投递台账';
+
+-- ----------------------------
+-- Table structure for sys_notice_delivery_ledger_transition
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_notice_delivery_ledger_transition`;
+CREATE TABLE `sys_notice_delivery_ledger_transition` (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `tenant_id` bigint NOT NULL COMMENT '租户ID',
+  `event_id` varchar(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '稳定事件ID',
+  `from_state` varchar(16) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '原状态',
+  `to_state` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '新状态',
+  `attempt_count` int NOT NULL DEFAULT 0 COMMENT '尝试次数',
+  `actor_id` bigint DEFAULT NULL COMMENT '操作人，系统变更为空',
+  `reason` varchar(500) DEFAULT NULL COMMENT '脱敏变更原因',
+  `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '变更时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_notice_delivery_transition_event` (`tenant_id`,`event_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='通知投递状态不可变转换审计';

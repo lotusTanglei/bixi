@@ -288,6 +288,22 @@ class ChatServiceImplTest {
     }
 
     @Test
+    void providerFailureDoesNotExposeProviderMessage() {
+        when(responseSpec.content()).thenThrow(new IllegalStateException(
+                "https://provider.example/v1?api_key=super-secret request body=token"));
+
+        ChatDTO dto = new ChatDTO();
+        dto.setMessage("provider failure");
+        dto.setSessionId("101");
+
+        assertThatThrownBy(() -> chatService.chat(dto))
+                .isInstanceOf(AiException.class)
+                .hasMessage("AI 对话服务异常")
+                .hasMessageNotContaining("super-secret")
+                .hasMessageNotContaining("provider.example");
+    }
+
+    @Test
     void chatReportsConversationPersistenceWhenInsertReturnsZero() {
         when(responseSpec.content()).thenReturn("answer that must not be reported as complete");
         when(conversationMapper.insert(any(AiConversation.class))).thenReturn(0);
@@ -309,7 +325,9 @@ class ChatServiceImplTest {
         dto.setSessionId("102");
 
         assertThatThrownBy(() -> chatService.streamChat(dto).collectList().block())
-                .isInstanceOf(com.lotus.bixi.ai.api.exception.AiException.class);
+                .isInstanceOf(com.lotus.bixi.ai.api.exception.AiException.class)
+                .hasMessage("AI 流式对话异常")
+                .hasMessageNotContaining("provider disconnected");
 
         var conversation = org.mockito.ArgumentCaptor.forClass(AiConversation.class);
         verify(conversationMapper).insert(conversation.capture());

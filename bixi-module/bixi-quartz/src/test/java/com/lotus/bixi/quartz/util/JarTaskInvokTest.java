@@ -25,4 +25,17 @@ class JarTaskInvokTest {
 			.isInstanceOf(TaskException.class)
 			.hasMessageContaining("非零状态");
 	}
+
+	@Test
+	void doesNotExposeChildProcessOutputInTheFailureMessage() throws Exception {
+		Path script = tempDirectory.resolve("secret.jar");
+		// The file only needs to exist; the java launcher will reject it and may
+		// produce a diagnostic containing the path. That path must stay server-side.
+		Files.writeString(script, "not a jar");
+		SysJob job = SysJob.builder().name("jar-output-job").executePath(script.toString()).build();
+
+		assertThatThrownBy(() -> new JarTaskInvok().invokMethod(job))
+			.isInstanceOf(TaskException.class)
+			.hasMessageNotContaining(script.toString());
+	}
 }

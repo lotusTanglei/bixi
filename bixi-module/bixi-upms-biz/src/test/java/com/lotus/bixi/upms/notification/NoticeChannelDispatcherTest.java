@@ -3,7 +3,10 @@ package com.lotus.bixi.upms.notification;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lotus.bixi.common.core.context.TenantContextHolder;
 import com.lotus.bixi.upms.api.constant.NoticeChannel;
+import com.lotus.bixi.upms.api.dto.NoticeChannelRequest;
+import com.lotus.bixi.upms.api.dto.NoticeChannelResult;
 import com.lotus.bixi.upms.api.entity.SysUser;
+import com.lotus.bixi.upms.api.service.NoticeChannelSender;
 import com.lotus.bixi.upms.service.SysUserService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +37,7 @@ class NoticeChannelDispatcherTest {
         properties.getChannels().getWebhook().setEnabled(true);
         properties.getChannels().getWebhook().setEndpoint("https://hooks.example.test/bixi");
         properties.getChannels().getWebhook().setBearerToken("hook-secret");
+        properties.getChannels().getWebhook().setSigningSecret("webhook-test-signing-secret");
         RecordingHttpClient http = new RecordingHttpClient(204);
         NoticeChannelSender sender = new WebhookNoticeChannelSender(properties, http, new ObjectMapper());
         SysUserService users = mock(SysUserService.class);
@@ -104,6 +108,7 @@ class NoticeChannelDispatcherTest {
         NoticeChannelProperties properties = new NoticeChannelProperties();
         properties.getChannels().getWebhook().setEnabled(true);
         properties.getChannels().getWebhook().setEndpoint("https://hooks.example.test/bixi");
+        properties.getChannels().getWebhook().setSigningSecret("webhook-test-signing-secret");
         RecordingHttpClient http = new RecordingHttpClient(503);
         NoticeChannelSender sender = new WebhookNoticeChannelSender(properties, http, new ObjectMapper());
 
@@ -111,6 +116,21 @@ class NoticeChannelDispatcherTest {
 
         assertThat(result.delivered()).isFalse();
         assertThat(result.code()).isEqualTo("HTTP_503");
+    }
+
+    @Test
+    void missingHttpResponseIsClassifiedAsAmbiguousTransportFailure() {
+        NoticeChannelProperties properties = new NoticeChannelProperties();
+        properties.getChannels().getWebhook().setEnabled(true);
+        properties.getChannels().getWebhook().setEndpoint("https://hooks.example.test/bixi");
+        properties.getChannels().getWebhook().setSigningSecret("webhook-test-signing-secret");
+        NoticeChannelSender sender = new WebhookNoticeChannelSender(properties,
+                (uri, body, headers, timeout) -> null, new ObjectMapper());
+
+        NoticeChannelResult result = sender.send(request(NoticeChannel.WEBHOOK));
+
+        assertThat(result.delivered()).isFalse();
+        assertThat(result.code()).isEqualTo("HTTP_ERROR");
     }
 
     @Test
@@ -128,6 +148,7 @@ class NoticeChannelDispatcherTest {
             properties.getChannels().getWebhook().setEnabled(true);
             properties.getChannels().getWebhook().setEndpoint(
                     "http://127.0.0.1:" + server.getAddress().getPort() + "/hook");
+            properties.getChannels().getWebhook().setSigningSecret("webhook-test-signing-secret");
             NoticeChannelSender sender = new WebhookNoticeChannelSender(properties,
                     new JdkNoticeHttpClient(), new ObjectMapper());
 
@@ -294,7 +315,7 @@ class NoticeChannelDispatcherTest {
     }
 
     private static NoticeChannelRequest request(NoticeChannel channel) {
-        return new NoticeChannelRequest(channel, 7L, 99L, "hello", "body");
+        return new NoticeChannelRequest(channel, 7L, 99L, 22L, "hello", "body");
     }
 
     private static SysUser user(Long id, Long tenantId) {

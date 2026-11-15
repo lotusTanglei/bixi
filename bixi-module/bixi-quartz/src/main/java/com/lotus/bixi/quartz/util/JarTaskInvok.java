@@ -59,8 +59,13 @@ public class JarTaskInvok implements TaskInvok {
 			}
 			String capturedOutput = output.get(10, TimeUnit.SECONDS);
 			if (process.exitValue() != 0) {
+				// A child process can print credentials, signed URLs or request bodies.
+				// Keep the client-facing history stable and record only bounded metadata;
+				// never copy arbitrary process output into the API error or DB row.
+				log.warn("定时任务JAR以非零状态退出, task={}, exitCode={}, outputLength={}",
+					sysJob.getName(), process.exitValue(), capturedOutput.length());
 				throw new TaskException("定时任务JAR以非零状态退出(" + process.exitValue() + "),任务:"
-					+ sysJob.getName() + ",输出:" + capturedOutput);
+					+ sysJob.getName());
 			}
 		}
 		catch (TaskException ex) {
@@ -71,8 +76,9 @@ public class JarTaskInvok implements TaskInvok {
 			throw new TaskException("定时任务JAR执行被中断,任务:" + sysJob.getName());
 		}
 		catch (Exception e) {
-			log.error("定时任务jar反射执行异常,执行任务：{}", sysJob.getExecutePath(), e);
-			throw new TaskException("定时任务jar反射执行异常,执行任务：" + sysJob.getExecutePath());
+			log.error("定时任务JAR执行失败, task={}, errorType={}", sysJob.getName(),
+				e.getClass().getSimpleName(), e);
+			throw new TaskException("定时任务JAR执行失败,任务:" + sysJob.getName());
 		}
 		finally {
 			if (process != null && process.isAlive()) {

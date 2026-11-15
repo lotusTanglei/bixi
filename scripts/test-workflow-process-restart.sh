@@ -176,7 +176,7 @@ export MYSQL_ROOT_PASSWORD="$restart_mysql_password"
 mvn -pl bixi-common/bixi-common-mq -am -Dmaven.test.skip=true package
 
 echo 'Starting an isolated worker JVM and waiting for a persisted kill marker.'
-RELIABLE_RABBIT_PROCESS_PHASE=hold mvn -pl bixi-common/bixi-common-mq \
+RELIABLE_RABBIT_PROCESS_PHASE=hold mvn -pl bixi-common/bixi-common-mq -am \
   -Dtest=RabbitProcessRestartIntegrationTest#workerProcessWaitsAfterBusinessWriteBeforeCommit \
   -Dsurefire.failIfNoSpecifiedTests=false -DforkCount=0 test >"${TMPDIR:-/tmp}/bixi-workflow-process-restart-worker.log" 2>&1 &
 worker_pid=$!
@@ -216,7 +216,7 @@ restart_recovery_started_ms="$(restart_now_millis)"
 kill -KILL "$worker_pid" 2>/dev/null || true
 wait "$worker_pid" 2>/dev/null || true
 
-RELIABLE_RABBIT_PROCESS_PHASE=resume mvn -pl bixi-common/bixi-common-mq \
+RELIABLE_RABBIT_PROCESS_PHASE=resume mvn -pl bixi-common/bixi-common-mq -am \
   -Dtest=RabbitProcessRestartIntegrationTest#freshWorkerRecoversTheRolledBackBusinessTransaction \
   -Dsurefire.failIfNoSpecifiedTests=false -DforkCount=0 test
 

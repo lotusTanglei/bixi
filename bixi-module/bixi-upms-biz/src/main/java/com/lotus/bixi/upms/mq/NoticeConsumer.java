@@ -60,7 +60,15 @@ public class NoticeConsumer {
             Long noticeId = noticeDTO.getNoticeId() != null
                     ? noticeDTO.getNoticeId()
                     : createNoticeFromDto(noticeDTO).getId();
-            notifier.notifyRecipients(noticeId);
+            if (noticeDTO.getRecipientId() == null && noticeDTO.getEventId() == null) {
+                // A normal cloud publication fans out to every recipient. Keep the
+                // one-argument entry point for that path; the three-argument form
+                // is reserved for a single, explicitly reconciled event.
+                notifier.notifyRecipients(noticeId);
+            }
+            else {
+                notifier.notifyRecipients(noticeId, noticeDTO.getRecipientId(), noticeDTO.getEventId());
+            }
         }
         finally {
             if (previousTenant == null) TenantContextHolder.clear();

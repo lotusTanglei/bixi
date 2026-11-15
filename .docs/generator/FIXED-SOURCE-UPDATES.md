@@ -2,6 +2,8 @@
 
 在线模板更新只用于安装经过固定 revision 和摘要校验的模板包，不是动态模板市场。功能默认关闭；未配置完整可信来源时，服务端拒绝检查和安装。
 
+模板作者可先按[可复现模板贡献](TEMPLATE_CONTRIBUTIONS.md)进行离线只读预检。兼容性与许可证放在独立 `contribution.json` sidecar，运行时 Manifest 格式保持不变。SHA-256 摘要校验不是数字签名；作者 sidecar 中的主机白名单也不能代替部署方的可信来源配置。
+
 ## 来源目录
 
 配置 `online-url=https://templates.example/bixi`、revision 为完整 40 位小写 Git 提交哈希时，服务端只访问：

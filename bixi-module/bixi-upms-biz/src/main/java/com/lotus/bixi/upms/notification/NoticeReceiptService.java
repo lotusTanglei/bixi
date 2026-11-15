@@ -34,7 +34,7 @@ public class NoticeReceiptService {
         try {
             status = normalizeStatus(receipt.getStatus());
         } catch (IllegalArgumentException invalid) {
-            return NoticeReceiptResult.rejected("INVALID_STATUS", invalid.getMessage());
+            return NoticeReceiptResult.rejectedUnknown("INVALID_STATUS", invalid.getMessage());
         }
 
         SysUserNotice row = findRecipient(receipt);

@@ -42,7 +42,7 @@ tables = "\n".join(
 )
 constraints = "\n".join(
     re.search(r"ALTER TABLE \w+\s+ADD CONSTRAINT " + name + r"\b[^;]*;", constraint_sql)[0]
-    for name in ("uk_menu_perm", "chk_menu_visible", "fk_role_menu_role", "fk_role_menu_menu")
+    for name in ("uk_menu_tenant_perm", "chk_menu_visible", "fk_role_menu_role", "fk_role_menu_menu")
 )
 parent = next(line for line in seed if line.startswith("INSERT INTO sys_menu ")
               and "VALUES (5000," in line)

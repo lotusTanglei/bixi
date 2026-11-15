@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
 import { createCipheriv, createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import process from 'node:process';
 
 const root = new URL('..', import.meta.url);
@@ -113,6 +114,7 @@ const auditLogs = await waitForAuditLogs(token, auditBefore, marker);
 state.checks.push({ name: 'parent-child write audit logs', status: 'passed', details: auditLogs });
 state.finishedAt = new Date().toISOString();
 state.result = 'passed';
+await mkdir(dirname(output), { recursive: true });
 await writeFile(output, `${JSON.stringify(state, null, 2)}\n`, { flag: 'w' });
 console.log(JSON.stringify(state, null, 2));
 

@@ -30,7 +30,7 @@ function runPreflight(args, env = {}) {
 test('local preflight is read-only, bounded, and exposes the resource controls', () => {
 	assert.match(script, /'docker', 'info', '--format'/);
 	assert.match(script, /'docker', 'compose', 'version'/);
-	assert.match(script, /'docker', 'ps', '--format'/);
+	assert.match(script, /'docker', 'ps', '--all', '--format'/);
 	assert.match(script, /timeout=timeout/);
 	assert.match(script, /BIXI_LOCAL_PREFLIGHT_MIN_FREE_GIB/);
 	assert.match(script, /BIXI_LOCAL_PREFLIGHT_MIN_DOCKER_GIB/);
@@ -116,7 +116,7 @@ test('Docker memory threshold can be evaluated with a fake read-only CLI', async
 case "$1 $2" in
   "info --format") printf '4294967296\\n' ;;
   "compose version") printf 'Docker Compose version v5\\n' ;;
-  "ps --format") printf '' ;;
+  "ps --all") printf '' ;;
   *) exit 1 ;;
 esac
 `);
@@ -141,7 +141,7 @@ test('Docker storage pressure is reported without blocking a compatible local mo
 case "$1 $2" in
   "info --format") printf '8589934592\\n' ;;
   "compose version") printf 'Docker Compose version v5\\n' ;;
-  "ps --format") printf '' ;;
+  "ps --all") printf '' ;;
   "system df") printf '%s\\n' '{"Type":"Local Volumes","Size":"47.99GB","Reclaimable":"45.1GB (93%)","Active":"41","TotalCount":"268"}' '{"Type":"Build Cache","Size":"11.21GB","Reclaimable":"8.109GB","Active":"0","TotalCount":"120"}' ;;
   *) exit 1 ;;
 esac
@@ -168,7 +168,7 @@ test('unavailable Docker storage reporting is non-fatal and visible', async () =
 case "$1 $2" in
   "info --format") printf '8589934592\\n' ;;
   "compose version") printf 'Docker Compose version v5\\n' ;;
-  "ps --format") printf '' ;;
+  "ps --all") printf '' ;;
   "system df") exit 1 ;;
   *) exit 1 ;;
 esac
@@ -194,7 +194,7 @@ test('mode conflict warnings are scoped to Bixi Compose projects', async () => {
 case "$1 $2" in
   "info --format") printf '8589934592\\n' ;;
   "compose version") printf 'Docker Compose version v5\\n' ;;
-  "ps --format") printf 'other-project|gateway\\nbixi|single\\nbixi-check|gateway\\n' ;;
+  "ps --all") printf 'other-project|gateway\\nbixi|single\\nbixi-check|gateway\\n' ;;
   *) exit 1 ;;
 esac
 `);
@@ -219,7 +219,7 @@ test('runtime harnesses can turn a conflicting Bixi mode into a hard local block
 case "$1 $2" in
   "info --format") printf '8589934592\\n' ;;
   "compose version") printf 'Docker Compose version v5\\n' ;;
-  "ps --format") printf 'bixi|single\\nbixi-cloud|gateway\\n' ;;
+  "ps --all") printf 'bixi|single\\nbixi-cloud|gateway\\n' ;;
   *) exit 1 ;;
 esac
 `);

@@ -77,9 +77,9 @@ BEGIN
       FROM bixi_acceptance_menu_seed s
       JOIN sys_menu m ON m.id = s.id
      WHERE NOT (m.parent_id <=> s.parent_id)
-        OR NOT (m.type <=> s.type)
-        OR NOT (m.permission <=> s.permission)
-        OR NOT (m.path <=> s.path);
+        OR NOT (m.type COLLATE utf8mb4_bin <=> s.type COLLATE utf8mb4_bin)
+        OR NOT (m.permission COLLATE utf8mb4_bin <=> s.permission COLLATE utf8mb4_bin)
+        OR NOT (m.path COLLATE utf8mb4_bin <=> s.path COLLATE utf8mb4_bin);
     IF identity_count <> 0 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Acceptance menu ID is occupied by a conflicting identity';
     END IF;
@@ -87,8 +87,10 @@ BEGIN
     SELECT COUNT(*) INTO identity_count
       FROM bixi_acceptance_menu_seed s
       JOIN sys_menu m
-        ON ((s.permission IS NOT NULL AND m.permission = s.permission)
-         OR (s.path IS NOT NULL AND m.path = s.path))
+        ON ((s.permission IS NOT NULL
+              AND m.permission COLLATE utf8mb4_bin = s.permission COLLATE utf8mb4_bin)
+         OR (s.path IS NOT NULL
+              AND m.path COLLATE utf8mb4_bin = s.path COLLATE utf8mb4_bin))
        AND m.id <> s.id;
     IF identity_count <> 0 THEN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Acceptance menu identity is already used by another ID';

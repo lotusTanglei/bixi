@@ -1,4 +1,4 @@
-package com.lotus.bixi.upms.notification;
+package com.lotus.bixi.upms.api.dto;
 
 /** Result persisted by the caller as the recipient delivery outcome. */
 public record NoticeChannelResult(boolean delivered, String code, String message) {

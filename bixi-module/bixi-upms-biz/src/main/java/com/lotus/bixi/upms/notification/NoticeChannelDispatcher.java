@@ -2,7 +2,10 @@ package com.lotus.bixi.upms.notification;
 
 import com.lotus.bixi.common.core.context.TenantContextHolder;
 import com.lotus.bixi.upms.api.constant.NoticeChannel;
+import com.lotus.bixi.upms.api.dto.NoticeChannelRequest;
+import com.lotus.bixi.upms.api.dto.NoticeChannelResult;
 import com.lotus.bixi.upms.api.entity.SysUser;
+import com.lotus.bixi.upms.api.service.NoticeChannelSender;
 import com.lotus.bixi.upms.service.SysUserService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -28,8 +31,17 @@ public class NoticeChannelDispatcher {
         EnumMap<NoticeChannel, NoticeChannelSender> map = new EnumMap<>(NoticeChannel.class);
         if (channelSenders != null) {
             for (NoticeChannelSender sender : channelSenders) {
-                if (sender != null && sender.channel() != null) {
-                    map.put(sender.channel(), sender);
+                if (sender == null) {
+                    throw new IllegalArgumentException("Notice channel provider must not be null");
+                }
+                NoticeChannel channel = sender.channel();
+                if (channel == null || channel == NoticeChannel.IN_APP) {
+                    throw new IllegalArgumentException("Notice provider requires an external channel: " + channel);
+                }
+                NoticeChannelSender previous = map.putIfAbsent(channel, sender);
+                if (previous != null) {
+                    throw new IllegalStateException("Duplicate notice channel providers for " + channel + ": "
+                            + previous.getClass().getName() + " and " + sender.getClass().getName());
                 }
             }
         }
@@ -59,13 +71,16 @@ public class NoticeChannelDispatcher {
         try {
             recipient = userService.getById(recipientId);
         } catch (RuntimeException failure) {
-            log.warn("Could not resolve notice recipient {}", recipientId, failure);
+            // Provider/database exception messages can echo request bodies or
+            // credentials. Keep the log useful without copying arbitrary text.
+            log.warn("Could not resolve notice recipient {}, errorType={}", recipientId,
+                    failure.getClass().getSimpleName());
             return NoticeChannelResult.failed("RECIPIENT_LOOKUP_FAILED", summarize(failure));
         }
         if (recipient == null) {
             return NoticeChannelResult.failed("RECIPIENT_NOT_FOUND", "notice recipient is unavailable");
         }
-        if (recipient.getTenantId() != null && !request.tenantId().equals(recipient.getTenantId())) {
+        if (!request.tenantId().equals(recipient.getTenantId())) {
             return NoticeChannelResult.failed("TENANT_MISMATCH", "notice recipient belongs to another tenant");
         }
 
@@ -74,8 +89,7 @@ public class NoticeChannelDispatcher {
             return NoticeChannelResult.failed("CHANNEL_UNAVAILABLE", "notice channel adapter is unavailable");
         }
         if (!sender.enabled()) {
-            return sender.send(new NoticeChannelRequest(request.channel(), request.tenantId(), request.noticeId(),
-                    recipientId, request.title(), request.content(), null, request.userNoticeId()));
+            return NoticeChannelResult.failed("DISABLED", request.channel() + " delivery is disabled");
         }
         String address = address(request.channel(), recipient);
         if (sender.requiresRecipientAddress() && (address == null || address.isBlank())) {
@@ -86,7 +100,10 @@ public class NoticeChannelDispatcher {
             return sender.send(new NoticeChannelRequest(request.channel(), request.tenantId(), request.noticeId(),
                     recipientId, request.title(), request.content(), address, request.userNoticeId()));
         } catch (RuntimeException failure) {
-            log.warn("Notice {} delivery failed for recipient {}", request.channel(), recipientId, failure);
+            // Provider exceptions may echo request bodies, signed headers or credentials.
+            // Keep the log bounded to a stable type; the caller persists a safe code.
+            log.warn("Notice {} delivery failed for recipient {}, errorType={}", request.channel(), recipientId,
+                    failure.getClass().getSimpleName());
             return NoticeChannelResult.failed("SEND_EXCEPTION", summarize(failure));
         }
     }
@@ -110,6 +127,11 @@ public class NoticeChannelDispatcher {
             message = failure.getClass().getSimpleName();
         }
         message = message.trim();
+        // Preserve ordinary diagnostic text for compatibility, but redact
+        // markers commonly used for secrets, signed bodies and credentials.
+        if (message.matches("(?is).*\\b(secret|signing[-_ ]?secret|signature|authorization|password|token|body|content|payload|credential)\\b.*")) {
+            return failure.getClass().getSimpleName();
+        }
         return message.length() <= 500 ? message : message.substring(0, 500);
     }
 }

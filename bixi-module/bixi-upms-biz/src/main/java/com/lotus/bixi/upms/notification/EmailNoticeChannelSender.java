@@ -2,6 +2,8 @@ package com.lotus.bixi.upms.notification;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lotus.bixi.upms.api.constant.NoticeChannel;
+import com.lotus.bixi.upms.api.dto.NoticeChannelRequest;
+import com.lotus.bixi.upms.api.dto.NoticeChannelResult;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;

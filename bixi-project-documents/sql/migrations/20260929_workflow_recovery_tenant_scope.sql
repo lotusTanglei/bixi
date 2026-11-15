@@ -18,9 +18,9 @@ BEGIN
   ) ENGINE=InnoDB;
 
   INSERT INTO bixi_recovery_tenant_candidates_20260929 (audit_id, tenant_scope)
-  SELECT a.id, CASE JSON_UNQUOTE(JSON_EXTRACT(o.payload_json, '$.tenantScope'))
+  SELECT a.id, CONVERT(CASE JSON_UNQUOTE(JSON_EXTRACT(o.payload_json, '$.tenantScope'))
            WHEN 'default' THEN '1'
-           ELSE JSON_UNQUOTE(JSON_EXTRACT(o.payload_json, '$.tenantScope')) END
+           ELSE JSON_UNQUOTE(JSON_EXTRACT(o.payload_json, '$.tenantScope')) END USING ascii)
     FROM wf_recovery_audit a
     JOIN reliable_outbox o ON o.source_owner = a.owner AND o.event_id = a.event_id
    WHERE (a.tenant_scope IS NULL OR a.tenant_scope = '')
@@ -28,9 +28,9 @@ BEGIN
      AND (JSON_UNQUOTE(JSON_EXTRACT(o.payload_json, '$.tenantScope')) = 'default'
        OR JSON_UNQUOTE(JSON_EXTRACT(o.payload_json, '$.tenantScope')) REGEXP '^[1-9][0-9]{0,18}$')
   UNION ALL
-  SELECT a.id, CASE JSON_UNQUOTE(JSON_EXTRACT(i.payload_json, '$.tenantScope'))
+  SELECT a.id, CONVERT(CASE JSON_UNQUOTE(JSON_EXTRACT(i.payload_json, '$.tenantScope'))
            WHEN 'default' THEN '1'
-           ELSE JSON_UNQUOTE(JSON_EXTRACT(i.payload_json, '$.tenantScope')) END
+           ELSE JSON_UNQUOTE(JSON_EXTRACT(i.payload_json, '$.tenantScope')) END USING ascii)
     FROM wf_recovery_audit a
     JOIN reliable_inbox i ON i.target_owner = a.owner AND i.event_id = a.event_id
    WHERE (a.tenant_scope IS NULL OR a.tenant_scope = '')
@@ -38,30 +38,30 @@ BEGIN
      AND (JSON_UNQUOTE(JSON_EXTRACT(i.payload_json, '$.tenantScope')) = 'default'
        OR JSON_UNQUOTE(JSON_EXTRACT(i.payload_json, '$.tenantScope')) REGEXP '^[1-9][0-9]{0,18}$')
   UNION ALL
-  SELECT a.id, CASE c.tenant_scope WHEN 'default' THEN '1' ELSE c.tenant_scope END
+  SELECT a.id, CONVERT(CASE c.tenant_scope WHEN 'default' THEN '1' ELSE c.tenant_scope END USING ascii)
     FROM wf_recovery_audit a
     JOIN wf_command c ON c.id = a.event_id
    WHERE (a.tenant_scope IS NULL OR a.tenant_scope = '')
      AND (c.tenant_scope = 'default' OR c.tenant_scope REGEXP '^[1-9][0-9]{0,18}$')
   UNION ALL
-  SELECT a.id, CASE t.tenant_scope WHEN 'default' THEN '1' ELSE t.tenant_scope END
+  SELECT a.id, CONVERT(CASE t.tenant_scope WHEN 'default' THEN '1' ELSE t.tenant_scope END USING ascii)
     FROM wf_recovery_audit a
     JOIN wf_business_task t ON t.operation_id = a.event_id
    WHERE (a.tenant_scope IS NULL OR a.tenant_scope = '')
      AND (t.tenant_scope = 'default' OR t.tenant_scope REGEXP '^[1-9][0-9]{0,18}$')
   UNION ALL
-  SELECT a.id, CASE c.tenant_scope WHEN 'default' THEN '1' ELSE c.tenant_scope END
+  SELECT a.id, CONVERT(CASE c.tenant_scope WHEN 'default' THEN '1' ELSE c.tenant_scope END USING ascii)
     FROM wf_recovery_audit a
     JOIN demo_leave_command c ON c.command_id = a.event_id
    WHERE (a.tenant_scope IS NULL OR a.tenant_scope = '')
      AND (c.tenant_scope = 'default' OR c.tenant_scope REGEXP '^[1-9][0-9]{0,18}$')
   UNION ALL
-  SELECT a.id, CAST(b.tenant_id AS CHAR)
+  SELECT a.id, CONVERT(CAST(b.tenant_id AS CHAR) USING ascii)
     FROM wf_recovery_audit a
     JOIN demo_leave_booking b ON b.operation_id = a.event_id
    WHERE (a.tenant_scope IS NULL OR a.tenant_scope = '') AND b.tenant_id > 0
   UNION ALL
-  SELECT a.id, CAST(u.tenant_id AS CHAR)
+  SELECT a.id, CONVERT(CAST(u.tenant_id AS CHAR) USING ascii)
     FROM wf_recovery_audit a
     JOIN sys_user u ON u.id = a.actor_id
    WHERE (a.tenant_scope IS NULL OR a.tenant_scope = '')

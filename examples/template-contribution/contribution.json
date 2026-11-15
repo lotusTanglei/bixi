@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "baseUrl": "https://templates.example.invalid/bixi",
+    "allowedHosts": [
+      "templates.example.invalid"
+    ],
+    "revision": "fb0d1dcf3b19ececf2b1b91cca3933c41be58831",
+    "manifestPath": "manifest.json",
+    "manifestSha256": "ce08ef86ebea4f55fcc25b444a24fe373d85f81faeda3a246f48aa2824a48f6d"
+  },
+  "compatibility": {
+    "bixiVersion": "1.0.0",
+    "javaVersion": 17,
+    "templateEngine": "velocity",
+    "templateEngineVersion": "2.4"
+  },
+  "license": {
+    "spdxId": "MIT",
+    "file": "LICENSE",
+    "sha256": "8c42e2db7399bc063d12c9ef5ace033fad83cf757be08d0cf9c544d4e422222b"
+  }
+}

@@ -158,6 +158,18 @@ class MessageServiceImplTest {
     }
 
     @Test
+    void providerFailureDoesNotExposeProviderMessage() {
+        when(responseSpec.content()).thenThrow(new IllegalStateException(
+                "https://provider.example/v1?api_key=super-secret request body=token"));
+
+        assertThatThrownBy(() -> messageService.sendMessage(message("provider failure")))
+                .isInstanceOf(AiException.class)
+                .hasMessage("AI 消息服务异常")
+                .hasMessageNotContaining("super-secret")
+                .hasMessageNotContaining("provider.example");
+    }
+
+    @Test
     void assistantMessageInsertFailureIsReportedAndRowsCarryTrustedOwner() {
         when(messageMapper.insert(any(AiMessage.class))).thenReturn(1, 0);
         when(responseSpec.content()).thenReturn("answer");

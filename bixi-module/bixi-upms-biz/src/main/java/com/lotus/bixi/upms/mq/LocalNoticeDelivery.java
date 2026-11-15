@@ -17,6 +17,7 @@ public class LocalNoticeDelivery implements NoticeDelivery {
     @Override
     public void deliver(NoticeMessageDTO message) {
         Objects.requireNonNull(message, "message is required");
-        notifier.notifyRecipients(Objects.requireNonNull(message.getNoticeId(), "noticeId is required"));
+        notifier.notifyRecipients(Objects.requireNonNull(message.getNoticeId(), "noticeId is required"),
+                message.getRecipientId(), message.getEventId());
     }
 }

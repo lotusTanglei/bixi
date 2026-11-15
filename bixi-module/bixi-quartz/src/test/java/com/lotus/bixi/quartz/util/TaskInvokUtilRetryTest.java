@@ -79,6 +79,29 @@ class TaskInvokUtilRetryTest {
 		assertThat(records).extracting(SysJobRecord::getAttempt).containsExactly(1, 2);
 	}
 
+	@Test
+	void failureHistoryDoesNotPersistProviderCredentialsOrUrls() {
+		List<SysJobRecord> records = new ArrayList<>();
+		ApplicationEventPublisher publisher = event -> {
+			if (event instanceof SysJobRecordEvent recordEvent) records.add(recordEvent.getSysJobRecord());
+		};
+		SysJobService jobService = mock(SysJobService.class);
+		when(jobService.updateById(any(SysJob.class))).thenReturn(true);
+		TaskInvok invoker = job -> {
+			throw new TaskException("https://provider.example/v1?api_key=super-secret request body=token");
+		};
+		TaskInvokUtil utility = new TaskInvokUtil(publisher, jobService, ignored -> invoker, ignored -> { });
+
+		assertThatThrownBy(() -> utility.invokMethod(job(0, 1), TriggerBuilder.newTrigger().startNow().build(),
+			"sensitive-789", false))
+			.isInstanceOf(IllegalStateException.class);
+
+		assertThat(records).singleElement().extracting(SysJobRecord::getExceptionInfo)
+			.asString()
+			.doesNotContain("super-secret", "provider.example", "request body")
+			.isEqualTo(TaskException.class.getName());
+	}
+
 	private SysJob job(int retryCount, int retryIntervalSeconds) {
 		SysJob job = SysJob.builder()
 			.name("retry-job")

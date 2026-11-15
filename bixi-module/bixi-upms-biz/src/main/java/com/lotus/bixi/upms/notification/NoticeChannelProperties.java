@@ -1,6 +1,8 @@
 package com.lotus.bixi.upms.notification;
 
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -29,23 +31,35 @@ public class NoticeChannelProperties {
     @Data
     public static class Receipt {
         private boolean enabled;
+        @ToString.Exclude
         private String secret;
         private String signatureHeader = "X-Bixi-Notice-Signature";
     }
 
     @Data
     public static class Channels {
-        private HttpChannel webhook = new HttpChannel();
+        private WebhookChannel webhook = new WebhookChannel();
         private HttpChannel email = new HttpChannel();
         private HttpChannel sms = new HttpChannel();
         private HttpChannel wechat = new HttpChannel();
     }
 
     @Data
+    @EqualsAndHashCode(callSuper = true)
+    @ToString(callSuper = true)
+    public static class WebhookChannel extends HttpChannel {
+        /** Required for enabled webhooks. This is distinct from receipt authentication. */
+        @ToString.Exclude
+        private String signingSecret;
+    }
+
+    @Data
     public static class HttpChannel {
         private boolean enabled;
         private String endpoint;
+        @ToString.Exclude
         private String apiKey;
+        @ToString.Exclude
         private String bearerToken;
         private String from;
         private long timeoutMillis = 10_000L;

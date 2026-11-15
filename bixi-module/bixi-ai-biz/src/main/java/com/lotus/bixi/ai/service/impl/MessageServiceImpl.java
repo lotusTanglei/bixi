@@ -73,10 +73,7 @@ public class MessageServiceImpl extends ServiceImpl<AiMessageMapper, AiMessage> 
         userMessage.setContent(filteredContent);
         persistMessage(userMessage);
 
-        String answer = prompt(dto)
-                .user(filteredContent)
-                .call()
-                .content();
+        String answer = callProvider(dto, filteredContent, "AI 消息服务异常");
 
         AiMessage assistantMessage = new AiMessage();
         assistantMessage.setSessionId(dto.getSessionId());
@@ -104,10 +101,7 @@ public class MessageServiceImpl extends ServiceImpl<AiMessageMapper, AiMessage> 
         RagContext ragContext = retrieveContext(dto.getContent(), dto.getDocumentIds());
         String enhancedPrompt = buildRagPrompt(filteredContent, ragContext.context());
 
-        String answer = prompt(dto)
-                .user(enhancedPrompt)
-                .call()
-                .content();
+        String answer = callProvider(dto, enhancedPrompt, "AI RAG 消息服务异常");
 
         List<SourceVO> sources = ragContext.sources();
 
@@ -129,6 +123,20 @@ public class MessageServiceImpl extends ServiceImpl<AiMessageMapper, AiMessage> 
             throw new IllegalArgumentException("消息不能为空");
         }
         sessionService.requireOwnedSession(dto.getSessionId());
+    }
+
+    private String callProvider(MessageDTO dto, String content, String operationError) {
+        try {
+            return prompt(dto).user(content).call().content();
+        }
+        catch (RuntimeException failure) {
+            log.error("{} provider call failed, errorType={}", operationError,
+                    failure == null ? "UNKNOWN_FAILURE" : failure.getClass().getSimpleName());
+            // Provider messages may contain signed URLs, request bodies or
+            // credentials. Keep the public error stable and diagnostic while
+            // retaining the cause only for server-side logs.
+            throw new AiException(operationError, failure);
+        }
     }
 
     /**

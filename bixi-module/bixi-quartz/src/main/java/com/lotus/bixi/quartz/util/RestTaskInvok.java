@@ -105,8 +105,10 @@ public class RestTaskInvok implements TaskInvok {
 			throw new TaskException(ex.getMessage());
 		}
 		catch (Exception e) {
-			log.error("定时任务restTaskInvok异常,执行任务：{}", sysJob.getExecutePath(), e);
-			throw new TaskException("定时任务restTaskInvok业务执行失败,任务：" + sysJob.getExecutePath());
+			log.error("定时任务 REST 调用失败, errorType={}", e.getClass().getSimpleName(), e);
+			// The configured URL may contain a credential-like query parameter. Keep
+			// it out of the client-facing error and the persisted job history.
+			throw new TaskException("定时任务REST调用失败");
 		}
 	}
 

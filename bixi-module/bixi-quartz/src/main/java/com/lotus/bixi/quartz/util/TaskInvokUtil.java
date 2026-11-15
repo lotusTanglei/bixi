@@ -174,8 +174,20 @@ public class TaskInvokUtil {
 	}
 
 	private String exceptionInfo(Throwable failure) {
-		String message = failure.getClass().getName() + ": " + String.valueOf(failure.getMessage());
-		return StrUtil.sub(message, 0, 2000);
+		if (failure == null) {
+			return "UNKNOWN_FAILURE";
+		}
+		String type = failure.getClass().getName();
+		String raw = failure.getMessage();
+		if (raw == null || raw.isBlank()) {
+			return type;
+		}
+		String message = raw.replaceAll("[\\r\\n\\t]+", " ").trim();
+		if (message.isBlank() || message.matches(
+				"(?i).*?(secret|signature|authorization|bearer|token|password|api[-_ ]?key|https?://|request body).*")) {
+			return type;
+		}
+		return StrUtil.sub(type + ": " + message, 0, 2000);
 	}
 
 	@FunctionalInterface

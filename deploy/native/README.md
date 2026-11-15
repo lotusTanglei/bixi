@@ -53,6 +53,17 @@ sha256sum -c SHA256SUMS
 cat BUILD_INFO
 ```
 
+The package verifier also checks that `BUILD_INFO` matches the selected mode,
+that `SHA256SUMS` lists every package file exactly once, and that every digest
+matches the transferred bytes. Run it before copying a package into a release
+directory; it is a local integrity check (L0) and does not certify a target
+environment:
+
+```sh
+sh /path/to/bixi/scripts/verify-release-package.sh single \
+  /path/to/bixi-v1.0.0-single <frozen-40-character-commit>
+```
+
 ## Stage the chosen mode
 
 Use a distinct release directory for every package, such as

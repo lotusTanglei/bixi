@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "revision": "fb0d1dcf3b19ececf2b1b91cca3933c41be58831",
+  "groupName": "bixi-contribution-example",
+  "templates": [
+    {
+      "templateName": "example",
+      "sourcePath": "templates/example.java.vm",
+      "generatorPath": "${apiPath}/src/main/java/${packagePath}/api/dto/${className}Contribution.java",
+      "sha256": "9a59a7e34e3a8f2cb817c1fc2fb3eb4f704f974afbef469a4d1db08e60a99459",
+      "size": 173
+    }
+  ]
+}

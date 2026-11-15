@@ -70,10 +70,7 @@ public class ChatServiceImpl extends ServiceImpl<AiConversationMapper, AiConvers
             String filteredMessage = SensitiveDataFilter.filter(dto.getMessage());
             String sessionId = resolveSessionId(dto);
             ResolvedChatRequest request = resolveRequest(dto);
-            String answer = prompt(request)
-                    .user(filteredMessage)
-                    .call()
-                    .content();
+            String answer = callProvider(request, filteredMessage, "AI 对话服务异常");
             saveConversation(sessionId, filteredMessage, answer, request.model(), "chat", owner.getId(), tenantId,
                     List.of());
             ChatVO vo = new ChatVO();
@@ -84,9 +81,11 @@ public class ChatServiceImpl extends ServiceImpl<AiConversationMapper, AiConvers
             return vo;
         } catch (AccessDeniedException | IllegalArgumentException e) {
             throw e;
+        } catch (AiException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Chat error", e);
-            throw new AiException("AI 对话服务异常: " + e.getMessage(), e);
+            throw new AiException("AI 对话服务异常", e);
         }
     }
 
@@ -123,7 +122,7 @@ public class ChatServiceImpl extends ServiceImpl<AiConversationMapper, AiConvers
                     }
                 })
                 .doOnError(e -> {
-                    log.error("Stream chat error", e);
+                    log.error("Stream chat error, errorType={}", errorType(e));
                     if (conversationSaved.compareAndSet(false, true)) {
                         saveConversation(sessionId, filteredMessage, answerBuilder.toString(), request.model(),
                                 "stream_error", ownerId, tenantId, List.of());
@@ -135,9 +134,10 @@ public class ChatServiceImpl extends ServiceImpl<AiConversationMapper, AiConvers
                                 "stream_cancelled", ownerId, tenantId, List.of());
                     }
                 })
-                .onErrorMap(e -> e instanceof AiException
-                        ? e
-                        : new AiException("AI 流式对话异常: " + e.getMessage(), e));
+                // Provider exceptions can contain signed URLs, request bodies or
+                // credentials. Expose only the stable operation category to the
+                // HTTP caller; the original exception remains in server logs.
+                .onErrorMap(e -> new AiException("AI 流式对话异常", e));
     }
 
     @Override
@@ -158,10 +158,7 @@ public class ChatServiceImpl extends ServiceImpl<AiConversationMapper, AiConvers
                     .filter(StringUtils::hasText)
                     .collect(Collectors.joining("\n\n"));
             String enhancedPrompt = buildRagPrompt(filteredMessage, context);
-            String answer = prompt(request)
-                    .user(enhancedPrompt)
-                    .call()
-                    .content();
+            String answer = callProvider(request, enhancedPrompt, "RAG 对话服务异常");
             saveConversation(sessionId, filteredMessage, answer, request.model(), "rag", owner.getId(), tenantId,
                     toSources(contextDocuments));
             ChatVO vo = new ChatVO();
@@ -173,10 +170,26 @@ public class ChatServiceImpl extends ServiceImpl<AiConversationMapper, AiConvers
             return vo;
         } catch (AccessDeniedException | IllegalArgumentException e) {
             throw e;
+        } catch (AiException e) {
+            throw e;
         } catch (Exception e) {
             log.error("RAG Chat error", e);
-            throw new AiException("RAG 对话服务异常: " + e.getMessage(), e);
+            throw new AiException("RAG 对话服务异常", e);
         }
+    }
+
+    private String callProvider(ResolvedChatRequest request, String content, String operationError) {
+        try {
+            return prompt(request).user(content).call().content();
+        }
+        catch (RuntimeException failure) {
+            log.error("{} provider call failed, errorType={}", operationError, errorType(failure));
+            throw new AiException(operationError, failure);
+        }
+    }
+
+    private String errorType(Throwable failure) {
+        return failure == null ? "UNKNOWN_FAILURE" : failure.getClass().getSimpleName();
     }
 
     private void validateChatDTO(ChatDTO dto) {

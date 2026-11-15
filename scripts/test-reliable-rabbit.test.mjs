@@ -55,6 +55,12 @@ test('bounded wrapper is used for every runtime Docker operation', () => {
 	assert.equal(runtimeLines.length, 0, runtimeLines.join('\n'));
 });
 
+test('every common MQ Maven test resolves the reactor dependencies', () => {
+	const invocations = script.match(/(?:^|\n)(?:[A-Z_]+=[^ ]+ )?mvn -pl bixi-common\/bixi-common-mq[^\n]*/g) ?? [];
+	assert.ok(invocations.length > 0, 'no common MQ Maven invocations found');
+	for (const invocation of invocations) assert.match(invocation, / -am(?: |$)/, invocation);
+});
+
 test('Rabbit bootstrap does not demote an admin reused as the app user', () => {
 	assert.match(rabbitBootstrap, /RABBITMQ_APP_USERNAME.*RABBITMQ_ADMIN_USERNAME/);
 	assert.match(rabbitBootstrap, /preserv|skip|shared.*user|same.*user/i);

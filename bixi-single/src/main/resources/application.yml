@@ -39,6 +39,7 @@ bixi:
         enabled: ${NOTICE_WEBHOOK_ENABLED:false}
         endpoint: ${NOTICE_WEBHOOK_ENDPOINT:}
         bearer-token: ${NOTICE_WEBHOOK_BEARER_TOKEN:}
+        signing-secret: ${NOTICE_WEBHOOK_SIGNING_SECRET:}
       email:
         enabled: ${NOTICE_EMAIL_ENABLED:false}
         endpoint: ${NOTICE_EMAIL_ENDPOINT:}

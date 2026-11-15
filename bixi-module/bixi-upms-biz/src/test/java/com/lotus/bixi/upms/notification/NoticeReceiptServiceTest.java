@@ -55,6 +55,7 @@ class NoticeReceiptServiceTest {
         assertThat(duplicate.updated()).isFalse();
         assertThat(invalid.accepted()).isFalse();
         assertThat(invalid.code()).isEqualTo("INVALID_STATUS");
+        assertThat(invalid.classification()).isEqualTo(NoticeReceiptClassification.UNKNOWN);
     }
 
     @Test

@@ -1,0 +1,98 @@
+{
+  "workPackage": "A4",
+  "baseline": "fb0d1dc",
+  "startedAt": "2026-11-14T07:05:04Z",
+  "endedAt": "2026-11-14T12:40:55Z",
+  "status": "PARTIAL",
+  "evidence": [
+    {
+      "slice": "A4-1",
+      "command": "git diff --check",
+      "exitCode": 0,
+      "testCount": null,
+      "mode": "static",
+      "result": "passed",
+      "log": null
+    },
+    {
+      "slice": "A4-2+A4-5",
+      "command": "mvn -o -Pcloud -pl bixi-module/bixi-upms-biz -am -Dtest=NoticeDeliveryLedgerTest,NoticeDeliveryReconciliationTest,NoticeReceiptServiceTest,NoticeReceiptSignatureTest -Dsurefire.failIfNoSpecifiedTests=false test",
+      "exitCode": 0,
+      "testCount": 24,
+      "mode": "cloud",
+      "result": "passed",
+      "log": "/tmp/a4-cloud-focused-final.log"
+    },
+    {
+      "slice": "A4-2+A4-5",
+      "command": "mvn -o -Psingle -pl bixi-single -am -Dtest=NoticeDeliveryLedgerTest,NoticeDeliveryReconciliationTest,NoticeReceiptServiceTest,NoticeReceiptSignatureTest -Dsurefire.failIfNoSpecifiedTests=false test",
+      "exitCode": 0,
+      "testCount": 24,
+      "mode": "single",
+      "result": "passed",
+      "log": "/tmp/a4-single-focused-final.log"
+    },
+    {
+      "slice": "A4-3+A4-4",
+      "command": "node --test scripts/notice-delivery-archive.test.mjs scripts/notice-delivery-blackbox.test.mjs",
+      "exitCode": 0,
+      "testCount": 4,
+      "mode": "isolated-filesystem",
+      "result": "passed",
+      "log": null
+    },
+    {
+      "slice": "A4-4 integrity follow-up",
+      "command": "node --test scripts/notice-delivery-archive.test.mjs scripts/notice-delivery-blackbox.test.mjs",
+      "exitCode": 0,
+      "testCount": 6,
+      "mode": "isolated-filesystem",
+      "result": "passed",
+      "independentVerification": true,
+      "log": "/tmp/bixi-notice-archive-final.log"
+    },
+    {
+      "slice": "A4-6",
+      "command": "node scripts/notice-delivery-blackbox.mjs",
+      "exitCode": 2,
+      "testCount": 0,
+      "mode": "single",
+      "result": "blocked",
+      "reason": "No isolated running application URL/token was configured; no HTTP request was attempted",
+      "log": "/tmp/a4-blackbox-blocked.log"
+    },
+    {
+      "slice": "A1+A2 regression",
+      "command": "mvn -o -Pcloud -pl bixi-module/bixi-upms-biz -am -Dtest=NoticeChannelExtensionContractTest,WebhookSigningTest,PublishedNoticeNotifierTest,NoticeDeliveryModeTest -Dsurefire.failIfNoSpecifiedTests=false test",
+      "exitCode": 0,
+      "testCount": 66,
+      "mode": "cloud",
+      "result": "passed",
+      "log": "/tmp/a4-cloud-notice-regression-final.log"
+    },
+    {
+      "slice": "A1+A2 regression",
+      "command": "mvn -o -Psingle -pl bixi-single -am -Dtest=NoticeChannelExtensionContractTest,WebhookSigningTest,PublishedNoticeNotifierTest,NoticeDeliveryModeTest -Dsurefire.failIfNoSpecifiedTests=false test",
+      "exitCode": 0,
+      "testCount": 66,
+      "mode": "single",
+      "result": "passed",
+      "log": "/tmp/a4-single-notice-regression-final.log"
+    },
+    {
+      "slice": "A4-7",
+      "command": "make architecture-check && make runtime-config-check && codegraph sync . && git diff --check",
+      "exitCode": 0,
+      "testCount": null,
+      "mode": "static",
+      "result": "passed",
+      "log": null
+    }
+  ],
+  "notExecuted": [
+    "real business database archive/restore",
+    "provider callback from a real vendor",
+    "full cloud/single HTTP black-box with live credentials",
+    "four-environment release gates"
+  ]
+}

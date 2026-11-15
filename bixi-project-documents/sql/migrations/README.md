@@ -30,6 +30,24 @@ mysql --default-character-set=utf8mb4 -u <username> -p <database> \
   < bixi-project-documents/sql/migrations/<migration-file>.sql
 ```
 
+### 浏览器 OAuth 客户端
+
+现有数据库若在引入浏览器登录客户端之前初始化，先执行
+`20261115_browser_oauth_client.sql`。迁移只在 `sys_oauth_client_details` 缺少
+`bixi-browser` 时插入固定的客户端身份（ID 8、`password,mobile,refresh_token`、`server` scope）；
+运行时密钥仍由 `05_runtime_secrets.sh` 根据 `OAUTH_BROWSER_CLIENT_SECRET` 写入。已有客户端、已删除
+客户端、重复身份或 ID 8 冲突都会在写入前以 `SQLSTATE 45000` 停止，迁移不会覆盖密钥或删除数据，重复执行安全。
+执行时应暂停 Auth、UPMS、Gateway 和前端流量；完成后清理权限/客户端缓存并重启应用，再运行 cloud/single 安全验收。
+
+现有数据库若已经有参数管理父菜单 `2210`，但缺少旧参数读取按钮，执行
+`20261115_legacy_public_param_permission.sql`。迁移只补齐菜单 `2214` 的
+`sys_syspublicparam_view` 身份及管理员角色 `1` 的授权；父菜单缺失、ID/权限被自定义记录占用或管理员角色缺失时停止，不覆盖菜单展示字段，也不向普通角色授权。完成后按菜单、角色、用户顺序清理权限缓存，再运行安全负向验收。
+
+现有数据库若仍使用 `uk_dict_tenant_type` 或没有公共参数活动键约束，执行
+`20261115_active_natural_key_constraints.sql`。迁移先检查活动字典类型和参数键的重复项，再补齐
+`active_type`/`active_key` 生成列，将唯一性限制到未删除行；重复活动数据会以
+`SQLSTATE 45000` 停止，不删除历史行或自动合并。完成后可验证删除后重建、重复新增和重复导入均保持单行并返回结构化错误。
+
 迁移前置条件、权限、缓存清理和回退边界仍以本文件各模块章节为准。
 
 ## 通知投递状态
@@ -47,6 +65,13 @@ mysql --default-character-set=utf8mb4 -u <username> -p <database> \
 `X-Bixi-Notice-Signature: <HMAC-SHA256(raw-body)>` 签名。回执只接受
 `PENDING`、`DELIVERED`、`FAILED` 三种归一状态，重复回执幂等，晚到的失败不能覆盖已确认的
 `DELIVERED`；数据库仅保存状态、时间和受限字符集的回执码，不保存原始厂商 payload。未配置密钥、签名错误、租户/收件人不匹配均拒绝处理。该协议为供应商适配边界，真实厂商送达仍需在 CI 或专用环境验收。
+
+启用 A3 外部通知可靠投递和对账前，已有库再执行
+`20261113_notice_delivery_ledger.sql`。迁移新增独立的
+`sys_notice_delivery_ledger` 台账，以全局唯一 `event_id` 约束并保存
+`PENDING/SENT/FAILED/UNKNOWN` 状态、尝试次数、时间和脱敏错误证据；通知正文、密钥、签名和完整收件地址不落盘。
+迁移在通知消费者暂停的维护窗口执行，可重复运行；发现同名表或唯一键结构冲突会停止且不覆盖既有通知数据。
+回退时先停用 A3 写入并备份台账，再在降级版本确认不再读写后删除该台账表；`sys_notice` 与 `sys_user_notice` 不回退、不删除。
 
 cloud 模式的 Rabbit 通知消息还必须携带发布租户的 `tenantId`。消费者会在处理期间设置该租户上下文并在结束时恢复；缺少租户的旧格式消息不会按默认租户猜测，升级期间如队列中仍有此类消息，应从生产端重新发布。
 
@@ -197,6 +222,12 @@ python3 scripts/test-workflow-command-migration.py
 已有数据库还需执行 `20260924_workflow_form_menus.sql`，为管理员补充表单列表、设计器、版本和字段权限路由，以及 `workflow_form_view|add|edit|del` 按钮权限。脚本要求工作流父菜单 6000 和未删除的管理员角色 1 已存在；写入前会校验菜单 ID、路由、权限、父 ID 和类型，遇到自定义占用时拒绝覆盖。迁移可重复执行，已有兼容菜单的名称、图标、排序等展示字段保持不变。执行后按菜单、角色、用户顺序失效相应权限缓存，再验证管理员可访问且低权限账号仍被服务端拒绝。
 
 ## 可靠投递恢复审计迁移
+
+## 通知投递台账迁移
+
+`20261113_notice_delivery_ledger.sql` 为 A3 通知台账创建 `sys_notice_delivery_ledger` 和不可变状态历史 `sys_notice_delivery_ledger_transition`，并在已有台账时核对 InnoDB、表排序规则、全部必需列、唯一 event ID、查询索引和状态/次数检查约束；结构不兼容会中止而不改写数据。迁移可重复执行，回滚前应停止通知写入并归档两张新表，确认归档后再删除它们，既有 `sys_notice` 与 `sys_user_notice` 不受影响。
+
+本轮在隔离 MySQL 8.0 容器中完成首次执行、重复执行、带一行台账数据的重复执行和回滚验证；重复执行保留台账行，回滚后通知与收件人哨兵行各保留 1 行。该证据不代表真实业务库已迁移。
 
 启用 Workflow 或 UPMS owner 的恢复查询和人工重试前，已有数据库还需执行 `20260922_workflow_recovery_audit.sql`。该脚本只新增 `wf_recovery_audit`，不修改 Outbox/Inbox/隔离区历史记录；重复执行安全。两个 owner 的失败重试均使用状态 CAS，审计记录与该 CAS 在同一本地数据库事务中提交，保存操作者、owner、事件 ID、原因和是否实际变更，不保存消息正文；审计失败会回滚重试。共享恢复页通过 owner 切换访问两个入口。
 

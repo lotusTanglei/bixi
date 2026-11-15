@@ -5,7 +5,7 @@ JAVA_17_HOME ?= $(shell if [ -x /usr/libexec/java_home ]; then /usr/libexec/java
 JAVA_ENV := $(if $(JAVA_17_HOME),JAVA_HOME="$(JAVA_17_HOME)",)
 MVN := $(JAVA_ENV) mvn
 
-.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci generator-migration-test quartz-migration-test quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test workflow-schema-migrate phase2-schema-migrate phase2-migration-list reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test
+.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci generator-migration-test quartz-migration-test quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test workflow-schema-migrate phase2-schema-migrate phase2-migration-list reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test release-package-static-test native-backup-static-test stage3-observability-static-test stage3-decision-static-test
 
 init-env:
 	./scripts/bixi.sh init-env
@@ -95,6 +95,18 @@ runtime-config-check:
 local-test-preflight-static-test:
 	node --test scripts/test-local-test-preflight.test.mjs scripts/test-local-resource-preflight.test.mjs scripts/test-disposable-test-preflight.test.mjs
 	bash -n scripts/local-test-preflight.sh
+
+release-package-static-test:
+	sh scripts/test-release-package.sh
+
+native-backup-static-test:
+	sh scripts/test-native-backup-contract.sh
+
+stage3-observability-static-test:
+	sh scripts/test-stage3-observability-contract.sh
+
+stage3-decision-static-test:
+	sh scripts/test-stage3-decision-contract.sh
 
 local-test-preflight:
 	bash scripts/local-test-preflight.sh $(if $(BIXI_LOCAL_TEST_MODE),$(BIXI_LOCAL_TEST_MODE),single)
