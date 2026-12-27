@@ -222,4 +222,33 @@ class PublishedNoticeNotifierTest {
         verify(ledger).claimAttempt("bixi-notice-v1-42-99-22", true);
         verify(dispatcher).dispatch(any(), eq(22L));
     }
+
+    @Test
+    void retryEventRejectsUnavailableNoticeBeforeClaimingOrSending() {
+        SysNoticeMapper notices = mock(SysNoticeMapper.class);
+        SysUserNoticeMapper recipients = mock(SysUserNoticeMapper.class);
+        SysUserNoticeSseService sse = mock(SysUserNoticeSseService.class);
+        NoticeChannelDispatcher dispatcher = mock(NoticeChannelDispatcher.class);
+        NoticeDeliveryLedgerService ledger = mock(NoticeDeliveryLedgerService.class);
+        PublishedNoticeNotifier notifier = new PublishedNoticeNotifier(notices, recipients, sse, dispatcher, ledger);
+        SysNotice notice = mock(SysNotice.class);
+        NoticeDeliveryLedger row = new NoticeDeliveryLedger();
+        row.setTenantId(42L);
+        row.setState(NoticeDeliveryLedger.UNKNOWN);
+        row.setAttemptCount(1);
+        row.setNoticeId(99L);
+        row.setRecipientId(22L);
+        when(notice.getStatus()).thenReturn("2");
+        when(notices.selectById(99L)).thenReturn(notice);
+        when(ledger.getByEventId("bixi-notice-v1-42-99-22")).thenReturn(row);
+        TenantContextHolder.set(42L);
+
+        assertThatThrownBy(() -> notifier.retryEvent("bixi-notice-v1-42-99-22", "retry withdrawn notice"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("notice is unavailable for retry");
+
+        verify(ledger, never()).claimAttempt(any(), anyBoolean());
+        verify(recipients, never()).claimDelivery(any(), any(), anyInt());
+        verify(dispatcher, never()).dispatch(any(), any());
+    }
 }

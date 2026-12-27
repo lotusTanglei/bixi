@@ -70,6 +70,11 @@ try {
 	const refresh = await browserToken({ grant_type: 'refresh_token', refresh_token: login.body.refresh_token, scope: 'server' });
 	assert(refresh.status === 200 && refresh.body?.access_token && refresh.body?.refresh_token,
 		`browser refresh failed (${refresh.status})`, refresh.body);
+	const staleLogin = await request('/admin/user/info', {
+		headers: { Authorization: `Bearer ${login.body.access_token}` },
+	});
+	assert([401, 424].includes(staleLogin.status),
+		`refresh left the previous access token usable (${staleLogin.status})`, staleLogin.body);
 	const foreignClient = await request('/auth/oauth2/token', {
 		method: 'POST',
 		headers: { Authorization: `Basic ${Buffer.from(`bixi:${clientSecret}`).toString('base64')}`,
@@ -321,6 +326,11 @@ async function verifySmsLogin(currentUser) {
 		}), 'load refreshed SMS acceptance user info');
 		assert((refreshedInfo.sysUser || refreshedInfo).username === smsUsername,
 			'refreshed SMS token belongs to an unexpected user');
+		const staleSmsLogin = await request('/admin/user/info', {
+			headers: { Authorization: `Bearer ${login.body.access_token}` },
+		});
+		assert([401, 424].includes(staleSmsLogin.status),
+			`SMS refresh left the previous access token usable (${staleSmsLogin.status})`, staleSmsLogin.body);
 		const replay = await smsBrowserToken({ grant_type: 'mobile', mobile, code: '12345678', scope: 'server' });
 		assert(replay.status === 401 && !replay.body?.access_token,
 			'browser SMS code was reusable', replay.status);
@@ -341,7 +351,9 @@ async function verifySmsLogin(currentUser) {
 			const revoked = await request(`${browserAuthPath}/token/logout`, {
 				method: 'DELETE', headers: { Authorization: `Bearer ${smsToken}` },
 			});
-			if (revoked.status !== 401) assertApi(revoked, 'revoke SMS acceptance token');
+			// A token superseded by refresh is already invalid by design; only a
+			// token that was still valid must be revoked successfully here.
+			if (revoked.status !== 401 && revoked.status !== 424) assertApi(revoked, 'revoke SMS acceptance token');
 		});
 		await cleanup('delete SMS user', async () => {
 			if (!smsUserId) {

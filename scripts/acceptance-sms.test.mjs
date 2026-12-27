@@ -21,6 +21,7 @@ for (const mode of ['cloud', 'single']) for (const configured of [false, true]) 
 		let smsUsername;
 		let delayedProbeLookup;
 		let deletedKeys;
+		let refreshed = false;
 		const ok = data => ({ status: 200, body: { code: 0, data } });
 		const rejected = msg => ({ status: 200, body: { code: 1, msg } });
 		const context = {
@@ -35,7 +36,7 @@ for (const mode of ['cloud', 'single']) for (const configured of [false, true]) 
 				assert.equal(response.body?.code, 0);
 				return response.body.data;
 			},
-			request: async path => {
+			request: async (path, options = {}) => {
 				if (path.startsWith('/admin/mobile/')) {
 					challengeCalls++;
 					assert.equal(userCreated, false, 'SMS challenge would send to the registered fixture phone');
@@ -45,8 +46,18 @@ for (const mode of ['cloud', 'single']) for (const configured of [false, true]) 
 					redisKeys.add(`SMS_RATE_LIMIT_KEY:TENANT:1:${probeMobile}`);
 					return ok(true);
 				}
-				if (path === '/admin/user/info') return ok({ sysUser: { username: smsUsername } });
-				if (path === `${mode === 'single' ? '/admin' : '/auth'}/token/logout`) return ok(true);
+				if (path === '/admin/user/info') {
+					if (refreshed && options.headers?.Authorization === 'Bearer sms-token') {
+						return { status: 424, body: { code: 1, msg: '请求令牌已过期' } };
+					}
+					return ok({ sysUser: { username: smsUsername } });
+				}
+				if (path === `${mode === 'single' ? '/admin' : '/auth'}/token/logout`) {
+					if (refreshed && options.headers?.Authorization === 'Bearer sms-token') {
+						return { status: 424, body: { code: 1, msg: '请求令牌已过期' } };
+					}
+					return ok(true);
+				}
 				throw new Error(`unexpected request: ${path}`);
 			},
 			authorized: async (path, options = {}) => {
@@ -77,8 +88,11 @@ for (const mode of ['cloud', 'single']) for (const configured of [false, true]) 
 				throw new Error(`unexpected authorized request: ${path}`);
 			},
 			browserToken: async parameters => {
-				if (parameters.grant_type === 'refresh_token') return { status: 200, body: {
-					access_token: 'refreshed-token', refresh_token: 'refreshed-refresh-token' } };
+				if (parameters.grant_type === 'refresh_token') {
+					refreshed = true;
+					return { status: 200, body: {
+						access_token: 'refreshed-token', refresh_token: 'refreshed-refresh-token' } };
+				}
 				const codeKey = `SMS_CODE_KEY:TENANT:1:${parameters.mobile}`;
 				if (parameters.code === '12345678' && redisKeys.has(codeKey) && !parameters.client_secret) {
 					redisKeys.delete(codeKey);

@@ -17,6 +17,7 @@ import com.pig4cloud.plugin.excel.annotation.ResponseExcel;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.http.HttpHeaders;
@@ -101,7 +102,7 @@ public class SysPostController {
     @SysLog("新增岗位信息表")
     @PostMapping
     @HasPermission("sys_post_add")
-    public R save(@RequestBody SysPost sysPost) {
+    public R save(@Valid @RequestBody SysPost sysPost) {
         return R.ok(sysPostService.save(sysPost));
     }
 
@@ -115,7 +116,7 @@ public class SysPostController {
     @SysLog("修改岗位信息表")
     @PutMapping
     @HasPermission("sys_post_edit")
-    public R updateById(@RequestBody SysPost sysPost) {
+    public R updateById(@Valid @RequestBody SysPost sysPost) {
         return R.ok(sysPostService.updateById(sysPost));
     }
 

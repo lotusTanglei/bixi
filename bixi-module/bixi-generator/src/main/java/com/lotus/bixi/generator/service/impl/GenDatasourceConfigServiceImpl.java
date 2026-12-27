@@ -22,6 +22,7 @@ import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.util.List;
 
 /**
  * 数据源表
@@ -69,6 +70,10 @@ public class GenDatasourceConfigServiceImpl extends ServiceImpl<GenDatasourceCon
 	@Override
 	public Boolean updateDsByEnc(GenDatasourceConfig config) {
 		GenDatasourceConfig stored = baseMapper.selectById(config.getId());
+		if (stored == null) {
+			// gen_datasource_config 受租户拦截器过滤：查不到即不存在或属于其他租户
+			throw new IllegalArgumentException("数据源不存在或不属于当前租户: " + config.getId());
+		}
 		String submittedPassword = config.getPassword();
 		boolean replacingPassword = StrUtil.isNotBlank(submittedPassword);
 		if (!replacingPassword) {
@@ -97,10 +102,17 @@ public class GenDatasourceConfigServiceImpl extends ServiceImpl<GenDatasourceCon
 	 */
 	@Override
 	public Boolean removeByDsId(Long[] dsIds) {
+		List<Long> ids = CollUtil.toList(dsIds);
+		if (ids.isEmpty()) {
+			return Boolean.TRUE;
+		}
+		List<GenDatasourceConfig> owned = this.baseMapper.selectByIds(ids);
+		if (owned.size() != ids.stream().distinct().count()) {
+			throw new IllegalArgumentException("数据源不存在或不属于当前租户: " + ids);
+		}
 		DynamicRoutingDataSource dynamicRoutingDataSource = SpringContextHolder.getBean(DynamicRoutingDataSource.class);
-		this.baseMapper.selectByIds(CollUtil.toList(dsIds))
-			.forEach(ds -> dynamicRoutingDataSource.removeDataSource(ds.getName()));
-		this.baseMapper.deleteByIds(CollUtil.toList(dsIds));
+		owned.forEach(ds -> dynamicRoutingDataSource.removeDataSource(ds.getName()));
+		this.baseMapper.deleteByIds(ids);
 		return Boolean.TRUE;
 	}
 

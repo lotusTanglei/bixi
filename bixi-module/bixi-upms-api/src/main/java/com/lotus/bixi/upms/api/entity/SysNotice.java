@@ -56,4 +56,11 @@ public class SysNotice extends BaseEntity<SysNotice> {
      */
     @Schema(description = "投递渠道（IN_APP、EMAIL、SMS、WECHAT、WEBHOOK）")
     private String deliveryChannel;
+
+    /**
+     * Stable source event id for notices created from a trusted MQ message.
+     * Null for manually created notices. Unique together with tenant_id.
+     */
+    @Schema(description = "源事件稳定幂等键")
+    private String sourceEventId;
 }

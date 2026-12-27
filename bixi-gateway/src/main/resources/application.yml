@@ -5,6 +5,15 @@ spring:
   application:
     name: @artifactId@
   cloud:
+    gateway:
+      # Global route filter: RequestRateLimiter + RedisRateLimiter (follows route selection).
+      default-filters:
+        - name: RequestRateLimiter
+          args:
+            key-resolver: "#{@trustedClientKeyResolver}"
+            redis-rate-limiter.replenishRate: ${BIXI_GATEWAY_RATE_LIMIT_REPLENISH:100}
+            redis-rate-limiter.burstCapacity: ${BIXI_GATEWAY_RATE_LIMIT_BURST:200}
+            redis-rate-limiter.requestedTokens: ${BIXI_GATEWAY_RATE_LIMIT_REQUESTED:1}
     nacos:
       username: ${NACOS_USERNAME:}
       password: ${NACOS_PASSWORD:}

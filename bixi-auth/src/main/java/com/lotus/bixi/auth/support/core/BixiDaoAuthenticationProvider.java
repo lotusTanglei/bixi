@@ -111,8 +111,13 @@ public class BixiDaoAuthenticationProvider extends AbstractUserDetailsAuthentica
         try {
             RedisTemplate<String, Object> redis = SpringUtil.getBean(RedisTemplate.class);
             String key = CacheConstants.tenantKey(CacheConstants.LOGIN_FAIL_KEY, TenantContextHolder.get()) + username;
-            Object countStr = redis.opsForValue().get(key);
-            if (countStr != null && Long.parseLong(countStr.toString()) >= MAX_LOGIN_FAIL) {
+            if (!Boolean.TRUE.equals(redis.hasKey(key))) {
+                return;
+            }
+            // The counter is written by Redis INCR as raw ASCII digits; a normal get()
+            // would apply the JDK value serializer and fail to deserialize it.
+            Long count = redis.opsForValue().increment(key, 0L);
+            if (count != null && count >= MAX_LOGIN_FAIL) {
                 throw new LockedException("账户因多次登录失败已被锁定");
             }
         } catch (LockedException ex) {

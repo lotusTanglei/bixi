@@ -211,7 +211,9 @@ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visi
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (5005, '任务删除', NULL, 'demo_task_del', NULL, 5001, NULL, '0', 4, '0', '0', '1', NULL, NULL, '2026-08-25 00:00:00', NULL, '0', '0', '0', NULL, NULL);
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9000, '开发平台', 'develop', NULL, '/gen', -1, 'iconfont icon-shuxingtu', '1', 10, '0', '0', '0', NULL, 1, '2019-08-12 09:35:16', '2024-12-07 22:51:18', '0', '0', '0', NULL, NULL);
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9005, '数据源管理', 'datasource', NULL, '/gen/datasource/index', 9000, 'ele-Coin', '1', 0, '0', NULL, '0', NULL, NULL, '2019-08-12 09:42:11', '2023-07-05 10:26:56', '0', '0', '0', NULL, NULL);
-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9006, '表单设计', 'Form Design', NULL, '/gen/design/index', 9000, 'iconfont icon-AIshiyanshi', '0', 2, '0', '0', '0', NULL, NULL, '2019-08-16 10:08:56', '2023-02-23 14:06:50', '0', '0', '0', NULL, NULL);
+-- FRONTEND-02: the retired codegen form-design entry (path /gen/design/index, former menu id 9006) is
+-- intentionally not seeded; its backend endpoints never existed. See bixi-ui/src/views/gen/design/README.md
+-- and bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql for existing databases.
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9007, '生成页面', 'generation', NULL, '/gen/gener/index', 9000, 'iconfont icon-tongzhi4', '0', 0, '0', '0', '0', NULL, NULL, '2023-02-20 09:58:23', '2023-07-05 10:27:06', '0', '0', '0', NULL, NULL);
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9050, '元数据管理', 'metadata', NULL, '/gen/metadata', 9000, 'iconfont icon--chaifenhang', '1', 9, '0', '0', '0', NULL, NULL, '2018-07-27 01:13:21', '2023-07-05 10:27:13', '0', '0', '0', NULL, NULL);
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9051, '模板管理', 'template', NULL, '/gen/template/index', 9050, 'iconfont icon--chaifenhang', '1', 5, '0', '0', '0', NULL, NULL, '2023-02-21 11:22:54', '2023-07-05 10:27:18', '0', '0', '0', NULL, NULL);
@@ -339,7 +341,6 @@ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5004, '2026
 INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5005, '2026-08-25 00:00:00');
 INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9000, '2025-01-05 22:11:04');
 INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9005, '2025-01-05 22:11:04');
-INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9006, '2025-01-05 22:11:04');
 INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9007, '2025-01-05 22:11:04');
 INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9050, '2025-01-05 22:11:04');
 INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9051, '2025-01-05 22:11:04');
@@ -622,6 +623,43 @@ UPDATE sys_post SET tenant_id = 1 WHERE tenant_id IS NULL;
 UPDATE sys_notice SET tenant_id = 1 WHERE tenant_id IS NULL;
 UPDATE sys_oauth_client_details SET tenant_id = 1 WHERE tenant_id IS NULL;
 UPDATE sys_public_param SET tenant_id = 1 WHERE tenant_id IS NULL;
+-- 生成器元数据表已纳入租户隔离（gen_table/gen_group/gen_field_type 唯一键含 tenant_id），
+-- 种子行归属默认租户 1；其它租户首次访问字段类型字典时由 GenFieldTypeServiceImpl 复制默认字典。
+UPDATE gen_table SET tenant_id = 1 WHERE tenant_id IS NULL;
+UPDATE gen_table_column SET tenant_id = 1 WHERE tenant_id IS NULL;
+UPDATE gen_group SET tenant_id = 1 WHERE tenant_id IS NULL;
+UPDATE gen_field_type SET tenant_id = 1 WHERE tenant_id IS NULL;
+UPDATE gen_template SET tenant_id = 1 WHERE tenant_id IS NULL;
+
+-- Tenant, sensitive-word, and generator resource permissions used by controller
+-- annotations. The existing parent menus are kept; permission rows attach to them
+-- (or directly to 系统管理 for backend-only capabilities without a dedicated page).
+INSERT INTO sys_menu
+    (id, name, permission, parent_id, visible, sn, type, keep_alive, embedded,
+     create_time, del_flag, status, data_status, tenant_id)
+VALUES
+    (2220, '敏感词查看', 'sensitive_word_view', 2000, '0', 10, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (2221, '敏感词新增', 'sensitive_word_add', 2000, '0', 11, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (2222, '敏感词修改', 'sensitive_word_edit', 2000, '0', 12, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (2223, '敏感词删除', 'sensitive_word_del', 2000, '0', 13, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (2230, '租户查看', 'tenant_view', 2000, '0', 20, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (2231, '租户新增', 'tenant_add', 2000, '0', 21, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (2232, '租户修改', 'tenant_edit', 2000, '0', 22, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (2233, '租户删除', 'tenant_del', 2000, '0', 23, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9008, '数据源查看', 'codegen_datasource_view', 9005, '0', 1, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9009, '数据源新增', 'codegen_datasource_add', 9005, '0', 2, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9010, '数据源修改', 'codegen_datasource_edit', 9005, '0', 3, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9011, '数据源删除', 'codegen_datasource_del', 9005, '0', 4, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9066, '字段查看', 'codegen_field_type_view', 9065, '0', 1, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9067, '字段新增', 'codegen_field_type_add', 9065, '0', 2, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9068, '字段修改', 'codegen_field_type_edit', 9065, '0', 3, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9069, '字段删除', 'codegen_field_type_del', 9065, '0', 4, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9070, '字段导出', 'codegen_field_type_export', 9065, '0', 5, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9071, '模板分组查询', 'codegen_template_group_view', 9059, '0', 1, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9072, '模板分组新增', 'codegen_template_group_add', 9059, '0', 2, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9073, '模板分组修改', 'codegen_template_group_edit', 9059, '0', 3, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9074, '模板分组删除', 'codegen_template_group_del', 9059, '0', 4, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+    (9075, '模板分组导出', 'codegen_template_group_export', 9059, '0', 5, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1);
 
 -- Acceptance CRUD menus. IDs are stable so the same permissions work after a clean
 -- install and after the idempotent 20261005 acceptance menu migration.
@@ -665,3 +703,41 @@ VALUES
     (1, 7212, CURRENT_TIMESTAMP), (1, 7213, CURRENT_TIMESTAMP),
     (1, 7214, CURRENT_TIMESTAMP), (1, 7215, CURRENT_TIMESTAMP),
     (1, 7216, CURRENT_TIMESTAMP);
+
+-- Administrator grants for the generator and UPMS permissions above.
+INSERT IGNORE INTO sys_role_menu (role_id, menu_id, create_time)
+VALUES
+    (1, 2220, CURRENT_TIMESTAMP), (1, 2221, CURRENT_TIMESTAMP),
+    (1, 2222, CURRENT_TIMESTAMP), (1, 2223, CURRENT_TIMESTAMP),
+    (1, 2230, CURRENT_TIMESTAMP), (1, 2231, CURRENT_TIMESTAMP),
+    (1, 2232, CURRENT_TIMESTAMP), (1, 2233, CURRENT_TIMESTAMP),
+    (1, 9008, CURRENT_TIMESTAMP), (1, 9009, CURRENT_TIMESTAMP),
+    (1, 9010, CURRENT_TIMESTAMP), (1, 9011, CURRENT_TIMESTAMP),
+    (1, 9066, CURRENT_TIMESTAMP), (1, 9067, CURRENT_TIMESTAMP),
+    (1, 9068, CURRENT_TIMESTAMP), (1, 9069, CURRENT_TIMESTAMP),
+    (1, 9070, CURRENT_TIMESTAMP), (1, 9071, CURRENT_TIMESTAMP),
+    (1, 9072, CURRENT_TIMESTAMP), (1, 9073, CURRENT_TIMESTAMP),
+    (1, 9074, CURRENT_TIMESTAMP), (1, 9075, CURRENT_TIMESTAMP);
+
+-- ----------------------------
+-- UPMS-DATA-02 部门闭包种子（自身行 + 每条活动祖先链）
+-- ----------------------------
+-- sys_dept_relation 没有 tenant_id 列：行以全局唯一的部门 ID 为键，由
+-- SysDeptServiceImpl.rebuildClosureForCurrentTenant() 在部门新增/移动/删除/导入时按租户重建。
+-- 逻辑删除（del_flag <> '0'）的部门不参与闭包，与运行时重建口径一致；环由 depth 上限与 DISTINCT 兜底。
+DELETE FROM sys_dept_relation;
+
+INSERT INTO sys_dept_relation (ancestor, descendant)
+WITH RECURSIVE dept_closure AS (
+    SELECT d.id AS ancestor, d.id AS descendant, d.parent_id AS next_parent, 0 AS depth
+      FROM sys_dept d
+     WHERE d.del_flag = '0'
+    UNION ALL
+    SELECT p.id, c.descendant, p.parent_id, c.depth + 1
+      FROM sys_dept p
+      JOIN dept_closure c ON p.id = c.next_parent
+     WHERE p.del_flag = '0'
+       AND p.id <> c.ancestor
+       AND c.depth < 32
+)
+SELECT DISTINCT ancestor, descendant FROM dept_closure;

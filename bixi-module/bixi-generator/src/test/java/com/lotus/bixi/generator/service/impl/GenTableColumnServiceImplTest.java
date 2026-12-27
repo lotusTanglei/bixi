@@ -1,8 +1,8 @@
 package com.lotus.bixi.generator.service.impl;
 
 import com.lotus.bixi.generator.entity.GenTableColumn;
-import com.lotus.bixi.generator.mapper.GenFieldTypeMapper;
 import com.lotus.bixi.generator.mapper.GenTableColumnMapper;
+import com.lotus.bixi.generator.service.GenFieldTypeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -29,7 +29,7 @@ class GenTableColumnServiceImplTest {
 	@BeforeEach
 	void setUp() throws Exception {
 		mapper = mock(GenTableColumnMapper.class);
-		service = spy(new GenTableColumnServiceImpl(mock(GenFieldTypeMapper.class)));
+		service = spy(new GenTableColumnServiceImpl(mock(GenFieldTypeService.class)));
 		Field baseMapper = GenTableColumnServiceImpl.class.getSuperclass().getSuperclass()
 			.getDeclaredField("baseMapper");
 		baseMapper.setAccessible(true);

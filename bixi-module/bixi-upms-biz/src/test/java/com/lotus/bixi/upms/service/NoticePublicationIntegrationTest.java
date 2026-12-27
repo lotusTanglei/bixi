@@ -51,14 +51,22 @@ import org.mockito.ArgumentCaptor;
 
 import javax.sql.DataSource;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doThrow;
@@ -222,6 +230,24 @@ class NoticePublicationIntegrationTest {
     }
 
     @Test
+    void updateWithTargetTypeButEmptyTargetsIsRejectedWithoutWipingRecipients() {
+        SysNoticeVO draft = savedDraft();
+        SysNoticeVO update = request();
+        update.setId(draft.getId());
+        update.setContent("不应覆盖既有草稿");
+        update.setTargetType("3");
+        update.setTargetIds("  ");
+
+        assertThatThrownBy(() -> notices.updateNotice(update))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("通知接收对象不能为空");
+
+        assertThat(notices.getById(draft.getId()).getContent()).isEqualTo("尚未发布的正文");
+        assertThat(jdbc.queryForList("SELECT user_id FROM sys_user_notice WHERE notice_id=? ORDER BY user_id",
+                Long.class, draft.getId())).containsExactly(22L);
+    }
+
+    @Test
     void failedRealtimeDeliveryCanBeRetriedWithoutDuplicatingPublishedNoticeOrRecipients() {
         var draft = savedDraft();
         long recipientId = recipientId(draft.getId());
@@ -322,15 +348,93 @@ class NoticePublicationIntegrationTest {
     @Test
     void trustedNewMqNoticeIsPublishedOnceWithoutRecursivelySendingMq() {
         var message = event(null);
+        message.setSourceEventId("system-event-trusted-1");
         message.setSenderId(33L);
         consumer.handleNoticeMessage(message);
         var notice = notices.list().get(0);
         assertThat(notice.getStatus()).isEqualTo("1");
         assertThat(notice.getSenderId()).isEqualTo(33L);
+        assertThat(notice.getSourceEventId()).isEqualTo("system-event-trusted-1");
         login(22L);
         assertThat(personalPage(notice.getId(), "0").getTotal()).isEqualTo(1);
         verify(sse).publishRefresh(22L, notice.getId(), recipientId(notice.getId()));
         verifyNoInteractions(rabbit);
+    }
+
+    @Test
+    void newMqNoticeWithoutSourceEventIdIsRejectedBeforeCreatingAnything() {
+        var message = event(null);
+        assertThatThrownBy(() -> consumer.handleNoticeMessage(message))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("sourceEventId");
+        message.setSourceEventId("   ");
+        assertThatThrownBy(() -> consumer.handleNoticeMessage(message))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("sourceEventId");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sys_notice", Long.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sys_user_notice", Long.class)).isZero();
+        verifyNoInteractions(rabbit, sse);
+    }
+
+    @Test
+    void retriedTrustedMqNoticeReusesSingleNoticeAndRecipientSetAfterFailure() {
+        var message = event(null);
+        message.setSourceEventId("system-event-retry-1");
+        doThrow(new IllegalStateException("sse unavailable")).doNothing()
+                .when(sse).publishRefresh(eq(22L), anyLong(), anyLong());
+
+        assertThatThrownBy(() -> consumer.handleNoticeMessage(message))
+                .isInstanceOf(IllegalStateException.class);
+        Long noticeId = jdbc.queryForObject("SELECT id FROM sys_notice WHERE source_event_id=?",
+                Long.class, "system-event-retry-1");
+        assertThat(jdbc.queryForObject("SELECT delivery_status FROM sys_user_notice WHERE notice_id=?",
+                String.class, noticeId)).isEqualTo("FAILED");
+
+        consumer.handleNoticeMessage(message);
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sys_notice", Long.class)).isEqualTo(1);
+        assertThat(jdbc.queryForList("SELECT user_id FROM sys_user_notice WHERE notice_id=?",
+                Long.class, noticeId)).containsExactly(22L);
+        Map<String, Object> recipient = jdbc.queryForMap("SELECT delivery_status, delivery_attempts "
+                + "FROM sys_user_notice WHERE notice_id=?", noticeId);
+        assertThat(recipient).containsEntry("DELIVERY_STATUS", "DELIVERED")
+                .containsEntry("DELIVERY_ATTEMPTS", 2);
+        verify(sse, times(2)).publishRefresh(eq(22L), eq(noticeId), anyLong());
+    }
+
+    @Test
+    void concurrentTrustedMqConsumersCreateOneNoticeAndOneRecipientSet() throws Exception {
+        var message = event(null);
+        message.setSourceEventId("system-event-concurrent-1");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<?>> futures = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                futures.add(pool.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    consumer.handleNoticeMessage(message);
+                    return null;
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<?> future : futures) {
+                future.get(20, TimeUnit.SECONDS);
+            }
+        }
+        finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM sys_notice", Long.class)).isEqualTo(1);
+        Long noticeId = jdbc.queryForObject("SELECT id FROM sys_notice WHERE source_event_id=?",
+                Long.class, "system-event-concurrent-1");
+        assertThat(jdbc.queryForList("SELECT user_id FROM sys_user_notice WHERE notice_id=?",
+                Long.class, noticeId)).containsExactly(22L);
+        verify(sse, times(1)).publishRefresh(eq(22L), eq(noticeId), anyLong());
     }
 
     private void assertHidden(Long noticeId, long recipientId) {

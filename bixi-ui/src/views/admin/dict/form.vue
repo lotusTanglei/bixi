@@ -69,7 +69,7 @@ const dataForm = reactive({
 });
 
 const dataRules = reactive({
-  dictType: [
+  type: [
     {validator: rule.overLength, trigger: 'blur'},
     {required: true, message: '类型不能为空', trigger: 'blur'},
     {validator: rule.validatorNameCn, trigger: 'blur'},
@@ -80,7 +80,7 @@ const dataRules = reactive({
       trigger: 'blur',
     },
   ],
-  dictName: [{validator: rule.overLength, trigger: 'blur'},{required: true, message: '类型名不能为空', trigger: 'blur'}],
+  name: [{validator: rule.overLength, trigger: 'blur'},{required: true, message: '类型名不能为空', trigger: 'blur'}],
   systemFlag: [{required: true, message: '字典类型不能为空', trigger: 'blur'}],
   description: [{validator: rule.overLength, trigger: 'blur'},{required: true, message: '描述不能为空', trigger: 'blur'}],
   sn: [{validator: rule.overLength, trigger: 'blur'},{required: true, message: '排序不能为空', trigger: 'blur'}],

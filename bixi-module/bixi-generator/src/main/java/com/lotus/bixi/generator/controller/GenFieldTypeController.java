@@ -46,6 +46,7 @@ public class GenFieldTypeController {
 	@GetMapping("/page")
 	@HasPermission("codegen_field_type_view")
 	public R getFieldTypePage(Page page, GenFieldType fieldType) {
+		fieldTypeService.ensureTenantDictionary();
 		return R.ok(fieldTypeService.page(page,
 				Wrappers.<GenFieldType>lambdaQuery()
 					.like(StrUtil.isNotBlank(fieldType.getColumnType()), GenFieldType::getColumnType,
@@ -56,6 +57,7 @@ public class GenFieldTypeController {
 	@GetMapping("/list")
 	@HasPermission("codegen_field_type_view")
 	public R list(GenFieldType fieldType) {
+		fieldTypeService.ensureTenantDictionary();
 		return R.ok(fieldTypeService.list(Wrappers.query(fieldType)));
 	}
 
@@ -125,6 +127,7 @@ public class GenFieldTypeController {
 	@GetMapping("/export")
 	@HasPermission("codegen_field_type_export")
 	public List<GenFieldType> export(GenFieldType fieldType) {
+		fieldTypeService.ensureTenantDictionary();
 		return fieldTypeService.list(Wrappers.query(fieldType));
 	}
 

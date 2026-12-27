@@ -103,8 +103,14 @@ router.beforeEach(async (to, from, next) => {
 			const { routesList } = storeToRefs(storesRoutesList);
 			if (routesList.value.length === 0) {
 				// 后端控制路由：路由数据初始化，防止刷新时丢失
-				await initBackEndControlRoutes();
-				next({ path: to.path, query: to.query });
+				const noPower = await initBackEndControlRoutes();
+				if (noPower !== undefined) {
+					// 无有效菜单或初始化期间登录态失效：清空会话并回登录页，避免守卫无限重试
+					Session.clear();
+					next('/login');
+				} else {
+					next({ path: to.path, query: to.query });
+				}
 			} else {
 				next();
 			}

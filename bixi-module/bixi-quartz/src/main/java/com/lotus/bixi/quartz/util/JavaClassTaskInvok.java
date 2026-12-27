@@ -38,8 +38,7 @@ public class JavaClassTaskInvok implements TaskInvok {
 				method = clazz.getDeclaredMethod(sysJob.getMethodName());
 				returnValue = method.invoke(obj);
 			}
-			if (StrUtil.isEmpty(returnValue.toString())
-					|| BixiQuartzEnum.JOB_LOG_STATUS_FAIL.getType().equals(returnValue.toString())) {
+			if (isFailure(returnValue)) {
 				log.error("定时任务javaClassTaskInvok异常,执行任务：{}", sysJob.getClassName());
 				throw new TaskException("定时任务javaClassTaskInvok业务执行失败,任务：" + sysJob.getClassName());
 			}
@@ -65,6 +64,14 @@ public class JavaClassTaskInvok implements TaskInvok {
 			throw new TaskException("定时任务java反射执行异常,执行任务：" + sysJob.getClassName());
 		}
 
+	}
+
+	private static boolean isFailure(Object returnValue) {
+		if (returnValue == null) {
+			return false;
+		}
+		String value = returnValue.toString();
+		return value.isEmpty() || BixiQuartzEnum.JOB_LOG_STATUS_FAIL.getType().equals(value);
 	}
 
 }

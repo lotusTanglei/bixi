@@ -69,7 +69,10 @@ public class DefaultXssCleaner implements XssCleaner {
                 return escapedHtml;
             }
             // 5. 反转义
-            return Entities.unescape(escapedHtml);
+            // 5. 反转义后再走一次白名单：否则 &lt;script&gt; 会变回真实标签，
+            //    双重编码的 javascript: 链接也会在反转义后重新生效。
+            return Jsoup.clean(Entities.unescape(escapedHtml), "", XssUtil.WHITE_LIST,
+                    getOutputSettings(properties));
         }
     }
 

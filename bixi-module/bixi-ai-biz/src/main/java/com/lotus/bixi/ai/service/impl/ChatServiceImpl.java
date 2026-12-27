@@ -30,7 +30,9 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClient.ChatClientRequestSpec;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.util.StringUtils;
 import reactor.core.publisher.Flux;
 
@@ -58,6 +60,8 @@ public class ChatServiceImpl extends ServiceImpl<AiConversationMapper, AiConvers
     private final SessionService sessionService;
 
     private final ModelConfigService modelConfigService;
+
+    private final PlatformTransactionManager transactionManager;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -117,20 +121,20 @@ public class ChatServiceImpl extends ServiceImpl<AiConversationMapper, AiConvers
                 })
                 .doOnComplete(() -> {
                     if (conversationSaved.compareAndSet(false, true)) {
-                        saveConversation(sessionId, filteredMessage, answerBuilder.toString(), request.model(),
+                        persistConversationAtomically(sessionId, filteredMessage, answerBuilder.toString(), request.model(),
                                 "stream_chat", ownerId, tenantId, List.of());
                     }
                 })
                 .doOnError(e -> {
                     log.error("Stream chat error, errorType={}", errorType(e));
                     if (conversationSaved.compareAndSet(false, true)) {
-                        saveConversation(sessionId, filteredMessage, answerBuilder.toString(), request.model(),
+                        persistConversationAtomically(sessionId, filteredMessage, answerBuilder.toString(), request.model(),
                                 "stream_error", ownerId, tenantId, List.of());
                     }
                 })
                 .doOnCancel(() -> {
                     if (conversationSaved.compareAndSet(false, true)) {
-                        saveConversation(sessionId, filteredMessage, answerBuilder.toString(), request.model(),
+                        persistConversationAtomically(sessionId, filteredMessage, answerBuilder.toString(), request.model(),
                                 "stream_cancelled", ownerId, tenantId, List.of());
                     }
                 })
@@ -368,6 +372,18 @@ public class ChatServiceImpl extends ServiceImpl<AiConversationMapper, AiConvers
             log.error("Failed to save conversation", e);
             throw new AiException("AI 对话记录保存失败", e);
         }
+    }
+
+    /**
+     * Stream callbacks run after the request thread and have no surrounding
+     * transaction. Wrap all three history writes in one transaction; the
+     * synchronous chat/rag paths keep their existing outer transaction
+     * (REQUIRED joins it).
+     */
+    private void persistConversationAtomically(String sessionId, String question, String answer, String model,
+                                               String type, Long userId, Long tenantId, List<SourceVO> sources) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                saveConversation(sessionId, question, answer, model, type, userId, tenantId, sources));
     }
 
     private void insertMessage(AiMessage message) {

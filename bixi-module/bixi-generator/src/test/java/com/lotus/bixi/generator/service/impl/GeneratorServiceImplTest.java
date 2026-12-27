@@ -283,7 +283,15 @@ class GeneratorServiceImplTest {
 			field("id", "id", "Long", true, false, false, false),
 			field("item_name", "itemName", "String", false, true, true, true),
 			field("quantity", "quantity", "Integer", false, true, true, false),
-			field("create_time", "createTime", "LocalDateTime", false, false, true, false)
+			field("create_by", "createBy", "Long", false, false, false, false),
+			field("create_time", "createTime", "LocalDateTime", false, false, true, false),
+			field("update_by", "updateBy", "Long", false, false, false, false),
+			field("update_time", "updateTime", "LocalDateTime", false, false, false, false),
+			field("del_flag", "delFlag", "String", false, false, false, false),
+			field("status", "status", "String", false, false, false, false),
+			field("data_status", "dataStatus", "String", false, false, false, false),
+			field("tenant_id", "tenantId", "Long", false, false, false, false),
+			field("remark", "remark", "String", false, false, false, false)
 		);
 	}
 

@@ -38,9 +38,11 @@ public class TenantContextFilter extends OncePerRequestFilter {
 			if (headerTenantId == null) {
 				headerTenantId = parseTenant(request.getHeader("TENANT-ID"));
 			}
+			boolean unauthenticated = authentication == null || !authentication.isAuthenticated()
+					|| authentication instanceof AnonymousAuthenticationToken;
 			Long principalTenantId = null;
 			boolean superAdmin = false;
-			if (authentication != null && authentication.getPrincipal() instanceof BixiUser bixiUser) {
+			if (!unauthenticated && authentication.getPrincipal() instanceof BixiUser bixiUser) {
 				principalTenantId = bixiUser.getTenantId();
 				superAdmin = bixiUser.getId() != null && bixiUser.getId().equals(1L)
 						|| authentication.getAuthorities().stream().anyMatch(a -> "ROLE_SUPER_ADMIN".equals(a.getAuthority()));
@@ -65,16 +67,21 @@ public class TenantContextFilter extends OncePerRequestFilter {
 					return;
 				}
 				boolean switched = headerTenantId != null && superAdmin && !principalTenantId.equals(headerTenantId);
-					TenantContextHolder.set(headerTenantId != null && superAdmin ? headerTenantId : principalTenantId);
-					TenantContextHolder.setReadOnlySwitch(switched);
-					TenantContextHolder.setAllTenantsReadOnly(false);
+				TenantContextHolder.set(headerTenantId != null && superAdmin ? headerTenantId : principalTenantId);
+				TenantContextHolder.setReadOnlySwitch(switched);
+				TenantContextHolder.setAllTenantsReadOnly(false);
+			}
+			else if (headerTenantId != null) {
+				// Only unauthenticated login flows may choose a tenant before identity exists.
+				// Client-credentials and other non-BixiUser principals have no tenant identity.
+				if (!unauthenticated) {
+					writeError(response, HttpServletResponse.SC_FORBIDDEN, "tenant_identity_forbidden");
+					return;
 				}
-				else if (headerTenantId != null) {
 				TenantContextHolder.set(headerTenantId);
 				TenantContextHolder.setAllTenantsReadOnly(false);
 			}
-				else if (authentication == null || !authentication.isAuthenticated()
-						|| authentication instanceof AnonymousAuthenticationToken) {
+			else if (unauthenticated) {
 				// Keep legacy login clients working while the tenant header is optional.
 				TenantContextHolder.set(SecurityConstants.DEFAULT_TENANT_ID);
 				TenantContextHolder.setAllTenantsReadOnly(false);

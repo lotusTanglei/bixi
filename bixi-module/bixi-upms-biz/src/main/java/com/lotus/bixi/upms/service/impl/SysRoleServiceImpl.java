@@ -4,6 +4,7 @@ package com.lotus.bixi.upms.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.collection.CollUtil;
+import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lotus.bixi.upms.api.entity.SysRole;
@@ -22,11 +23,14 @@ import lombok.AllArgsConstructor;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.validation.BindingResult;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Arrays;
 import java.util.List;
@@ -144,38 +148,78 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
      * @return ok fail
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public R importRole(List<RoleExcelVO> excelVOList, BindingResult bindingResult) {
         // 通用校验获取失败的数据
-        List<ErrorMessage> errorMessageList = (List<ErrorMessage>) bindingResult.getTarget();
+        List<ErrorMessage> errorMessageList = bindingErrors(bindingResult);
 
         // 个性化校验逻辑
         List<SysRole> roleList = this.list();
+        Set<String> seenNames = new HashSet<>();
+        Set<String> seenCodes = new HashSet<>();
+        List<Runnable> pendingWrites = new ArrayList<>();
 
-        // 执行数据插入操作 组装 RoleDto
+        // 写库前完成全部校验：字段必填、库内重名/重码、文件内重复。
         for (RoleExcelVO excel : excelVOList) {
             Set<String> errorMsg = new HashSet<>();
-            // 检验角色名称或者角色编码是否存在
-            boolean existRole = roleList.stream()
-                    .anyMatch(sysRole -> excel.getRoleName().equals(sysRole.getName())
-                            || excel.getRoleCode().equals(sysRole.getCode()));
+            requireText(excel.getRoleName(), "角色名称不能为空", errorMsg);
+            requireText(excel.getRoleCode(), "角色标识不能为空", errorMsg);
+            requireText(excel.getRoleDesc(), "角色描述不能为空", errorMsg);
 
-            if (existRole) {
-                errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_ROLE_NAMEORCODE_EXISTING, excel.getRoleName(),
-                        excel.getRoleCode()));
+            if (CollUtil.isEmpty(errorMsg)) {
+                // 检验角色名称或者角色编码是否存在
+                boolean existRole = roleList.stream()
+                        .anyMatch(sysRole -> excel.getRoleName().equals(sysRole.getName())
+                                || excel.getRoleCode().equals(sysRole.getCode()));
+
+                if (existRole) {
+                    errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_ROLE_NAMEORCODE_EXISTING, excel.getRoleName(),
+                            excel.getRoleCode()));
+                }
+                else if (!seenNames.add(excel.getRoleName()) || !seenCodes.add(excel.getRoleCode())) {
+                    errorMsg.add("角色名称或角色标识在导入文件中重复");
+                }
             }
 
             // 数据合法情况
             if (CollUtil.isEmpty(errorMsg)) {
-                insertExcelRole(excel);
+                pendingWrites.add(() -> insertExcelRole(excel));
             } else {
                 // 数据不合法情况
                 errorMessageList.add(new ErrorMessage(excel.getLineNum(), errorMsg));
             }
         }
         if (CollUtil.isNotEmpty(errorMessageList)) {
+            markRollbackOnly();
             return R.failed(errorMessageList);
         }
+        // 全部校验通过后才写库，任何校验失败都不会留下半写数据。
+        pendingWrites.forEach(Runnable::run);
         return R.ok();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ErrorMessage> bindingErrors(BindingResult bindingResult) {
+        Object target = bindingResult == null ? null : bindingResult.getTarget();
+        return target instanceof List ? (List<ErrorMessage>) target : new ArrayList<>();
+    }
+
+    private static void requireText(String value, String message, Set<String> errors) {
+        if (StrUtil.isBlank(value)) {
+            errors.add(message);
+        }
+    }
+
+    private static void markRollbackOnly() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            return;
+        }
+        try {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        }
+        catch (NoTransactionException ignored) {
+            // No aspect-managed transaction status is bound (for example a direct call without the proxy).
+        }
     }
 
     /**

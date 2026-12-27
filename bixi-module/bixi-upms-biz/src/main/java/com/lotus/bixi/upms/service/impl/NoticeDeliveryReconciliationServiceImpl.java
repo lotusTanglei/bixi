@@ -124,7 +124,6 @@ public class NoticeDeliveryReconciliationServiceImpl implements NoticeDeliveryRe
     }
 
     @Override
-    @Transactional
     public boolean retry(String eventId, String reason) {
         NoticeDeliveryLedger row = requireOwned(eventId);
         if (NoticeDeliveryLedger.SENT.equals(row.getState())) {
@@ -155,10 +154,17 @@ public class NoticeDeliveryReconciliationServiceImpl implements NoticeDeliveryRe
             // the notifier already classified a definitive non-2xx response
             // as FAILED, do not overwrite that stronger outcome.
             NoticeDeliveryLedger afterAttempt = ledger.getByEventId(eventId, currentTenant());
-            if (afterAttempt == null || NoticeDeliveryLedger.PENDING.equals(afterAttempt.getState())) {
+            int attemptsAfter = afterAttempt == null || afterAttempt.getAttemptCount() == null
+                    ? 0 : Math.max(0, afterAttempt.getAttemptCount());
+            if (afterAttempt != null && NoticeDeliveryLedger.PENDING.equals(afterAttempt.getState())) {
                 ledger.markUnknown(eventId, "RETRY_TRANSPORT", failure.getClass().getSimpleName(), reason);
             }
-            ledger.markReconciled(eventId, actor.getId(), reason);
+            // Pre-attempt failures (for example an unavailable notice) must not
+            // be recorded as reconciled. Only an incremented attempt proves the
+            // notifier actually started a provider attempt.
+            if (attemptsAfter > attempts) {
+                ledger.markReconciled(eventId, actor.getId(), reason);
+            }
             throw failure;
         }
         return true;

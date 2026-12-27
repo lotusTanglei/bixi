@@ -7,6 +7,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.quartz.*;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
+
 /**
  * 定时任务的工具类
  *
@@ -233,13 +235,24 @@ public class TaskUtil {
 	}
 
 	/**
-	 * 启动所有运行定时任务
-	 * @param scheduler
+	 * 启动给定的定时任务：调度器中已存在则恢复触发器，不存在则按运行态重新注册。
+	 * 调用方必须只传入当前租户且已处于暂停态的任务。
+	 * @param scheduler 调度器
+	 * @param jobs 待启动任务
 	 */
-	public void startJobs(Scheduler scheduler) {
+	public void startJobs(Scheduler scheduler, List<SysJob> jobs) {
+		if (scheduler == null || jobs == null) {
+			return;
+		}
 		try {
-			if (scheduler != null) {
-				scheduler.resumeAll();
+			for (SysJob job : jobs) {
+				if (scheduler.checkExists(getKey(job))) {
+					scheduler.resumeJob(getKey(job));
+				}
+				else {
+					job.setStatus(BixiQuartzEnum.JOB_STATUS_RUNNING.getType());
+					addOrUpateJob(job, scheduler);
+				}
 			}
 		}
 		catch (SchedulerException e) {
@@ -248,13 +261,17 @@ public class TaskUtil {
 	}
 
 	/**
-	 * 停止所有运行定时任务
-	 * @param scheduler
+	 * 暂停给定的定时任务。调用方必须只传入当前租户的运行态任务。
+	 * @param scheduler 调度器
+	 * @param jobs 待暂停任务
 	 */
-	public void pauseJobs(Scheduler scheduler) {
+	public void pauseJobs(Scheduler scheduler, List<SysJob> jobs) {
+		if (scheduler == null || jobs == null) {
+			return;
+		}
 		try {
-			if (scheduler != null) {
-				scheduler.pauseAll();
+			for (SysJob job : jobs) {
+				scheduler.pauseJob(getKey(job));
 			}
 		}
 		catch (SchedulerException e) {

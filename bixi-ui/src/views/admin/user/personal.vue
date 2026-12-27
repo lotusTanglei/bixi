@@ -183,7 +183,10 @@ const handleChangePassword = () => {
     if (!valid) {
       return false;
     }
-    password(passwordFormData)
+    password({
+      password: passwordFormData.password,
+      newpassword: passwordFormData.newpassword1,
+    })
         .then(() => {
           useMessage().success('修改成功');
           // 需要重新登录

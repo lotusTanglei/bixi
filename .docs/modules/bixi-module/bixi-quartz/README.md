@@ -49,6 +49,12 @@ allowlist 会绕过地址范围拒绝，只应填写经过审查的固定主机�
 
 旧执行记录保留为空的 `executionId`，并标记为一次 `LEGACY` 尝试；新记录才具备完整的触发和恢复证据。应用回退时可以保留新增列与索引，但旧版本不会写入这些字段。
 
+## 暂停/恢复语义与历史残留
+
+- `POST /sys-job/shutdown-jobs` 与 `/start-jobs` 只处理**当前租户**的任务：先按状态查询当前租户任务，再逐 job 调用 `scheduler.pauseJob` / `resumeJob`（缺失触发器时按运行态重新注册），最后只按本次选中的 id 写回状态。不再调用 `pauseAll()` / `resumeAll()`，因此不会影响其它租户；调度器失败时抛错且不落库。
+- `POST /sys-job/run-job/{id}` 使用一次性触发器立即执行，暂停中的任务同样会真正触发，且不改变数据库状态。
+- 旧版本调用 `pauseAll()` 会在 `QRTZ_PAUSED_TRIGGER_GRPS` 留下 `_ALL_GROUPS_PAUSED_` 标记；该标记存在时新注册触发器（含 `run-job` 的一次性触发器）出生即暂停。既有库执行 `bixi-project-documents/sql/migrations/20261227_quartz_clear_global_pause.sql` 清除标记（不改触发器状态，运维有意暂停的任务保持暂停），再按需逐 job「启动」恢复被旧版全局暂停停掉的任务。
+
 ## 验证
 
 聚焦 Java、UI、Schema 及前端构建证据记录在 [Quartz Stage 2 Evidence](../../../quartz/EVIDENCE-STAGE2.md)。真实 MySQL 迁移和 cloud/single HTTP 调度验收必须在 Docker/MySQL 可用时另行执行，不能用静态 SQL 检查代替。

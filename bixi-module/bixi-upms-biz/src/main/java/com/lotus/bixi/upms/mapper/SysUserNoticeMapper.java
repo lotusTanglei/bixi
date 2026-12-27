@@ -152,10 +152,9 @@ public interface SysUserNoticeMapper extends BaseMapper<SysUserNotice> {
                AND notice_id = #{noticeId}
                AND del_flag = '0'
                AND (delivery_receipt_status IS NULL
-                    OR delivery_receipt_status = 'PENDING'
-                    OR (delivery_receipt_status = 'FAILED'
+                    OR (delivery_receipt_status = 'PENDING'
                         AND #{receiptStatus} IN ('FAILED', 'DELIVERED'))
-                    OR (delivery_receipt_status = 'DELIVERED'
+                    OR (delivery_receipt_status = 'FAILED'
                         AND #{receiptStatus} = 'DELIVERED'))
             """)
     int applyDeliveryReceipt(@Param("id") Long id, @Param("noticeId") Long noticeId,

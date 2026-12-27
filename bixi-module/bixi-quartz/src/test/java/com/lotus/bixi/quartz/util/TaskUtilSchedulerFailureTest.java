@@ -8,10 +8,14 @@ import org.quartz.SchedulerException;
 import org.quartz.Trigger;
 import org.quartz.TriggerKey;
 
+import java.util.List;
+
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TaskUtilSchedulerFailureTest {
@@ -52,19 +56,22 @@ class TaskUtilSchedulerFailureTest {
 	}
 
 	@Test
-	void resumeAllPropagatesSchedulerFailure() throws Exception {
+	void startJobsPropagatesPerJobResumeFailure() throws Exception {
 		Scheduler scheduler = mock(Scheduler.class);
-		doThrow(new SchedulerException("offline")).when(scheduler).resumeAll();
+		when(scheduler.checkExists(any(JobKey.class))).thenReturn(true);
+		doThrow(new SchedulerException("offline")).when(scheduler).resumeJob(any(JobKey.class));
 
-		assertSchedulerFailure(() -> taskUtil.startJobs(scheduler), "启动全部任务");
+		assertSchedulerFailure(() -> taskUtil.startJobs(scheduler, List.of(job())), "启动全部任务");
+		verify(scheduler, never()).resumeAll();
 	}
 
 	@Test
-	void pauseAllPropagatesSchedulerFailure() throws Exception {
+	void pauseJobsPropagatesPerJobPauseFailure() throws Exception {
 		Scheduler scheduler = mock(Scheduler.class);
-		doThrow(new SchedulerException("offline")).when(scheduler).pauseAll();
+		doThrow(new SchedulerException("offline")).when(scheduler).pauseJob(any(JobKey.class));
 
-		assertSchedulerFailure(() -> taskUtil.pauseJobs(scheduler), "暂停全部任务");
+		assertSchedulerFailure(() -> taskUtil.pauseJobs(scheduler, List.of(job())), "暂停全部任务");
+		verify(scheduler, never()).pauseAll();
 	}
 
 	private void assertSchedulerFailure(Runnable operation, String action) {

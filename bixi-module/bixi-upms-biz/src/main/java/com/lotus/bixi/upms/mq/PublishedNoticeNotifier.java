@@ -141,6 +141,10 @@ public class PublishedNoticeNotifier {
                 && !NoticeDeliveryLedger.UNKNOWN.equals(row.getState())) {
             throw new IllegalStateException("only FAILED or UNKNOWN delivery can be retried");
         }
+        SysNotice notice = noticeMapper.selectById(row.getNoticeId());
+        if (notice == null || !"1".equals(notice.getStatus())) {
+            throw new IllegalStateException("notice is unavailable for retry");
+        }
         notifyRecipients(row.getNoticeId(), row.getRecipientId(), eventId, true,
                 operatorReason == null || operatorReason.isBlank() ? "manual retry" : operatorReason);
     }

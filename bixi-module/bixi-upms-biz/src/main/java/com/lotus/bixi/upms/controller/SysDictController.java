@@ -14,6 +14,7 @@ import com.lotus.bixi.upms.service.SysDictService;
 import com.lotus.bixi.common.core.constant.CacheConstants;
 import com.lotus.bixi.common.core.util.R;
 import com.lotus.bixi.common.log.annotation.SysLog;
+import com.lotus.bixi.common.security.annotation.HasPermission;
 import com.lotus.bixi.common.security.annotation.Inner;
 import com.pig4cloud.plugin.excel.annotation.ResponseExcel;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -182,6 +183,7 @@ public class SysDictController {
      */
     @SysLog("新增字典项")
     @PostMapping("/item")
+    @HasPermission("sys_dict_add")
     @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     public R save(@RequestBody SysDictItem sysDictItem) {
         return R.ok(sysDictItemService.save(sysDictItem));
@@ -195,6 +197,7 @@ public class SysDictController {
      */
     @SysLog("修改字典项")
     @PutMapping("/item")
+    @HasPermission("sys_dict_edit")
     public R updateById(@RequestBody SysDictItem sysDictItem) {
         return sysDictItemService.updateDictItem(sysDictItem);
     }
@@ -207,6 +210,7 @@ public class SysDictController {
      */
     @SysLog("删除字典项")
     @DeleteMapping("/item/{id}")
+    @HasPermission("sys_dict_del")
     public R removeDictItemById(@PathVariable Long id) {
         return sysDictItemService.removeDictItem(id);
     }
@@ -218,12 +222,14 @@ public class SysDictController {
      */
     @SysLog("同步字典")
     @PutMapping("/sync")
+    @HasPermission("sys_dict_edit")
     public R sync() {
         return sysDictService.syncDictCache();
     }
 
     @ResponseExcel
     @GetMapping("/export")
+    @HasPermission("sys_dict_edit")
     public List<SysDictItem> export(SysDictItem sysDictItem) {
         return sysDictItemService.list(Wrappers.query(sysDictItem));
     }

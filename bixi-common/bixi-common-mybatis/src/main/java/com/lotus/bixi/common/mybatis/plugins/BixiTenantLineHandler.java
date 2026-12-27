@@ -23,7 +23,10 @@ public class BixiTenantLineHandler implements TenantLineHandler {
 			"sys_dept_relation",
 			"sys_group_menu",
 			"reliable_outbox",
-			"reliable_inbox"
+			"reliable_inbox",
+			// 关联表没有 tenant_id 列，租户过滤由生成器模块在访问前经 gen_group / gen_template
+			// 的租户过滤查询完成（见 GenTemplateGroupServiceImpl 的归属校验）。
+			"gen_template_group"
 	);
 
 	@Override
@@ -43,10 +46,9 @@ public class BixiTenantLineHandler implements TenantLineHandler {
 		if (IGNORE_TABLES.contains(tableName)) {
 			return true;
 		}
-		if (tableName.startsWith("QRTZ_") || tableName.startsWith("gen_")) {
-			return true;
-		}
-		return false;
+		// 生成器元数据表（gen_table、gen_table_column、gen_group、gen_template、gen_field_type、
+		// gen_datasource_config）都带 tenant_id，必须按租户过滤；只有上面的白名单表例外。
+		return tableName != null && tableName.startsWith("QRTZ_");
 	}
 
 }

@@ -238,3 +238,17 @@ python3 scripts/test-workflow-command-migration.py
 ```bash
 python3 scripts/test-workflow-command-migration.py
 ```
+
+## 2026-12-27 第二轮审计迁移（通知幂等键 / 部门闭包 / 下线表单设计入口）
+
+本轮新增以下可重复执行的迁移，按文件名顺序执行即可，彼此无依赖：
+
+1. `20261227_notice_source_event.sql`（NOTICE-03）：为 `sys_notice` 增加可空 `source_event_id`（`varchar(128)`、`utf8mb4_bin`）与唯一键 `uk_sys_notice_source_event (tenant_id, source_event_id)`。MQ 通知在 `noticeId` 为空时必须携带 `sourceEventId`，重试与多实例 fan-out 通过该唯一键收敛为一条通知；`source_event_id` 为 NULL 的既有行与人工通知不受影响（MySQL 唯一索引允许多个 NULL）。脚本会校验列/索引定义，冲突或已存在重复 `(tenant_id, source_event_id)` 时以 `SQLSTATE 45000` 停止，不删除数据。执行前暂停通知写入与通知消费者。
+2. `20261227_dept_relation_backfill.sql`（UPMS-DATA-02）：按 `sys_dept` 重建全局部门闭包表 `sys_dept_relation`（自身行 + 每条活动祖先链）。逻辑删除部门不参与闭包，父级遍历限制在同一租户内，环与自引用由深度上限和 `DISTINCT` 兜底；整个重建在事务内完成，校验失败会回滚并抛错。执行前暂停 UPMS 部门写入；执行后 `DEPT_AND_CHILD` 数据权限恢复生效。
+3. `20261227_remove_gen_design_menu.sql`（FRONTEND-02）：删除代码生成「表单设计」菜单（原 ID 9006、`/gen/design/index`）及其 `sys_role_menu` 授权。菜单 9006 已被改作他用或仍有子菜单时停止，不静默删除。执行后需刷新菜单缓存（菜单管理「刷新缓存」、`DELETE /admin/menu/cache` 或重启应用），再确认 `/admin/menu` 不再返回该入口；前端页面已是纯静态下线提示页。
+
+4. `20261227_quartz_clear_global_pause.sql`（QUARTZ-MISC-01/02）：删除旧版「暂停全部」调用 `scheduler.pauseAll()` 遗留在 `QRTZ_PAUSED_TRIGGER_GRPS` 的 `_ALL_GROUPS_PAUSED_` 标记行。该标记存在时 Quartz 会把所有触发器组视为暂停，导致新注册触发器（含 `run-job` 创建的一次性触发器）出生即暂停、`run-job` 假成功。迁移只删标记行，不改 `QRTZ_TRIGGERS` 的触发器状态，因此运维有意暂停的任务仍保持暂停；应用已改为按租户逐 job 暂停/恢复。被旧版全局暂停停掉的任务需由运维显式恢复（逐 job「启动」`POST /sys-job/start-job/{id}`，或在停止所有调度节点的维护窗口内统一恢复）。
+
+全新库不需要这些迁移：`01_schema.sql` 已含 `sys_notice.source_event_id` 与唯一键，`02_data.sql` 已含部门闭包种子且不再播种表单设计菜单，全新库也不会写入全局暂停标记。
+
+5. `20261227_generator_tenant_isolation.sql`（AI-GENERATOR-01）：生成器元数据表纳入租户隔离。先回填 `tenant_id IS NULL` 到默认租户 1，按租户内重复即 `SQLSTATE 45000` 停止的规则校验数据，再把 `gen_table`、`gen_group`、`gen_field_type` 的旧唯一键替换为含 `tenant_id` 的新唯一键（`uk_gen_table_tenant_name_ds`、`uk_gen_group_tenant_active_name`、`uk_gen_field_type_tenant_column`），并为每个现有活动租户复制默认租户的字段类型字典。可重复执行；执行前暂停生成器写入。全新库由 `01_schema.sql` 的新唯一键与 `02_data.sql` 的租户 1 种子直接具备。

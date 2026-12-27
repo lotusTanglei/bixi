@@ -3,6 +3,7 @@ package com.lotus.bixi.upms.api.entity;
 import com.baomidou.mybatisplus.annotation.*;
 import com.lotus.bixi.common.mybatis.base.BaseEntity;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -24,12 +25,14 @@ public class SysDict extends BaseEntity<SysDept> {
     /**
      * 类型
      */
+    @NotBlank(message = "字典类型不能为空")
     @Schema(description = "字典类型")
     private String type;
 
     /**
      * 类型
      */
+    @NotBlank(message = "字典名称不能为空")
     @Schema(description = "字典名称吧")
     private String name;
 

@@ -35,6 +35,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 import reactor.core.publisher.Flux;
 
 import java.util.List;
@@ -70,6 +71,9 @@ class ChatServiceImplTest {
 
     @Mock
     private SessionService sessionService;
+
+    @Mock
+    private PlatformTransactionManager transactionManager;
 
     @InjectMocks
     private ChatServiceImpl chatService;

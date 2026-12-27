@@ -7,7 +7,7 @@
 - 语言：Java 17
 - 框架：Spring Boot 3.4.1 + Spring Cloud 2024.0.0 + Spring Cloud Alibaba 2023.0.3.2
 - ORM：MyBatis-Plus 3.5.9，数据源管理使用 Druid 1.2.23，支持动态数据源（dynamic-datasource 4.3.1）
-- 认证授权：Spring Authorization Server 1.4.1（OAuth 2.1 + JWT）
+- 认证授权：Spring Authorization Server 1.4.1（OAuth 2.1 + opaque reference token，授权记录存 Redis）
 - 工作流引擎：Flowable 7.1.0
 - AI 集成：Spring AI Alibaba 1.0.0.2
 - API 文档：SpringDoc OpenAPI 2.7.0
@@ -126,7 +126,7 @@
 **微服务模式请求处理流程：**
 
 1. 用户通过浏览器访问 `bixi-ui` 前端应用
-2. 前端通过 `src/utils/request.ts` 封装的 Axios 实例发起 HTTP 请求，自动携带 JWT Token
+2. 前端通过 `src/utils/request.ts` 封装的 Axios 实例发起 HTTP 请求，自动携带 opaque bearer token
 3. 请求到达 `bixi-gateway` 网关，网关执行路由匹配、Token 校验等过滤逻辑
 4. 网关将请求转发到对应的后端微服务（bixi-upms-biz、bixi-ai-biz、bixi-workflow-biz 等）
 5. 微服务通过 `bixi-common-security` 解析 Token，提取用户信息，执行权限校验
@@ -137,7 +137,7 @@
 **认证流程：**
 
 1. 用户在登录页输入凭证，前端调用 `bixi-auth` 的 OAuth2 Token 端点
-2. `bixi-auth` 验证凭证（支持密码模式、手机号模式），签发 JWT Access Token + Refresh Token
+2. `bixi-auth` 验证凭证（支持密码模式、手机号模式），签发 opaque Access Token + Refresh Token
 3. 前端将 Token 存储在 Session Storage，后续请求自动携带
 4. Token 过期时，前端使用 Refresh Token 自动续期
 

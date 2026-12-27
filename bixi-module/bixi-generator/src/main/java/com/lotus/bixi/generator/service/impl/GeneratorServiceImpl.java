@@ -45,7 +45,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -66,6 +68,14 @@ import java.util.zip.ZipOutputStream;
 public class GeneratorServiceImpl implements GeneratorService {
 	private static final Set<String> FORBIDDEN_DELIVERY_TOKENS = Set.of(
 		"password", "passwd", "pwd", "secret", "token", "key", "credential", "credentials", "salt");
+
+	/**
+	 * 生成产物实体固定继承 BaseEntity、Mapper 固定带 @DataScope(create_by)，
+	 * 因此被生成表必须包含下列平台列，否则运行时会 Unknown column。
+	 */
+	private static final List<String> REQUIRED_PLATFORM_COLUMNS = List.of(
+		"id", "create_by", "update_by", "create_time", "update_time",
+		"del_flag", "status", "data_status", "tenant_id", "remark");
 
 	private final BixiGeneratorDefaultProperties configurationProperties;
 
@@ -207,6 +217,8 @@ public class GeneratorServiceImpl implements GeneratorService {
 
 		table.setFieldList(fieldList);
 
+		requirePlatformColumns(table.getTableName(), fieldList);
+
 		// 创建数据模型对象
 		Map<String, Object> dataModel = new HashMap<>();
 
@@ -260,6 +272,7 @@ public class GeneratorServiceImpl implements GeneratorService {
 			if (CollUtil.isEmpty(childFieldList)) {
 				throw new IllegalArgumentException("子表字段不存在: " + childTableName);
 			}
+			requirePlatformColumns(childTableName, childFieldList);
 			GenTableColumn mainRelation = requireRelationField(fieldList, table.getMainField(), "主表关联键");
 			GenTableColumn childRelation = requireRelationField(childFieldList, table.getChildField(), "子表关联键");
 			if (!BooleanUtil.toBoolean(mainRelation.getPrimaryPk())) {
@@ -302,6 +315,29 @@ public class GeneratorServiceImpl implements GeneratorService {
 		}
 
 		return dataModel;
+	}
+
+	/**
+	 * 校验被生成表包含 BaseEntity 平台必需列。
+	 * @param tableName 表名
+	 * @param fields 表字段
+	 */
+	private static void requirePlatformColumns(String tableName, List<GenTableColumn> fields) {
+		Set<String> present = new HashSet<>();
+		if (fields != null) {
+			for (GenTableColumn column : fields) {
+				if (column != null && column.getFieldName() != null) {
+					present.add(column.getFieldName().trim().toLowerCase(Locale.ROOT));
+				}
+			}
+		}
+		List<String> missing = REQUIRED_PLATFORM_COLUMNS.stream()
+			.filter(required -> !present.contains(required))
+			.toList();
+		if (!missing.isEmpty()) {
+			throw new IllegalArgumentException("生成表缺少平台必需列（BaseEntity）: " + String.join(", ", missing)
+				+ "；表: " + tableName);
+		}
 	}
 
 	private static boolean validateRelationshipMetadata(GenTable table) {

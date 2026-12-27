@@ -19,6 +19,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import jakarta.servlet.http.HttpServletRequest;
 import javax.sql.DataSource;
 import java.sql.Timestamp;
+import java.security.Principal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
@@ -85,6 +86,24 @@ public class IdempotencyAspectIntegrationTest {
                     .isInstanceOf(IllegalArgumentException.class)
                     .hasMessage("idempotency_request_conflict");
             assertThat(sideEffects).hasValue(1);
+        }
+    }
+
+    @Test
+    void differentAuthenticatedPrincipalsCannotReplayEachOthersIdempotentRequest() throws Exception {
+        AtomicInteger sideEffects = new AtomicInteger();
+        Principal user22 = () -> "user-22";
+        Principal user33 = () -> "user-33";
+        try (AnnotationConfigApplicationContext context = context(sideEffects)) {
+            NoticeFacade facade = context.getBean(NoticeFacade.class);
+            when(request.getUserPrincipal()).thenReturn(user22);
+            assertThat(facade.save(Map.of("title", "first"))).isEqualTo("created:first");
+            when(request.getUserPrincipal()).thenReturn(user33);
+            assertThat(facade.save(Map.of("title", "first"))).isEqualTo("created:first");
+            assertThat(sideEffects).hasValue(2);
+            when(request.getUserPrincipal()).thenReturn(user22);
+            assertThat(facade.save(Map.of("title", "first"))).isEqualTo("created:first");
+            assertThat(sideEffects).hasValue(2);
         }
     }
 

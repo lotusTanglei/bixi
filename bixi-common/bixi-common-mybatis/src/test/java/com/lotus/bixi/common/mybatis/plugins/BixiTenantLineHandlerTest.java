@@ -24,6 +24,23 @@ class BixiTenantLineHandlerTest {
 	}
 
 	@Test
+	void generatorMetadataTablesAreTenantScoped() {
+		assertThat(handler.ignoreTable("gen_table")).isFalse();
+		assertThat(handler.ignoreTable("gen_table_column")).isFalse();
+		assertThat(handler.ignoreTable("gen_group")).isFalse();
+		assertThat(handler.ignoreTable("gen_template")).isFalse();
+		assertThat(handler.ignoreTable("gen_field_type")).isFalse();
+		assertThat(handler.ignoreTable("gen_datasource_config")).isFalse();
+	}
+
+	@Test
+	void generatorRelationTableWithoutTenantColumnStaysExempt() {
+		// gen_template_group 没有 tenant_id 列：拦截器必须跳过它，
+		// 由生成器模块在访问前经租户过滤的 gen_group / gen_template 校验归属。
+		assertThat(handler.ignoreTable("gen_template_group")).isTrue();
+	}
+
+	@Test
 	void returnsCurrentTenantExpression() {
 		TenantContextHolder.set(42L);
 		assertThat(handler.getTenantId().toString()).isEqualTo("42");

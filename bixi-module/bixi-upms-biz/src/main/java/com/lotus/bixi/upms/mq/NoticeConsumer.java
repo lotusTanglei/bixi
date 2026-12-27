@@ -1,5 +1,6 @@
 package com.lotus.bixi.upms.mq;
 
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.lotus.bixi.common.core.context.TenantContextHolder;
 import com.lotus.bixi.common.core.exception.TenantNotSetException;
 import com.lotus.bixi.upms.api.constant.MQConstants;
@@ -15,6 +16,7 @@ import org.springframework.amqp.rabbit.annotation.Queue;
 import org.springframework.amqp.rabbit.annotation.QueueBinding;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -27,7 +29,7 @@ import org.springframework.stereotype.Component;
  *
  * 处理流程：
  * - noticeId 存在时，只读取当前已发布通知
- * - noticeId 不存在时，根据 DTO 创建通知
+ * - noticeId 不存在时，按 tenantId + sourceEventId 幂等创建通知
  * - 读取接收人列表并逐个推送 SSE
  *
  * @author bixi
@@ -57,9 +59,10 @@ public class NoticeConsumer {
         Long previousTenant = TenantContextHolder.get();
         try {
             TenantContextHolder.set(tenantId);
-            Long noticeId = noticeDTO.getNoticeId() != null
-                    ? noticeDTO.getNoticeId()
-                    : createNoticeFromDto(noticeDTO).getId();
+            Long noticeId = noticeDTO.getNoticeId();
+            if (noticeId == null) {
+                noticeId = resolveSourceEventNoticeId(noticeDTO);
+            }
             if (noticeDTO.getRecipientId() == null && noticeDTO.getEventId() == null) {
                 // A normal cloud publication fans out to every recipient. Keep the
                 // one-argument entry point for that path; the three-argument form
@@ -76,8 +79,45 @@ public class NoticeConsumer {
         }
     }
 
+    private Long resolveSourceEventNoticeId(NoticeMessageDTO noticeDTO) {
+        String sourceEventId = normalizeSourceEventId(noticeDTO.getSourceEventId());
+        SysNotice existing = findBySourceEventId(sourceEventId);
+        if (existing != null) {
+            return existing.getId();
+        }
+        try {
+            return createNoticeFromDto(noticeDTO, sourceEventId).getId();
+        }
+        catch (DuplicateKeyException concurrentCreate) {
+            // Another instance won the unique (tenant_id, source_event_id) race.
+            SysNotice winner = findBySourceEventId(sourceEventId);
+            if (winner == null) {
+                throw concurrentCreate;
+            }
+            return winner.getId();
+        }
+    }
 
-    private SysNotice createNoticeFromDto(NoticeMessageDTO noticeDTO) {
+    private String normalizeSourceEventId(String raw) {
+        if (raw == null) {
+            throw new IllegalArgumentException("sourceEventId is required when noticeId is absent");
+        }
+        String value = raw.trim();
+        if (value.isEmpty()) {
+            throw new IllegalArgumentException("sourceEventId is required when noticeId is absent");
+        }
+        if (value.length() > 128) {
+            throw new IllegalArgumentException("sourceEventId must not exceed 128 characters");
+        }
+        return value;
+    }
+
+    private SysNotice findBySourceEventId(String sourceEventId) {
+        return noticeService.getOne(Wrappers.<SysNotice>lambdaQuery()
+                .eq(SysNotice::getSourceEventId, sourceEventId), false);
+    }
+
+    private SysNotice createNoticeFromDto(NoticeMessageDTO noticeDTO, String sourceEventId) {
         // 根据消息内容构建通知并落库
         SysNoticeVO noticeVO = new SysNoticeVO();
         noticeVO.setTitle(noticeDTO.getTitle());
@@ -87,6 +127,7 @@ public class NoticeConsumer {
         noticeVO.setDeliveryChannel(NoticeChannel.parse(noticeDTO.getDeliveryChannel()).name());
         noticeVO.setTargetType(noticeDTO.getTargetType());
         noticeVO.setTargetIds(noticeDTO.getTargetIds());
+        noticeVO.setSourceEventId(sourceEventId);
         // 保存通知并生成接收人关联记录
         if (!noticeService.savePublishedNotice(noticeVO)) {
             throw new IllegalStateException("系统通知保存失败");

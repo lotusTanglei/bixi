@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { generateStrongPassword } from './acceptance-password.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const fileEnv = Object.fromEntries((await readFile(process.env.BIXI_ENV_FILE || resolve(root, '.env'), 'utf8'))
@@ -69,7 +70,8 @@ try {
 	roleId = roles.records.find(role => role.name === roleName)?.id;
 	assert(roleId, 'Created role was not found');
 	await setMenus([menuIds.get('demo_task_view')]);
-	const password = `Sec!${randomBytes(12).toString('base64url')}`;
+	// Shared helper pins a digit/upper/lower/special prefix: a bare base64url suffix has no digit ~13% of runs.
+	const password = generateStrongPassword();
 	api(await call('/admin/user', { token: adminToken, method: 'POST', body: {
 		username, name: username, password, deptId: adminUser.deptId, role: [roleId], post: [], lockFlag: '0',
 	} }), 'create isolated user');

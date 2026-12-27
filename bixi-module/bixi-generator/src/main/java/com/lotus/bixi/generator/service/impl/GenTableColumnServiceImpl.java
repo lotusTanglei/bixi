@@ -5,8 +5,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.lotus.bixi.generator.entity.GenFieldType;
 import com.lotus.bixi.generator.entity.GenTableColumn;
-import com.lotus.bixi.generator.mapper.GenFieldTypeMapper;
 import com.lotus.bixi.generator.mapper.GenTableColumnMapper;
+import com.lotus.bixi.generator.service.GenFieldTypeService;
 import com.lotus.bixi.generator.service.GenTableColumnService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 public class GenTableColumnServiceImpl extends ServiceImpl<GenTableColumnMapper, GenTableColumn>
 		implements GenTableColumnService {
 
-	private final GenFieldTypeMapper fieldTypeMapper;
+	private final GenFieldTypeService fieldTypeService;
 
 	/**
 	 * 初始化表单字段列表，主要是将数据库表中的字段转化为表单需要的字段数据格式，并为审计字段排序
@@ -42,8 +42,16 @@ public class GenTableColumnServiceImpl extends ServiceImpl<GenTableColumnMapper,
 	 */
 	@Override
 	public void initFieldList(List<GenTableColumn> tableFieldList) {
-		// 字段类型、属性类型映射
-		List<GenFieldType> list = fieldTypeMapper.selectList(Wrappers.emptyWrapper());
+		// 字段类型、属性类型映射（gen_field_type 按当前租户过滤；新租户首次访问时先复制默认字典）
+		List<GenFieldType> list = fieldTypeService.list();
+		if (list.isEmpty()) {
+			fieldTypeService.ensureTenantDictionary();
+			list = fieldTypeService.list();
+		}
+		if (list.isEmpty()) {
+			throw new IllegalStateException(
+				"当前租户缺少字段类型字典（gen_field_type），请先初始化默认字段类型后再导入或同步生成表");
+		}
 		Map<String, GenFieldType> fieldTypeMap = new LinkedHashMap<>(list.size());
 		list.forEach(
 				fieldTypeMapping -> fieldTypeMap.put(fieldTypeMapping.getColumnType().toLowerCase(), fieldTypeMapping));

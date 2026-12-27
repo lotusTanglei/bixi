@@ -489,6 +489,7 @@ CREATE TABLE `sys_notice` (
   `sender_id` bigint DEFAULT NULL COMMENT '发送人ID',
   `priority` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT '0' COMMENT '优先级（0普通 1重要 2紧急）',
   `delivery_channel` varchar(16) CHARACTER SET ascii COLLATE ascii_bin NOT NULL DEFAULT 'IN_APP' COMMENT '投递渠道（IN_APP、EMAIL、SMS、WECHAT、WEBHOOK）',
+  `source_event_id` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL COMMENT '源事件幂等键',
   `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT '0' COMMENT '状态（0草稿 1已发布 2已撤回）',
   `create_by` bigint DEFAULT NULL COMMENT '创建人',
   `update_by` bigint DEFAULT NULL COMMENT '修改人',
@@ -500,6 +501,7 @@ CREATE TABLE `sys_notice` (
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE,
   KEY `sys_notice_del_flag` (`del_flag`) USING BTREE
+  ,UNIQUE KEY `uk_sys_notice_source_event` (`tenant_id`, `source_event_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='消息通知表';
 
 -- ----------------------------
@@ -1053,7 +1055,7 @@ CREATE TABLE `gen_field_type` (
   `tenant_id` bigint DEFAULT NULL COMMENT '租户id',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE KEY `column_type` (`column_type`) USING BTREE
+  UNIQUE KEY `uk_gen_field_type_tenant_column` (`tenant_id`, `column_type`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=1872558549512331266 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='字段类型管理';
 
 -- ----------------------------
@@ -1075,7 +1077,7 @@ CREATE TABLE `gen_group` (
   `tenant_id` bigint DEFAULT NULL COMMENT '租户id',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE KEY `uk_gen_group_active_name` (`active_group_name`)
+  UNIQUE KEY `uk_gen_group_tenant_active_name` (`tenant_id`, `active_group_name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='模板分组';
 
 -- ----------------------------
@@ -1115,7 +1117,7 @@ CREATE TABLE `gen_table` (
   `tenant_id` bigint DEFAULT NULL COMMENT '租户id',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE,
-  UNIQUE KEY `table_name` (`table_name`,`ds_name`) USING BTREE
+  UNIQUE KEY `uk_gen_table_tenant_name_ds` (`tenant_id`, `table_name`, `ds_name`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=1873993522576404482 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='代码生成表';
 
 -- ----------------------------
@@ -1495,6 +1497,25 @@ CREATE TABLE reliable_quarantine (
     quarantined_at DATETIME(6) NOT NULL DEFAULT (UTC_TIMESTAMP(6)),
     PRIMARY KEY (target_owner, evidence_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Shared request idempotency state. Business modules keep their side effects in the same local transaction.
+DROP TABLE IF EXISTS `reliable_idempotency`;
+CREATE TABLE `reliable_idempotency` (
+  `tenant_id` BIGINT NOT NULL,
+  `scope` VARCHAR(96) NOT NULL,
+  `idempotency_key` VARCHAR(191) NOT NULL,
+  `request_hash` CHAR(64) NOT NULL,
+  `status` VARCHAR(16) NOT NULL,
+  `response_code` INT NULL,
+  `response_body` LONGTEXT NULL,
+  `last_error` VARCHAR(256) NULL,
+  `attempts` INT NOT NULL DEFAULT 0,
+  `expires_at` DATETIME(6) NOT NULL,
+  `created_at` DATETIME(6) NOT NULL,
+  `updated_at` DATETIME(6) NOT NULL,
+  PRIMARY KEY (`tenant_id`, `scope`, `idempotency_key`),
+  KEY `idx_reliable_idempotency_expiry` (`status`, `expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='通用请求幂等状态';
 
 -- Operator retry actions commit atomically with their delivery state changes.
 DROP TABLE IF EXISTS wf_recovery_audit;

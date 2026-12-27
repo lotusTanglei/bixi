@@ -786,10 +786,23 @@ class WorkflowApprovalIntegrationTest {
     void approvalCannotOverwriteTrustedProcessIdentity() {
         var started = start("approval", "variables");
         login(22L);
-        var complete = approve(taskId(started), "身份不能改写");
-        complete.setVariables(Map.of("applicant", "33"));
-        assertThatThrownBy(() -> tasks.complete(complete)).isInstanceOf(IllegalArgumentException.class);
-        assertThat(engine.getTaskService().createTaskQuery().taskId(complete.getTaskId()).count()).isEqualTo(1);
+        for (String variable : List.of("applicant", "initiator", "startUserId", "startUserName",
+                "approverId", "tenantId", "tenantScope", "businessOwner", "businessKey", "businessId",
+                "businessTable", "round", "businessRound", "requestId", "commandId", "startRequestId",
+                "startRequestHash", "businessOperationId", "businessTaskActivityId",
+                "businessTaskActivityOccurrence", "businessCompensationId", "businessTaskSuccess",
+                "businessTaskErrorCode", "bookingReference", "businessTaskResultOperationId",
+                "compensationResultOperationId")) {
+            var complete = approve(taskId(started), "身份不能改写");
+            complete.setVariables(Map.of(variable, "forged"));
+            assertThatThrownBy(() -> tasks.complete(complete))
+                    .as("protected workflow variable %s", variable)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("审批不能改写流程身份或业务关联变量");
+            assertThat(engine.getTaskService().createTaskQuery().taskId(complete.getTaskId()).count()).isEqualTo(1);
+            assertThat(engine.getRuntimeService().getVariable(started.getProcessInstanceId(), variable))
+                    .isNotEqualTo("forged");
+        }
     }
 
     @Test

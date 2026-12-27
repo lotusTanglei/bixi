@@ -172,3 +172,9 @@ A4 在 A3 台账上增加运营查询和证据边界，不改变发送状态机�
 回执状态只接受 provider-neutral 摘要，归一为 `REMOTE_CONFIRMED_SUCCESS`、`REMOTE_CONFIRMED_FAILURE`、`UNKNOWN` 三类。重复回执保持幂等，`SENT` 不允许被迟到失败逆转；错误租户、无效摘要或未验证签名不写入 transition。真实供应商回执密钥、签名和保留策略仍需单独确认，A2 接收端示例不构成供应商送达证据。
 
 隔离归档演练使用 `scripts/notice-delivery-archive.mjs`：输入仅为台账/transition 摘要和 `sys_notice`/`sys_user_notice` 哨兵，生成 SHA-256 manifest；相同摘要重复恢复幂等，冲突拒绝，不覆盖文件。脚本不连接数据库、不启动服务、不删除生产表。完整 HTTP 证据使用只读探针 `scripts/notice-delivery-blackbox.mjs`，需要已启动的隔离 cloud/single URL 和 token；缺少运行环境时返回 blocked，不把单元测试冒充 HTTP 通过。
+
+## A5：通知源事件幂等（NOTICE-03）
+
+`NoticeMessageDTO` 新增 `sourceEventId`（源事件稳定幂等键，最长 128 字符）。当消息不带 `noticeId` 时，消费者必须携带非空 `sourceEventId`，否则抛 `IllegalArgumentException`，不再静默地每次新建通知。消费者先按 `tenant_id + source_event_id` 查询已有通知并复用；并发创建撞上唯一键时捕获 `DuplicateKeyException` 后重查复用，因此 Rabbit 重试和多实例 fan-out 只会产生一条 `sys_notice` 与一套收件人。带 `noticeId` 的既有路径保持不变。
+
+持久化由 `sys_notice.source_event_id`（`varchar(128)`、`utf8mb4_bin`、可空）与唯一键 `uk_sys_notice_source_event (tenant_id, source_event_id)` 保证；人工创建的通知该列为 NULL，不受唯一约束影响。全新库由 `01_schema.sql` 提供，既有库执行 `bixi-project-documents/sql/migrations/20261227_notice_source_event.sql`（校验列/索引定义、拒绝既有重复值、可重复执行）。`sourceEventId` 只在消费者创建已发布通知时写入，管理端编辑接口不能声明或修改该键。

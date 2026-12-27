@@ -2,7 +2,6 @@ package com.lotus.bixi.generator.service.impl;
 
 import com.baomidou.mybatisplus.autoconfigure.MybatisPlusAutoConfiguration;
 import com.lotus.bixi.generator.entity.GenTableColumn;
-import com.lotus.bixi.generator.mapper.GenFieldTypeMapper;
 import com.lotus.bixi.generator.mapper.GenTableColumnMapper;
 import com.lotus.bixi.generator.service.GenTableColumnService;
 import org.junit.jupiter.api.BeforeEach;
@@ -91,7 +90,7 @@ class GenTableColumnPhysicalMetadataPersistenceTest {
 		}
 
 		@Bean GenTableColumnService columnService(GenTableColumnMapper mapper) {
-			GenTableColumnServiceImpl service = new GenTableColumnServiceImpl(mock(GenFieldTypeMapper.class));
+			GenTableColumnServiceImpl service = new GenTableColumnServiceImpl(mock(com.lotus.bixi.generator.service.GenFieldTypeService.class));
 			ReflectionTestUtils.setField(service, "baseMapper", mapper);
 			return service;
 		}

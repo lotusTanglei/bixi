@@ -107,7 +107,7 @@ public class XssUtil {
             // 不允许 javascript 开头的 src 和 href
             if ("src".equalsIgnoreCase(attr.getKey()) || "href".equalsIgnoreCase(attr.getKey())) {
                 String value = attr.getValue();
-                if (StringUtils.hasText(value) && value.toLowerCase().startsWith("javascript")) {
+                if (StringUtils.hasText(value) && hasJavascriptScheme(value)) {
                     return false;
                 }
             }
@@ -116,6 +116,22 @@ public class XssUtil {
                 return true;
             }
             return super.isSafeAttribute(tagName, el, attr);
+        }
+
+        /**
+         * URL 解析器会丢弃首尾/中间的 C0 空白再识别 scheme；这里先用同一规则归一化，
+         * 防止前导空白、控制字符或换行拼写的 javascript: 绕过前缀检查。
+         */
+        private static boolean hasJavascriptScheme(String value) {
+            StringBuilder normalized = new StringBuilder(value.length());
+            for (int i = 0; i < value.length(); i++) {
+                char ch = value.charAt(i);
+                if (ch <= 0x20 || ch == 0x7f) {
+                    continue;
+                }
+                normalized.append(Character.toLowerCase(ch));
+            }
+            return normalized.toString().startsWith("javascript:");
         }
 
     }

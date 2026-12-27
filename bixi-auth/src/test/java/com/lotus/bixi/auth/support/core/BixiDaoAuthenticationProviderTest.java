@@ -192,11 +192,16 @@ class BixiDaoAuthenticationProviderTest {
 
 	@Test
 	void redisLockoutBlocksAuthenticationAfterFiveFailures() {
-		when(valueOperations.get(CacheConstants.tenantKey(CacheConstants.LOGIN_FAIL_KEY, 1L) + "alice")).thenReturn(5L);
+		String key = CacheConstants.tenantKey(CacheConstants.LOGIN_FAIL_KEY, 1L) + "alice";
+		when(redisTemplate.hasKey(key)).thenReturn(true);
+		when(valueOperations.increment(key, 0L)).thenReturn(5L);
 
 		assertThatThrownBy(() -> provider
 				.authenticate(UsernamePasswordAuthenticationToken.unauthenticated("alice", "correct-password")))
 						.isInstanceOf(LockedException.class);
+
+		verify(valueOperations).increment(key, 0L);
+		verify(valueOperations, never()).get(anyString());
 	}
 
 }

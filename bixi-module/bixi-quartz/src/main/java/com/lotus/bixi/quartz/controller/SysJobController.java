@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.lotus.bixi.common.core.context.TenantContextHolder;
 import com.lotus.bixi.common.core.util.R;
 import com.lotus.bixi.common.log.annotation.SysLog;
 import com.lotus.bixi.common.security.annotation.HasPermission;
@@ -29,6 +30,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * @author guoliang
@@ -137,6 +139,12 @@ public class SysJobController {
 		if (duplicate > 0) {
 			return R.failed("任务重复，请检查此组内是否已包含同名任务");
 		}
+		boolean identityChanged = !Objects.equals(querySysJob.getName(), sysJob.getName())
+				|| !Objects.equals(querySysJob.getGroup(), sysJob.getGroup());
+		if (identityChanged) {
+			// 名称/组变化会改变 Quartz 身份，先移除旧身份的 job/trigger，避免遗留孤儿调度。
+			this.taskUtil.removeJob(querySysJob, scheduler);
+		}
 		if (BixiQuartzEnum.JOB_STATUS_NOT_RUNNING.getType().equals(querySysJob.getStatus())) {
 			// 如修改暂停的需更新调度器
 			this.taskUtil.addOrUpateJob(sysJob, scheduler);
@@ -181,20 +189,19 @@ public class SysJobController {
 	@HasPermission("job_sys_job_shutdown_job")
 	@Operation(description = "暂停全部定时任务")
 	public R shutdownJobs() {
-		taskUtil.pauseJobs(scheduler);
-		long count = this.sysJobService.count(
-				new LambdaQueryWrapper<SysJob>().eq(SysJob::getStatus, BixiQuartzEnum.JOB_STATUS_RUNNING.getType()));
-		if (count <= 0) {
+		List<SysJob> runningJobs = listCurrentTenantJobs(BixiQuartzEnum.JOB_STATUS_RUNNING.getType());
+		if (runningJobs.isEmpty()) {
 			return R.ok("无正在运行定时任务");
 		}
-		else {
-			// 更新定时任务状态条件，运行状态2更新为暂停状态3
-			this.sysJobService.update(
-					SysJob.builder().status(BixiQuartzEnum.JOB_STATUS_NOT_RUNNING.getType()).build(),
-					new UpdateWrapper<SysJob>().lambda()
-						.eq(SysJob::getStatus, BixiQuartzEnum.JOB_STATUS_RUNNING.getType()));
-			return R.ok("暂停成功");
-		}
+		// 仅暂停并回写当前租户中本次选中的任务，避免全局 pauseAll 影响其它租户。
+		taskUtil.pauseJobs(scheduler, runningJobs);
+		// 更新定时任务状态条件，运行状态2更新为暂停状态3
+		this.sysJobService.update(
+				SysJob.builder().status(BixiQuartzEnum.JOB_STATUS_NOT_RUNNING.getType()).build(),
+				new UpdateWrapper<SysJob>().lambda()
+					.in(SysJob::getId, idsOf(runningJobs))
+					.eq(SysJob::getStatus, BixiQuartzEnum.JOB_STATUS_RUNNING.getType()));
+		return R.ok("暂停成功");
 	}
 
 	/**
@@ -206,12 +213,38 @@ public class SysJobController {
 	@HasPermission("job_sys_job_start_job")
 	@Operation(description = "启动全部暂停的定时任务")
 	public R startJobs() {
-		taskUtil.startJobs(scheduler);
+		List<SysJob> pausedJobs = listCurrentTenantJobs(BixiQuartzEnum.JOB_STATUS_NOT_RUNNING.getType());
+		if (pausedJobs.isEmpty()) {
+			return R.ok();
+		}
+		// 逐 job 恢复（缺失触发器则重新注册），不调用 scheduler.resumeAll 以免恢复其它租户。
+		taskUtil.startJobs(scheduler, pausedJobs);
 		// 更新定时任务状态条件，暂停状态3更新为运行状态2
 		this.sysJobService.update(SysJob.builder().status(BixiQuartzEnum.JOB_STATUS_RUNNING.getType()).build(),
 				new UpdateWrapper<SysJob>().lambda()
+					.in(SysJob::getId, idsOf(pausedJobs))
 					.eq(SysJob::getStatus, BixiQuartzEnum.JOB_STATUS_NOT_RUNNING.getType()));
 		return R.ok();
+	}
+
+	/**
+	 * 查询当前租户指定状态的任务；在 SQL 租户谓词之外再校验 tenantId，防止误操作其它租户的调度。
+	 */
+	private List<SysJob> listCurrentTenantJobs(String status) {
+		Long tenantId = TenantContextHolder.get();
+		if (tenantId == null || tenantId <= 0) {
+			throw new IllegalStateException("定时任务缺少有效租户");
+		}
+		List<SysJob> jobs = sysJobService.list(
+				new LambdaQueryWrapper<SysJob>().eq(SysJob::getStatus, status));
+		if (jobs == null) {
+			return List.of();
+		}
+		return jobs.stream().filter(job -> tenantId.equals(job.getTenantId())).toList();
+	}
+
+	private List<Long> idsOf(List<SysJob> jobs) {
+		return jobs.stream().map(SysJob::getId).toList();
 	}
 
 	/**

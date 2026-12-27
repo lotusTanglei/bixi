@@ -80,10 +80,15 @@ test('fixed-source updates have a clean-schema uniqueness guard and operator con
 	assert.ok(existsSync(operationsUrl), 'fixed-source update operations must be documented');
 	assert.ok(existsSync(manifestUrl), 'a manifest template must be available without fake source pins');
 	assert.match(schema, /active_group_name[^\n]+GENERATED ALWAYS AS[^\n]+del_flag[^\n]+group_name/i);
-	assert.match(schema, /UNIQUE KEY `uk_gen_group_active_name` \(`active_group_name`\)/);
+	// AI-GENERATOR-01 moved group uniqueness to tenant scope; the 20260924 migration still installs
+	// the legacy global key and 20261227_generator_tenant_isolation.sql replaces it.
+	assert.match(schema, /UNIQUE KEY `uk_gen_group_tenant_active_name` \(`tenant_id`, `active_group_name`\)/);
 	const migration = readFileSync(migrationUrl, 'utf8');
 	assert.match(migration, /Duplicate active generator group names require manual resolution/);
 	assert.match(migration, /ADD CONSTRAINT uk_gen_group_active_name UNIQUE \(active_group_name\)/);
+	const tenantMigration = readFileSync(new URL('../bixi-project-documents/sql/migrations/20261227_generator_tenant_isolation.sql', import.meta.url), 'utf8');
+	assert.match(tenantMigration, /DROP INDEX uk_gen_group_active_name/);
+	assert.match(tenantMigration, /uk_gen_group_tenant_active_name UNIQUE \(tenant_id, active_group_name\)/);
 	const operations = readFileSync(operationsUrl, 'utf8');
 	assert.match(operations, /默认关闭/);
 	assert.match(operations, /POST \/template\/online/);

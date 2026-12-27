@@ -34,6 +34,8 @@ public class BixiRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
     public void save(OAuth2Authorization authorization) {
         Assert.notNull(authorization, "authorization cannot be null");
 
+        removeReplacedAccessToken(authorization);
+
         if (isState(authorization)) {
             String token = authorization.getAttribute("state");
             RedisUtils.set(buildKey(OAuth2ParameterNames.STATE, token), authorization, TIMEOUT, TimeUnit.MINUTES);
@@ -94,6 +96,27 @@ public class BixiRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
             keys.add(buildKey(OAuth2ParameterNames.ACCESS_TOKEN, accessToken.getTokenValue()));
         }
         RedisUtils.del(keys.toArray(new String[0]));
+    }
+
+    /**
+     * Refresh keeps the same refresh-token key while replacing the access token.
+     * Drop the superseded access-token entry so it cannot stay valid until its
+     * original TTL (including after the newer token is logged out).
+     */
+    private void removeReplacedAccessToken(OAuth2Authorization authorization) {
+        if (!isRefreshToken(authorization) || !isAccessToken(authorization)) {
+            return;
+        }
+        String refreshToken = authorization.getRefreshToken().getToken().getTokenValue();
+        OAuth2Authorization previous = RedisUtils.get(buildKey(OAuth2ParameterNames.REFRESH_TOKEN, refreshToken));
+        if (previous == null || previous.getAccessToken() == null) {
+            return;
+        }
+        String previousAccessToken = previous.getAccessToken().getToken().getTokenValue();
+        String currentAccessToken = authorization.getAccessToken().getToken().getTokenValue();
+        if (!Objects.equals(previousAccessToken, currentAccessToken)) {
+            RedisUtils.del(buildKey(OAuth2ParameterNames.ACCESS_TOKEN, previousAccessToken));
+        }
     }
 
     @Override

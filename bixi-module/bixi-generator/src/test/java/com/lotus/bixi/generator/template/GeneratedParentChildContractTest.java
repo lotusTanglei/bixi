@@ -108,22 +108,22 @@ class GeneratedParentChildContractTest {
 	void rejectsParentRelationshipKeysOutsideTheLongIdContract() {
 		GenTable stringIdTable = parentChildTable();
 		assertInvalidRelationship(stringIdTable,
-			List.of(field("id", "id", "String", true, false),
-				field("order_no", "orderNo", "String", false, true)),
+			withPlatformColumns(List.of(field("id", "id", "String", true, false),
+				field("order_no", "orderNo", "String", false, true))),
 			childFields(), "主表关联键必须是 Long 类型的 id 主键");
 
 		GenTable integerIdTable = parentChildTable();
 		assertInvalidRelationship(integerIdTable,
-			List.of(field("id", "id", "Integer", true, false),
-				field("order_no", "orderNo", "String", false, true)),
+			withPlatformColumns(List.of(field("id", "id", "Integer", true, false),
+				field("order_no", "orderNo", "String", false, true))),
 			childFields(), "主表关联键必须是 Long 类型的 id 主键");
 
 		GenTable nonIdTable = parentChildTable();
 		nonIdTable.setMainField("external_id");
 		assertInvalidRelationship(nonIdTable,
-			List.of(field("id", "id", "Long", true, false),
+			withPlatformColumns(List.of(field("id", "id", "Long", true, false),
 				field("external_id", "externalId", "Long", true, false),
-				field("order_no", "orderNo", "String", false, true)),
+				field("order_no", "orderNo", "String", false, true))),
 			childFields(), "主表关联键必须是 Long 类型的 id 主键");
 	}
 
@@ -136,9 +136,7 @@ class GeneratedParentChildContractTest {
 
 		GenTable creatorRelation = parentChildTable();
 		creatorRelation.setChildField("create_by");
-		List<GenTableColumn> fields = new ArrayList<>(childFields());
-		fields.add(field("create_by", "createBy", "Long", false, false));
-		assertInvalidRelationship(creatorRelation, parentFields(), fields,
+		assertInvalidRelationship(creatorRelation, parentFields(), childFields(),
 			"子表关联键不能使用基础字段");
 	}
 
@@ -991,8 +989,15 @@ class GeneratedParentChildContractTest {
 		return List.of(
 			field("id", "id", "Long", true, false),
 			field("order_no", "orderNo", "String", false, true),
+			field("create_by", "createBy", "Long", false, false),
+			field("create_time", "createTime", "LocalDateTime", false, false),
+			field("update_by", "updateBy", "Long", false, false),
+			field("update_time", "updateTime", "LocalDateTime", false, false),
+			field("del_flag", "delFlag", "String", false, false),
+			field("status", "status", "String", false, false),
+			field("data_status", "dataStatus", "String", false, false),
 			field("tenant_id", "tenantId", "Long", false, false),
-			field("create_time", "createTime", "LocalDateTime", false, false)
+			field("remark", "remark", "String", false, false)
 		);
 	}
 
@@ -1002,7 +1007,45 @@ class GeneratedParentChildContractTest {
 			field("order_id", "orderId", "Long", false, false),
 			field("sku", "sku", "String", false, true),
 			field("quantity", "quantity", "Integer", false, true),
-			field("tenant_id", "tenantId", "Long", false, false)
+			field("create_by", "createBy", "Long", false, false),
+			field("create_time", "createTime", "LocalDateTime", false, false),
+			field("update_by", "updateBy", "Long", false, false),
+			field("update_time", "updateTime", "LocalDateTime", false, false),
+			field("del_flag", "delFlag", "String", false, false),
+			field("status", "status", "String", false, false),
+			field("data_status", "dataStatus", "String", false, false),
+			field("tenant_id", "tenantId", "Long", false, false),
+			field("remark", "remark", "String", false, false)
+		);
+	}
+
+	/**
+	 * 生成入口要求被生成表包含 BaseEntity 平台列，夹具必须补齐缺失的平台列。
+	 */
+	private static List<GenTableColumn> withPlatformColumns(List<GenTableColumn> fields) {
+		List<GenTableColumn> result = new ArrayList<>(fields);
+		for (GenTableColumn platform : platformFields()) {
+			boolean present = result.stream()
+				.anyMatch(field -> field.getFieldName().equalsIgnoreCase(platform.getFieldName()));
+			if (!present) {
+				result.add(platform);
+			}
+		}
+		return result;
+	}
+
+	private static List<GenTableColumn> platformFields() {
+		return List.of(
+			field("id", "id", "Long", true, false),
+			field("create_by", "createBy", "Long", false, false),
+			field("create_time", "createTime", "LocalDateTime", false, false),
+			field("update_by", "updateBy", "Long", false, false),
+			field("update_time", "updateTime", "LocalDateTime", false, false),
+			field("del_flag", "delFlag", "String", false, false),
+			field("status", "status", "String", false, false),
+			field("data_status", "dataStatus", "String", false, false),
+			field("tenant_id", "tenantId", "Long", false, false),
+			field("remark", "remark", "String", false, false)
 		);
 	}
 

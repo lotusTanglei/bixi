@@ -18,12 +18,15 @@ package com.lotus.bixi.generator.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import com.lotus.bixi.common.core.context.TenantContextHolder;
 import com.lotus.bixi.generator.entity.GenFieldType;
 import com.lotus.bixi.generator.mapper.GenFieldTypeMapper;
 import com.lotus.bixi.generator.service.GenFieldTypeService;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -48,6 +51,45 @@ public class GenFieldTypeServiceImpl extends ServiceImpl<GenFieldTypeMapper, Gen
 	public Set<String> getPackageByTableId(String dsName, String tableName) {
 		Set<String> importList = baseMapper.getPackageByTableId(dsName, tableName);
 		return importList.stream().filter(StrUtil::isNotBlank).collect(Collectors.toSet());
+	}
+
+	/**
+	 * 字段类型字典现在按租户隔离（唯一键含 tenant_id）。迁移会为既有租户复制默认字典；
+	 * 迁移后新建的租户在首次访问时从默认租户（1）复制一份，避免新租户导入/同步生成表时无映射可用。
+	 * 只读默认租户数据时走显式跳过租户拦截器的专用查询，普通读写仍受拦截器约束。
+	 */
+	@Override
+	public void ensureTenantDictionary() {
+		Long tenantId = TenantContextHolder.get();
+		if (tenantId == null) {
+			throw new IllegalStateException("tenant_not_set");
+		}
+		if (tenantId == 1L || this.count() > 0) {
+			return;
+		}
+		List<GenFieldType> defaults = baseMapper.selectDefaultTenantDictionary();
+		if (defaults == null || defaults.isEmpty()) {
+			return;
+		}
+		try {
+			for (GenFieldType source : defaults) {
+				GenFieldType copy = new GenFieldType();
+				copy.setColumnType(source.getColumnType());
+				copy.setAttrType(source.getAttrType());
+				copy.setPackageName(source.getPackageName());
+				copy.setRemark(source.getRemark());
+				copy.setDelFlag("0");
+				copy.setStatus("0");
+				copy.setDataStatus("0");
+				baseMapper.insert(copy);
+			}
+		}
+		catch (DuplicateKeyException concurrentInit) {
+			// 并发首访时另一请求已复制同名字段类型：只要当前租户已有字典即视为成功。
+			if (this.count() <= 0) {
+				throw concurrentInit;
+			}
+		}
 	}
 
 }

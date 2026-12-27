@@ -22,7 +22,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageConverter;
 import org.springframework.http.server.ServletServerHttpResponse;
-import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
@@ -39,6 +38,8 @@ import org.springframework.web.servlet.ModelAndView;
 import java.security.Principal;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * @author 唐磊
@@ -49,6 +50,9 @@ import java.util.Set;
 @RequiredArgsConstructor
 @RequestMapping("/token")
 public class BixiTokenEndpoint {
+
+    private static final Pattern BEARER_AUTHORIZATION = Pattern.compile(
+            "^Bearer (?<token>[a-zA-Z0-9-:._~+/]+=*)$", Pattern.CASE_INSENSITIVE);
 
     private final HttpMessageConverter<OAuth2AccessTokenResponse> accessTokenHttpResponseConverter = new OAuth2AccessTokenResponseHttpMessageConverter();
 
@@ -105,8 +109,11 @@ public class BixiTokenEndpoint {
             return R.ok();
         }
 
-        String tokenValue = authHeader.replace(OAuth2AccessToken.TokenType.BEARER.getValue(), StrUtil.EMPTY).trim();
-        return removeToken(tokenValue);
+        Matcher matcher = BEARER_AUTHORIZATION.matcher(authHeader.trim());
+        if (!matcher.matches()) {
+            return R.failed("invalid authorization header");
+        }
+        return removeToken(matcher.group("token"));
     }
 
     /**

@@ -39,7 +39,9 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.NoTransactionException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.validation.BindingResult;
@@ -127,6 +129,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             // 默认角色
             SysRole sysRole = sysRoleService
                     .getOne(Wrappers.<SysRole>lambdaQuery().eq(SysRole::getCode, defaultRole));
+            if (sysRole == null) {
+                throw new IllegalStateException("default_role_not_found");
+            }
             userDto.setRole(Collections.singletonList(sysRole.getId()));
         }
 
@@ -366,69 +371,117 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
      * @return ok fail
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public R importUser(List<UserExcelVO> excelVOList, BindingResult bindingResult) {
         // 通用校验获取失败的数据
-        List<ErrorMessage> errorMessageList = (List<ErrorMessage>) bindingResult.getTarget();
+        List<ErrorMessage> errorMessageList = bindingErrors(bindingResult);
         List<SysDept> deptList = sysDeptService.list();
         List<SysRole> roleList = sysRoleService.list();
         List<SysPost> postList = sysPostService.list();
+        List<SysUser> userList = this.list();
+        Set<String> seenUsernames = new HashSet<>();
+        List<Runnable> pendingWrites = new ArrayList<>();
 
-        // 执行数据插入操作 组装 UserDto
+        // 写库前完成全部校验：字段必填、库内重名、关联对象存在、文件内重复。
         for (UserExcelVO excel : excelVOList) {
-            // 个性化校验逻辑
-            List<SysUser> userList = this.list();
-
             Set<String> errorMsg = new HashSet<>();
-            // 校验用户名是否存在
-            boolean exsitUserName = userList.stream()
-                    .anyMatch(sysUser -> excel.getUsername().equals(sysUser.getUsername()));
+            requireText(excel.getUsername(), "用户名不能为空", errorMsg);
+            requireText(excel.getPhone(), "手机号不能为空", errorMsg);
+            requireText(excel.getNickname(), "昵称不能为空", errorMsg);
+            requireText(excel.getName(), "姓名不能为空", errorMsg);
+            requireText(excel.getEmail(), "邮箱不能为空", errorMsg);
+            requireText(excel.getDeptName(), "部门名称不能为空", errorMsg);
+            requireText(excel.getRoleNameList(), "角色不能为空", errorMsg);
+            requireText(excel.getPostNameList(), "岗位不能为空", errorMsg);
 
-            if (exsitUserName) {
-                errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_USER_USERNAME_EXISTING, excel.getUsername()));
-            }
+            Optional<SysDept> deptOptional = Optional.empty();
+            List<SysRole> roleCollList = new ArrayList<>();
+            List<SysPost> postCollList = new ArrayList<>();
 
-            // 判断输入的部门名称列表是否合法
-            Optional<SysDept> deptOptional = deptList.stream()
-                    .filter(dept -> excel.getDeptName().equals(dept.getName()))
-                    .findFirst();
-            if (!deptOptional.isPresent()) {
-                errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_DEPT_DEPTNAME_INEXISTENCE, excel.getDeptName()));
-            }
+            if (CollUtil.isEmpty(errorMsg)) {
+                // 校验用户名是否存在
+                boolean exsitUserName = userList.stream()
+                        .anyMatch(sysUser -> excel.getUsername().equals(sysUser.getUsername()));
 
-            // 判断输入的角色名称列表是否合法
-            List<String> roleNameList = StrUtil.split(excel.getRoleNameList(), StrUtil.COMMA);
-            List<SysRole> roleCollList = roleList.stream()
-                    .filter(role -> roleNameList.stream().anyMatch(name -> role.getName().equals(name)))
-                    .collect(Collectors.toList());
+                if (exsitUserName) {
+                    errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_USER_USERNAME_EXISTING, excel.getUsername()));
+                }
+                else if (!seenUsernames.add(excel.getUsername())) {
+                    errorMsg.add("用户名在导入文件中重复");
+                }
 
-            if (roleCollList.size() != roleNameList.size()) {
-                errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_ROLE_ROLENAME_INEXISTENCE, excel.getRoleNameList()));
-            }
+                // 判断输入的部门名称列表是否合法
+                deptOptional = deptList.stream()
+                        .filter(dept -> excel.getDeptName().equals(dept.getName()))
+                        .findFirst();
+                if (!deptOptional.isPresent()) {
+                    errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_DEPT_DEPTNAME_INEXISTENCE, excel.getDeptName()));
+                }
 
-            // 判断输入的部门名称列表是否合法
-            List<String> postNameList = StrUtil.split(excel.getPostNameList(), StrUtil.COMMA);
-            List<SysPost> postCollList = postList.stream()
-                    .filter(post -> postNameList.stream().anyMatch(name -> post.getName().equals(name)))
-                    .collect(Collectors.toList());
+                // 判断输入的角色名称列表是否合法
+                List<String> roleNameList = StrUtil.split(excel.getRoleNameList(), StrUtil.COMMA);
+                roleCollList = roleList.stream()
+                        .filter(role -> roleNameList.stream().anyMatch(name -> role.getName().equals(name)))
+                        .collect(Collectors.toList());
 
-            if (postCollList.size() != postNameList.size()) {
-                errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_POST_POSTNAME_INEXISTENCE, excel.getPostNameList()));
+                if (roleCollList.size() != roleNameList.size()) {
+                    errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_ROLE_ROLENAME_INEXISTENCE, excel.getRoleNameList()));
+                }
+
+                // 判断输入的岗位名称列表是否合法
+                List<String> postNameList = StrUtil.split(excel.getPostNameList(), StrUtil.COMMA);
+                postCollList = postList.stream()
+                        .filter(post -> postNameList.stream().anyMatch(name -> post.getName().equals(name)))
+                        .collect(Collectors.toList());
+
+                if (postCollList.size() != postNameList.size()) {
+                    errorMsg.add(MsgUtils.getMessage(ErrorCodes.SYS_POST_POSTNAME_INEXISTENCE, excel.getPostNameList()));
+                }
             }
 
             // 数据合法情况
             if (CollUtil.isEmpty(errorMsg)) {
-                insertExcelUser(excel, deptOptional, roleCollList, postCollList);
+                Optional<SysDept> resolvedDept = deptOptional;
+                List<SysRole> resolvedRoles = roleCollList;
+                List<SysPost> resolvedPosts = postCollList;
+                pendingWrites.add(() -> insertExcelUser(excel, resolvedDept, resolvedRoles, resolvedPosts));
             } else {
                 // 数据不合法情况
                 errorMessageList.add(new ErrorMessage(excel.getLineNum(), errorMsg));
             }
-
         }
 
         if (CollUtil.isNotEmpty(errorMessageList)) {
+            markRollbackOnly();
             return R.failed(errorMessageList);
         }
+        // 全部校验通过后才写库，任何校验失败都不会留下半写数据。
+        pendingWrites.forEach(Runnable::run);
         return R.ok();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<ErrorMessage> bindingErrors(BindingResult bindingResult) {
+        Object target = bindingResult == null ? null : bindingResult.getTarget();
+        return target instanceof List ? (List<ErrorMessage>) target : new ArrayList<>();
+    }
+
+    private static void requireText(String value, String message, Set<String> errors) {
+        if (StrUtil.isBlank(value)) {
+            errors.add(message);
+        }
+    }
+
+    private static void markRollbackOnly() {
+        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
+            return;
+        }
+        try {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+        }
+        catch (NoTransactionException ignored) {
+            // No aspect-managed transaction status is bound (for example a direct call without the proxy).
+        }
     }
 
     /**
@@ -442,8 +495,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         userDTO.setNickname(excel.getNickname());
         userDTO.setName(excel.getName());
         userDTO.setEmail(excel.getEmail());
-        // 批量导入初始密码为手机号
-        userDTO.setPassword(userDTO.getPhone());
+        // 批量导入初始密码沿用手机号，并加固定前缀满足强密码策略
+        userDTO.setPassword(initialImportPassword(userDTO.getPhone()));
         // 根据部门名称查询部门ID
         userDTO.setDeptId(deptOptional.get().getId());
         // 插入岗位名称
@@ -457,6 +510,13 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     /**
+     * 表格导入不提供初始密码列；以手机号派生一个满足密码强度策略的临时密码。
+     */
+    static String initialImportPassword(String phone) {
+        return "Bx@" + phone;
+    }
+
+    /**
      * 注册用户 赋予用户默认角色
      *
      * @param userDto 用户信息
@@ -465,13 +525,25 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     @Override
     @Transactional(rollbackFor = Exception.class)
     public Boolean registerUser(UserDTO userDto) {
+        if (userDto == null) {
+            throw new IllegalArgumentException("用户信息不能为空");
+        }
+        // Self-registration must never accept authorization or audit fields from the request body.
+        UserDTO registration = new UserDTO();
+        registration.setUsername(userDto.getUsername());
+        registration.setPassword(userDto.getPassword());
+        registration.setPhone(userDto.getPhone());
+        registration.setNickname(userDto.getNickname());
+        registration.setName(userDto.getName());
+        registration.setEmail(userDto.getEmail());
+        registration.setAvatar(userDto.getAvatar());
         // 判断用户名是否存在
-        SysUser sysUser = this.getOne(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getUsername, userDto.getUsername()));
+        SysUser sysUser = this.getOne(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getUsername, registration.getUsername()));
         if (sysUser != null) {
-            String message = MsgUtils.getMessage(ErrorCodes.SYS_USER_USERNAME_EXISTING, userDto.getUsername());
+            String message = MsgUtils.getMessage(ErrorCodes.SYS_USER_USERNAME_EXISTING, registration.getUsername());
             throw new RuntimeException(message);
         }
-        return saveUser(userDto);
+        return saveUser(registration);
     }
 
     /**

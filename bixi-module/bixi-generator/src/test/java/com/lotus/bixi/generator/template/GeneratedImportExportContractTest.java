@@ -402,7 +402,26 @@ class GeneratedImportExportContractTest {
 			field("client_secret", "clientSecret", "String", "客户端密钥", false, false),
 			field("login_credential", "loginCredential", "String", "登录凭证", false, false),
 			field("credentials_blob", "credentialsBlob", "String", "凭证集合", false, false),
-			field("quantity", "quantity", "Integer", "数量", true, false));
+			field("quantity", "quantity", "Integer", "数量", true, false),
+			platformField("create_by", "createBy", "Long", "创建人"),
+			platformField("create_time", "createTime", "LocalDateTime", "创建时间"),
+			platformField("update_by", "updateBy", "Long", "修改人"),
+			platformField("update_time", "updateTime", "LocalDateTime", "修改时间"),
+			platformField("del_flag", "delFlag", "String", "删除标志"),
+			platformField("status", "status", "String", "状态"),
+			platformField("data_status", "dataStatus", "String", "数据状态"),
+			platformField("tenant_id", "tenantId", "Long", "租户ID"),
+			platformField("remark", "remark", "String", "备注"));
+	}
+
+	/**
+	 * 生成入口要求被生成表包含 BaseEntity 平台列；平台列不出现在表单、列表和导入导出字段中。
+	 */
+	private static GenTableColumn platformField(String column, String property, String type, String comment) {
+		GenTableColumn field = field(column, property, type, comment, false, false);
+		field.setFormItem("0");
+		field.setGridItem("0");
+		return field;
 	}
 
 	private static GenTableColumn field(String column, String property, String type, String comment,

@@ -21,4 +21,10 @@ public interface GenFieldTypeService extends IService<GenFieldType> {
 	 */
 	Set<String> getPackageByTableId(String dsName, String tableName);
 
+	/**
+	 * 当前租户没有字段类型字典时，从默认租户（1）复制一份初始字典。
+	 * 迁移 20261227_generator_tenant_isolation.sql 会为既有租户补齐；新租户在首次访问时惰性初始化。
+	 */
+	void ensureTenantDictionary();
+
 }

@@ -133,13 +133,47 @@ class GeneratedSingleTableTemplateTest {
 			.contains("v-auth=\"'inventory_inventory_item_del'\"");
 		assertThat(rendered.get("frontend-form").code())
 				.contains("width=\"min(600px, 92vw)\"", "v-loading=\"loading\"", ":rules=\"rules\"")
-				.contains("itemName", "required: true", "加载失败", "保存失败");
+				.contains("itemName", "required: true", "加载失败", "保存失败")
+				.contains("type=\"date\"", "value-format=\"YYYY-MM-DD\"")
+				.doesNotContain("type=\" date\"");
 
 		Path fixture = Files.createDirectories(Path.of(System.getProperty("basedir"), "target",
 				"generated-single-table-frontend"));
 		Files.writeString(fixture.resolve("inventoryItem.ts"), rendered.get("frontend-api").code());
 		Files.writeString(fixture.resolve("index.vue"), rendered.get("frontend-list").code());
 		Files.writeString(fixture.resolve("form.vue"), rendered.get("frontend-form").code());
+	}
+
+	@Test
+	void dateAndDateTimeFormFieldsUseValidPickerTypesAndWireFormats() throws IOException {
+		GenTableColumn date = field("due_date", "dueDate", "LocalDate", "到期日期", true, false, true, false);
+		date.setFormType("date");
+		GenTableColumn dateTime = field("occurred_at", "occurredAt", "LocalDateTime", "发生时间", false, false, true, false);
+		dateTime.setFormType("datetime");
+
+		Map<String, Object> model = new HashMap<>();
+		model.put("package", "com.lotus.bixi");
+		model.put("packagePath", "com/lotus/bixi");
+		model.put("moduleName", "inventory");
+		model.put("functionName", "inventoryItem");
+		model.put("ClassName", "InventoryItem");
+		model.put("className", "inventoryItem");
+		model.put("tableName", "biz_inventory_item");
+		model.put("tableComment", "库存物料");
+		model.put("formList", List.of(date, dateTime));
+		model.put("importList", Set.of("java.time.LocalDate", "java.time.LocalDateTime"));
+
+		String templateCode = new BuiltInTemplateCatalog().snapshot().templates().stream()
+				.filter(template -> template.getTemplateName().startsWith("frontend-form@"))
+				.findFirst()
+				.orElseThrow()
+				.getTemplateCode();
+		String form = VelocityKit.renderStr(templateCode, model);
+
+		assertThat(form)
+				.contains("v-model=\"form.dueDate\"", "type=\"date\"", "value-format=\"YYYY-MM-DD\"")
+				.contains("v-model=\"form.occurredAt\"", "type=\"datetime\"", "value-format=\"YYYY-MM-DD HH:mm:ss\"")
+				.doesNotContain("type=\" date\"");
 	}
 
 	private static GenTableColumn field(String column, String property, String type, String comment,

@@ -31,6 +31,14 @@ public class NoticeMessageDTO implements Serializable {
     @Schema(description = "通知ID（已有通知ID）")
     private Long noticeId;
 
+    /**
+     * Stable event key for system-originated notices that are created by the
+     * consumer. Required when noticeId is absent so retries and fan-out copies
+     * converge on one sys_notice row.
+     */
+    @Schema(description = "源事件稳定幂等键（noticeId 为空时必填）")
+    private String sourceEventId;
+
     @Schema(description = "租户ID")
     private Long tenantId;
 

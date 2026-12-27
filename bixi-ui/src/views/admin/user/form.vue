@@ -177,7 +177,7 @@ const dataRules = ref({
 // 打开弹窗
 const openDialog = async (id: string) => {
 	visible.value = true;
-	dataForm.id = '';
+	dataForm.id = id || '';
 
 	// 重置表单数据
 	nextTick(() => {
@@ -189,9 +189,8 @@ const openDialog = async (id: string) => {
 	getPostData();
 	getRoleData();
 
-    // 修改获取用户信息
+	// 修改获取用户信息
 	if (id) {
-		dataForm.id = id;
 		await getUserData(id);
 		dataForm.password = '******';
 	}
@@ -258,26 +257,32 @@ const getUserData = async (id: string) => {
 const getDeptData = () => {
 	// 获取部门数据
 	deptTree().then((res) => {
-		deptData.value = res.data;
-		// 默认选择第一个
-		dataForm.deptId = res.data[0].id;
+		deptData.value = res.data || [];
+		// 仅新增时默认选择第一个；编辑时由 getUserData 回填，避免异步覆盖
+		if (!dataForm.id && deptData.value.length > 0) {
+			dataForm.deptId = deptData.value[0].id;
+		}
 	});
 };
 
 // 岗位数据
 const getPostData = () => {
 	postList().then((res) => {
-		postData.value = res.data;
-		// 默认选择第一个
-		dataForm.post = [res.data[0].id];
+		postData.value = res.data || [];
+		// 仅新增时默认选择第一个
+		if (!dataForm.id && postData.value.length > 0) {
+			dataForm.post = [postData.value[0].id];
+		}
 	});
 };
 // 角色数据
 const getRoleData = () => {
 	roleList().then((res) => {
-		roleData.value = res.data;
-		// 默认选择第一个
-		dataForm.role = [res.data[0].id];
+		roleData.value = res.data || [];
+		// 仅新增时默认选择第一个
+		if (!dataForm.id && roleData.value.length > 0) {
+			dataForm.role = [roleData.value[0].id];
+		}
 	});
 };
 

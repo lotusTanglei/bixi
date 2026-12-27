@@ -39,18 +39,20 @@ public class GenGroupServiceImpl extends ServiceImpl<GenGroupMapper, GenGroup> i
 	 */
 	@Override
 	public void saveGenGroup(TemplateGroupDTO genTemplateGroup) {
+		// 关系表没有租户列，写入前必须确认模板属于当前租户
+		genTemplateGroupService.assertOwnedTemplates(genTemplateGroup.getTemplateId());
 		// 1.保存group
 		GenGroup group = new GenGroup();
 		BeanUtil.copyProperties(genTemplateGroup, group);
 		baseMapper.insert(group);
 		// 2.保存关系
 		List<GenTemplateGroup> goals = new LinkedList<>();
-		for (Long TemplateId : genTemplateGroup.getTemplateId()) {
-			GenTemplateGroup templateGroup = new GenTemplateGroup();
-			templateGroup.setTemplateId(TemplateId).setGroupId(group.getId());
-			goals.add(templateGroup);
+		for (Long templateId : nullToEmpty(genTemplateGroup.getTemplateId())) {
+			goals.add(new GenTemplateGroup().setTemplateId(templateId).setGroupId(group.getId()));
 		}
-		genTemplateGroupService.saveBatch(goals);
+		if (!goals.isEmpty()) {
+			genTemplateGroupService.saveBatch(goals);
+		}
 
 	}
 
@@ -60,11 +62,18 @@ public class GenGroupServiceImpl extends ServiceImpl<GenGroupMapper, GenGroup> i
 	 */
 	@Override
 	public void delGroupAndTemplate(Long[] ids) {
+		List<Long> groupIds = CollUtil.toList(ids);
+		if (groupIds.isEmpty()) {
+			return;
+		}
+		// gen_template_group 没有租户列：删除关系前必须确认分组全部属于当前租户，
+		// 否则跨租户的模板关系会被一并删除。
+		genTemplateGroupService.assertOwnedGroups(groupIds);
 		// 删除分组
-		this.removeBatchByIds(CollUtil.toList(ids));
+		this.removeBatchByIds(groupIds);
 		// 删除关系
 		genTemplateGroupService
-			.remove(Wrappers.<GenTemplateGroup>lambdaQuery().in(GenTemplateGroup::getGroupId, CollUtil.toList(ids)));
+			.remove(Wrappers.<GenTemplateGroup>lambdaQuery().in(GenTemplateGroup::getGroupId, groupIds));
 	}
 
 	/**
@@ -83,6 +92,10 @@ public class GenGroupServiceImpl extends ServiceImpl<GenGroupMapper, GenGroup> i
 	 */
 	@Override
 	public void updateGroupAndTemplateById(GroupVO groupVo) {
+		// 关系表没有租户列：改写关系前必须确认分组与模板都属于当前租户
+		genTemplateGroupService.assertOwnedGroup(groupVo.getId());
+		List<Long> templateIds = nullToEmpty(groupVo.getTemplateId());
+		genTemplateGroupService.assertOwnedTemplates(templateIds);
 		// 1.更新自身
 		GenGroup group = new GenGroup();
 		BeanUtil.copyProperties(groupVo, group);
@@ -93,10 +106,20 @@ public class GenGroupServiceImpl extends ServiceImpl<GenGroupMapper, GenGroup> i
 				Wrappers.<GenTemplateGroup>lambdaQuery().eq(GenTemplateGroup::getGroupId, groupVo.getId()));
 		// 2.2根据ids创建新的模板分组赋值
 		List<GenTemplateGroup> goals = new LinkedList<>();
-		for (Long templateId : groupVo.getTemplateId()) {
+		for (Long templateId : templateIds) {
 			goals.add(new GenTemplateGroup().setGroupId(groupVo.getId()).setTemplateId(templateId));
 		}
-		genTemplateGroupService.saveBatch(goals);
+		if (!goals.isEmpty()) {
+			genTemplateGroupService.saveBatch(goals);
+		}
+	}
+
+	private static List<Long> nullToEmpty(List<Long> ids) {
+		return ids == null ? List.of() : ids;
+	}
+
+	private static List<Long> nullToEmpty(Long[] ids) {
+		return ids == null ? List.of() : java.util.Arrays.asList(ids);
 	}
 
 }

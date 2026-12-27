@@ -39,8 +39,7 @@ public class SpringBeanTaskInvok implements TaskInvok {
 				ReflectionUtils.makeAccessible(method);
 				returnValue = method.invoke(target);
 			}
-			if (StrUtil.isEmpty(returnValue.toString())
-					|| BixiQuartzEnum.JOB_LOG_STATUS_FAIL.getType().equals(returnValue.toString())) {
+			if (isFailure(returnValue)) {
 				log.error("定时任务springBeanTaskInvok异常,执行任务：{}", sysJob.getClassName());
 				throw new TaskException("定时任务springBeanTaskInvok业务执行失败,任务：" + sysJob.getClassName());
 			}
@@ -57,6 +56,14 @@ public class SpringBeanTaskInvok implements TaskInvok {
 			log.error("定时任务spring bean反射执行异常,执行任务：{}", sysJob.getClassName());
 			throw new TaskException("定时任务spring bean反射执行异常,执行任务：" + sysJob.getClassName());
 		}
+	}
+
+	private static boolean isFailure(Object returnValue) {
+		if (returnValue == null) {
+			return false;
+		}
+		String value = returnValue.toString();
+		return value.isEmpty() || BixiQuartzEnum.JOB_LOG_STATUS_FAIL.getType().equals(value);
 	}
 
 }

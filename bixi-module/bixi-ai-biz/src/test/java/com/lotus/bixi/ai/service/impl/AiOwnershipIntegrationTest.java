@@ -8,6 +8,7 @@ import com.lotus.bixi.ai.api.dto.DocumentDTO;
 import com.lotus.bixi.ai.api.dto.MessageDTO;
 import com.lotus.bixi.ai.api.dto.SearchDTO;
 import com.lotus.bixi.ai.api.dto.SessionDTO;
+import com.lotus.bixi.ai.api.exception.AiException;
 import com.lotus.bixi.ai.mapper.AiDocumentMapper;
 import com.lotus.bixi.ai.service.ChatService;
 import com.lotus.bixi.ai.service.MessageService;
@@ -30,6 +31,7 @@ import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClient.CallResponseSpec;
 import org.springframework.ai.chat.client.ChatClient.ChatClientRequestSpec;
+import org.springframework.ai.chat.client.ChatClient.StreamResponseSpec;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.ImportAutoConfiguration;
 import org.springframework.context.annotation.Bean;
@@ -45,6 +47,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
+import reactor.core.publisher.Flux;
 
 import javax.sql.DataSource;
 import java.io.ByteArrayOutputStream;
@@ -268,6 +271,32 @@ class AiOwnershipIntegrationTest {
         assertThatThrownBy(() -> chats.chat(ownRequest))
                 .isInstanceOf(IllegalArgumentException.class).hasMessage(MISSING_SESSION);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_conversation", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void streamingHistoryWritesRollBackTogetherWhenAnInsertFails() {
+        login(81L, 3L);
+        var owned = sessions.createSession(session("stream-atomic"));
+        jdbc.execute("ALTER TABLE ai_message ADD CONSTRAINT chk_stream_atomic CHECK (role <> 'assistant')");
+
+        ChatClientRequestSpec streamRequest = mock(ChatClientRequestSpec.class);
+        StreamResponseSpec streamResponse = mock(StreamResponseSpec.class);
+        when(chatClient.prompt()).thenReturn(streamRequest);
+        when(streamRequest.options(org.mockito.ArgumentMatchers.any())).thenReturn(streamRequest);
+        when(streamRequest.user(anyString())).thenReturn(streamRequest);
+        when(streamRequest.stream()).thenReturn(streamResponse);
+        when(streamResponse.content()).thenReturn(Flux.just("assistant partial answer"));
+
+        ChatDTO dto = new ChatDTO();
+        dto.setSessionId(owned.getId().toString());
+        dto.setMessage("stream atomic request");
+
+        assertThatThrownBy(() -> chats.streamChat(dto).collectList().block())
+                .isInstanceOf(AiException.class)
+                .hasMessage("AI 流式对话异常");
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_conversation", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM ai_message", Integer.class)).isZero();
     }
 
     @Test

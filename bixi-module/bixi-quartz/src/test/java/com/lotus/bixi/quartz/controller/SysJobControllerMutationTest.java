@@ -1,6 +1,7 @@
 package com.lotus.bixi.quartz.controller;
 
 import com.baomidou.mybatisplus.core.conditions.Wrapper;
+import com.lotus.bixi.common.core.context.TenantContextHolder;
 import com.lotus.bixi.quartz.constants.BixiQuartzEnum;
 import com.lotus.bixi.common.core.util.R;
 import com.lotus.bixi.quartz.dto.SysJobMutationDTO;
@@ -12,6 +13,8 @@ import org.junit.jupiter.api.Test;
 import org.quartz.JobKey;
 import org.quartz.Scheduler;
 import org.quartz.SchedulerException;
+
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,16 +29,26 @@ class SysJobControllerMutationTest {
 
 	@Test
 	void startAllDoesNotPersistRunningStateWhenSchedulerFails() throws Exception {
-		SysJobService service = mock(SysJobService.class);
-		Scheduler scheduler = mock(Scheduler.class);
-		doThrow(new SchedulerException("offline")).when(scheduler).resumeAll();
-		SysJobController controller = controller(service, scheduler);
+		TenantContextHolder.set(42L);
+		try {
+			SysJobService service = mock(SysJobService.class);
+			when(service.list(any(Wrapper.class)))
+				.thenReturn(List.of(job(BixiQuartzEnum.JOB_STATUS_NOT_RUNNING.getType())));
+			Scheduler scheduler = mock(Scheduler.class);
+			when(scheduler.checkExists(any(JobKey.class))).thenReturn(true);
+			doThrow(new SchedulerException("offline")).when(scheduler).resumeJob(any(JobKey.class));
+			SysJobController controller = controller(service, scheduler);
 
-		assertThatThrownBy(controller::startJobs)
-			.isInstanceOf(IllegalStateException.class)
-			.hasMessageContaining("启动全部任务");
+			assertThatThrownBy(controller::startJobs)
+				.isInstanceOf(IllegalStateException.class)
+				.hasMessageContaining("启动全部任务");
 
-		verify(service, never()).update(any(SysJob.class), any(Wrapper.class));
+			verify(service, never()).update(any(SysJob.class), any(Wrapper.class));
+			verify(scheduler, never()).resumeAll();
+		}
+		finally {
+			TenantContextHolder.clear();
+		}
 	}
 
 	@Test

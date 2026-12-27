@@ -106,7 +106,7 @@ const resetQuery = () => {
 
 // 文件下载
 const download = (row: any) => {
-	downBlobFile('/admin/file/' + row.bucketName + '/' + row.fileName, null, row.fileName);
+	downBlobFile('/admin/file/' + row.bucket + '/' + row.name, null, row.original || row.name);
 };
 
 // 多选事件

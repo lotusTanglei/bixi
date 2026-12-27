@@ -198,7 +198,9 @@ class NoticeDeliveryReconciliationTest {
     @Test
     void transportFailureDuringRetryKeepsExistingUnknownWithoutSensitiveText() {
         NoticeDeliveryLedger row = row("evt-timeout", 7L, NoticeDeliveryLedger.UNKNOWN);
-        when(ledger.getByEventId("evt-timeout", 7L)).thenReturn(row);
+        NoticeDeliveryLedger afterAttempt = row("evt-timeout", 7L, NoticeDeliveryLedger.UNKNOWN);
+        afterAttempt.setAttemptCount(2);
+        when(ledger.getByEventId("evt-timeout", 7L)).thenReturn(row, afterAttempt);
         authenticateOperator();
         doThrow(new RuntimeException("secret body and signing-secret"))
                 .when(notifier).retryEvent("evt-timeout", "timeout check");
@@ -215,7 +217,9 @@ class NoticeDeliveryReconciliationTest {
     @Test
     void retryDoesNotOverwriteDefinitiveFailedOutcome() {
         NoticeDeliveryLedger row = row("evt-failed", 7L, NoticeDeliveryLedger.FAILED);
-        when(ledger.getByEventId("evt-failed", 7L)).thenReturn(row);
+        NoticeDeliveryLedger afterAttempt = row("evt-failed", 7L, NoticeDeliveryLedger.FAILED);
+        afterAttempt.setAttemptCount(2);
+        when(ledger.getByEventId("evt-failed", 7L)).thenReturn(row, afterAttempt);
         authenticateOperator();
         doThrow(new RuntimeException("provider rejected")).when(notifier)
                 .retryEvent("evt-failed", "provider rejection");
@@ -224,6 +228,22 @@ class NoticeDeliveryReconciliationTest {
                 .isInstanceOf(RuntimeException.class);
         verify(ledger, never()).markUnknown(any(), any(), any(), any());
         verify(ledger).markReconciled("evt-failed", 42L, "provider rejection");
+    }
+
+    @Test
+    void preAttemptFailureDoesNotMarkEventReconciled() {
+        NoticeDeliveryLedger row = row("evt-unavailable", 7L, NoticeDeliveryLedger.UNKNOWN);
+        when(ledger.getByEventId("evt-unavailable", 7L)).thenReturn(row);
+        authenticateOperator();
+        doThrow(new IllegalStateException("notice is unavailable for retry"))
+                .when(notifier).retryEvent("evt-unavailable", "retry withdrawn notice");
+
+        assertThatThrownBy(() -> service.retry("evt-unavailable", "retry withdrawn notice"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("notice is unavailable for retry");
+
+        verify(ledger, never()).markUnknown(any(), any(), any(), any());
+        verify(ledger, never()).markReconciled(any(), any(), any());
     }
 
     @Test

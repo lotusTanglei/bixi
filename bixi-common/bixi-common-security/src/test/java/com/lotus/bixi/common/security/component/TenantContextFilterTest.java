@@ -13,6 +13,8 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal;
+import org.springframework.security.oauth2.core.OAuth2AuthenticatedPrincipal;
 
 import java.io.IOException;
 import java.util.Map;
@@ -111,6 +113,43 @@ class TenantContextFilterTest {
 
 		assertThat(seen).hasValue(true);
 		assertThat(TenantContextHolder.get()).isNull();
+	}
+
+	@Test
+	void authenticatedNonUserCannotSelectTenantWithHeader() throws ServletException, IOException {
+		OAuth2AuthenticatedPrincipal client = new DefaultOAuth2AuthenticatedPrincipal(
+				"service-client", Map.of("clientId", "bixi"), AuthorityUtils.NO_AUTHORITIES);
+		SecurityContextHolder.getContext().setAuthentication(
+				UsernamePasswordAuthenticationToken.authenticated(client, null, AuthorityUtils.NO_AUTHORITIES));
+		var request = new MockHttpServletRequest("GET", "/admin/dict/page");
+		request.addHeader("X-Tenant-Id", "42");
+		var response = new MockHttpServletResponse();
+		var reached = new AtomicReference<Boolean>(false);
+
+		new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+				reached.set(true));
+
+		assertThat(reached.get()).isFalse();
+		assertThat(response.getStatus()).isEqualTo(403);
+		assertThat(response.getContentAsString()).contains("tenant_identity_forbidden");
+		assertThat(TenantContextHolder.get()).isNull();
+	}
+
+	@Test
+	void unauthenticatedLoginCanStillSelectTenantWithHeader() throws ServletException, IOException {
+		var request = new MockHttpServletRequest("POST", "/oauth2/token");
+		request.addHeader("X-Tenant-Id", "42");
+		var response = new MockHttpServletResponse();
+		var seenTenant = new AtomicReference<Long>();
+
+		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
+			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
+			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+					seenTenant.set(TenantContextHolder.get()));
+		}
+
+		assertThat(seenTenant).hasValue(42L);
+		assertThat(response.getStatus()).isEqualTo(200);
 	}
 
 	private static boolean allTenantsReadOnly() {

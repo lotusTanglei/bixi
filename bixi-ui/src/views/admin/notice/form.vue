@@ -39,15 +39,16 @@
 					</el-col>
 					<el-col :span="24" class="mb20">
 						<el-form-item label="发送范围" prop="targetType">
-							<el-radio-group v-model="dataForm.targetType">
+							<el-radio-group v-model="dataForm.targetType" :disabled="!!dataForm.id" @change="handleTargetTypeChange">
 								<el-radio label="0">全体成员</el-radio>
 								<el-radio label="1">按部门</el-radio>
 								<el-radio label="2">按角色</el-radio>
 								<el-radio label="3">指定用户</el-radio>
 							</el-radio-group>
+							<span v-if="dataForm.id" class="ml10" style="font-size: 12px; color: var(--el-text-color-secondary)">发送范围在创建后不可修改</span>
 						</el-form-item>
 					</el-col>
-					<el-col :span="24" class="mb20" v-if="dataForm.targetType != '0'">
+					<el-col :span="24" class="mb20" v-if="dataForm.targetType && dataForm.targetType != '0'">
 						<el-form-item label="选择对象" prop="targetIds">
 							<el-tree-select
 								v-if="dataForm.targetType == '1'"
@@ -130,7 +131,7 @@ const deptData = ref<any[]>([]);
 const roleData = ref<any[]>([]);
 const userData = ref<any[]>([]);
 
-const dataForm = reactive({
+const emptyNoticeForm = () => ({
 	id: '',
 	title: '',
 	content: '',
@@ -142,6 +143,7 @@ const dataForm = reactive({
 	targetType: '0',
 	targetIds: '',
 });
+const dataForm = reactive(emptyNoticeForm());
 
 const dataRules = ref({
 	title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
@@ -181,9 +183,9 @@ const getUserData = async () => {
 
 const openDialog = async (id: string) => {
 	visible.value = true;
-	dataForm.id = '';
+	Object.assign(dataForm, emptyNoticeForm());
 	targetIdsArray.value = [];
-	
+
 	// 加载基础数据
 	getDeptData();
 	getRoleData();
@@ -195,8 +197,17 @@ const openDialog = async (id: string) => {
 
 	if (id) {
 		dataForm.id = id;
+		// 收件人是按创建时的目标解析生成的，不保留原始 targetType/targetIds；
+		// 编辑时仅修改正文，提交前清空目标字段，避免被误当成“全体成员”重建收件人。
+		dataForm.targetType = '';
 		await getDetail(id);
 	}
+};
+
+// 切换发送范围时清空上一种类型的已选目标，避免把旧 ID 按新类型提交
+const handleTargetTypeChange = () => {
+	targetIdsArray.value = [];
+	dataForm.targetIds = '';
 };
 
 const getDetail = async (id: string) => {
@@ -221,7 +232,10 @@ const onSubmit = async () => {
 	if (!valid) return;
 
 	// 处理targetIds
-	if (dataForm.targetType !== '0') {
+	if (dataForm.id) {
+		dataForm.targetType = '';
+		dataForm.targetIds = '';
+	} else if (dataForm.targetType !== '0') {
 		dataForm.targetIds = targetIdsArray.value.join(',');
 	} else {
 		dataForm.targetIds = '';

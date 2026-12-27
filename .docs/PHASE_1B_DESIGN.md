@@ -36,7 +36,7 @@
 - **Entity**：`BaseEntity.tenantId`（`String` 类型）已被所有业务实体继承
 - **代码生成器**：`CommonColumnFiledEnum` 已识别 `tenant_id` 为通用列
 - **前端**：`request.ts` 已有 AES 加解密能力（`Enc-Flag` header）
-- **网关**：`RateLimiterConfiguration` 已有 `X-Tenant-Id` header 读取（仅用于限流）
+- **网关**：`RateLimiterConfiguration` 提供 `trustedClientKeyResolver`；已认证请求按 principal 名、未认证请求按 TCP remoteAddr 限流，不信任客户端租户头
 
 ### 2.2 缺失项
 

@@ -15,7 +15,12 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.lang.reflect.Method;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.Principal;
 import java.util.Arrays;
+import java.util.HexFormat;
 
 /** Applies the shared idempotency protocol to explicitly marked HTTP writes. */
 @Aspect
@@ -23,6 +28,7 @@ import java.util.Arrays;
 public final class IdempotencyAspect {
 
     private static final String IDEMPOTENCY_KEY = "Idempotency-Key";
+    private static final String ACTOR_KEY_PREFIX = "actor:";
 
     private final IdempotencyExecutor executor;
     private final ObjectMapper objectMapper;
@@ -71,6 +77,31 @@ public final class IdempotencyAspect {
         if (!(attributes instanceof ServletRequestAttributes servletAttributes)) return null;
         HttpServletRequest request = servletAttributes.getRequest();
         String key = request.getHeader(IDEMPOTENCY_KEY);
-        return key == null || key.isBlank() ? null : key;
+        if (key == null || key.isBlank()) return null;
+        // A replay must never let one authenticated caller receive another caller's stored
+        // response: this advice runs before @PreAuthorize, so the idempotency key itself is
+        // scoped to the caller identity. Hash the actor material so the stored key stays a
+        // bounded printable-ASCII value accepted by the store's 191-character key contract.
+        String actor = actorMaterial(request);
+        if (actor == null) return key;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest((actor + "\n" + key).getBytes(StandardCharsets.UTF_8));
+            return ACTOR_KEY_PREFIX + HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 is unavailable", impossible);
+        }
+    }
+
+    private static String actorMaterial(HttpServletRequest request) {
+        Principal principal = request.getUserPrincipal();
+        if (principal != null && principal.getName() != null && !principal.getName().isBlank()) {
+            return "principal:" + principal.getName();
+        }
+        String authorization = request.getHeader("Authorization");
+        if (authorization != null && !authorization.isBlank()) {
+            return "authorization:" + authorization;
+        }
+        return null;
     }
 }

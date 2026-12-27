@@ -65,6 +65,7 @@ public class SysNoticeServiceImpl extends ServiceImpl<SysNoticeMapper, SysNotice
         if (vo.getId() == null) {
             return false;
         }
+        validateTargetSelection(vo.getTargetType(), vo.getTargetIds());
         SysNotice update = editableFields(vo);
         boolean result = super.update(update, Wrappers.<SysNotice>lambdaUpdate()
                 .eq(SysNotice::getId, vo.getId())
@@ -75,10 +76,32 @@ public class SysNoticeServiceImpl extends ServiceImpl<SysNoticeMapper, SysNotice
         return result;
     }
 
+    /** An explicitly selected target type must carry at least one target, otherwise updating would wipe recipients. */
+    private void validateTargetSelection(String targetType, String targetIds) {
+        if (StrUtil.isBlank(targetType)) {
+            return;
+        }
+        String type = targetType.trim();
+        if ("0".equals(type)) {
+            return;
+        }
+        if (!"1".equals(type) && !"2".equals(type) && !"3".equals(type)) {
+            throw new IllegalArgumentException("通知接收对象类型无效");
+        }
+        if (StrUtil.isBlank(targetIds)) {
+            throw new IllegalArgumentException("通知接收对象不能为空");
+        }
+    }
+
     private boolean saveWithStatus(SysNoticeVO vo, String status, Long senderId) {
         SysNotice notice = editableFields(vo);
         notice.setStatus(status);
         notice.setSenderId(senderId);
+        // Source-event identity is only persisted for trusted published notices created by the consumer;
+        // manual drafts/edits cannot claim or change an idempotency key through editableFields().
+        if ("1".equals(status) && StrUtil.isNotBlank(vo.getSourceEventId())) {
+            notice.setSourceEventId(vo.getSourceEventId().trim());
+        }
         boolean result = super.save(notice);
         if (result) {
             vo.setId(notice.getId());

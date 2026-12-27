@@ -5,7 +5,11 @@
 #if($field.fieldName != 'id')
 			<el-form-item label="$!field.fieldComment" prop="${field.attrName}">
 #if($field.formType == 'date' || $field.formType == 'datetime')
-				<el-date-picker v-model="form.${field.attrName}" style="width: 100%" type="#if($field.formType == 'datetime')datetime#else date#end" />
+#if($field.formType == 'datetime')
+				<el-date-picker v-model="form.${field.attrName}" style="width: 100%" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" />
+#else
+				<el-date-picker v-model="form.${field.attrName}" style="width: 100%" type="date" value-format="YYYY-MM-DD" />
+#end
 #else
 				<el-input v-model="form.${field.attrName}" clearable placeholder="输入$!field.fieldComment" />
 #end

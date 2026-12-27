@@ -23,6 +23,9 @@ import java.util.List;
 /**
  * 模板分组关联表
  *
+ * <p>gen_template_group 没有 tenant_id 列且被租户拦截器显式豁免，因此每个入口都必须先经
+ * 租户过滤的 gen_group / gen_template 校验归属，禁止只按 groupId 跨租户读写模板关系。</p>
+ *
  * @author 唐磊
  * @date 2025-01-01
  */
@@ -37,7 +40,7 @@ public class GenTemplateGroupController {
 	private final GenTemplateGroupService genTemplateGroupService;
 
 	/**
-	 * 分页查询
+	 * 分页查询（仅当前租户拥有的分组关系）
 	 * @param page 分页对象
 	 * @param genTemplateGroup 模板分组关联表
 	 * @return
@@ -46,59 +49,83 @@ public class GenTemplateGroupController {
 	@GetMapping("/page")
 	@HasPermission("codegen_template_group_view")
 	public R getgenTemplateGroupPage(Page page, GenTemplateGroup genTemplateGroup) {
-		LambdaQueryWrapper<GenTemplateGroup> wrapper = Wrappers.lambdaQuery();
+		List<Long> ownedGroups = genTemplateGroupService.ownedGroupIds();
+		if (ownedGroups.isEmpty()) {
+			return R.ok(new Page<>(page.getCurrent(), page.getSize()));
+		}
+		LambdaQueryWrapper<GenTemplateGroup> wrapper = Wrappers.<GenTemplateGroup>lambdaQuery()
+			.in(GenTemplateGroup::getGroupId, ownedGroups)
+			.eq(genTemplateGroup != null && genTemplateGroup.getTemplateId() != null,
+				GenTemplateGroup::getTemplateId,
+				genTemplateGroup == null ? null : genTemplateGroup.getTemplateId());
 		return R.ok(genTemplateGroupService.page(page, wrapper));
 	}
 
 	/**
-	 * 通过id查询模板分组关联表
-	 * @param groupId id
-	 * @return R
+	 * 查询指定分组下的模板关系
+	 * @param groupId 分组id
+	 * @return
 	 */
-	@Operation(summary = "通过id查询", description = "通过id查询")
+	@Operation(summary = "通过分组查询", description = "通过分组查询")
 	@GetMapping("/{groupId}")
 	@HasPermission("codegen_template_group_view")
 	public R getById(@PathVariable("groupId") Long groupId) {
-		return R.ok(genTemplateGroupService.getById(groupId));
+		genTemplateGroupService.assertOwnedGroup(groupId);
+		return R.ok(genTemplateGroupService.list(Wrappers.<GenTemplateGroup>lambdaQuery()
+			.eq(GenTemplateGroup::getGroupId, groupId)));
 	}
 
 	/**
 	 * 新增模板分组关联表
 	 * @param genTemplateGroup 模板分组关联表
-	 * @return R
+	 * @return
 	 */
 	@Operation(summary = "新增模板分组关联表", description = "新增模板分组关联表")
 	@SysLog("新增模板分组关联表")
 	@PostMapping
 	@HasPermission("codegen_template_group_add")
 	public R save(@RequestBody GenTemplateGroup genTemplateGroup) {
+		genTemplateGroupService.assertOwnedGroup(genTemplateGroup.getGroupId());
+		genTemplateGroupService.assertOwnedTemplate(genTemplateGroup.getTemplateId());
 		return R.ok(genTemplateGroupService.save(genTemplateGroup));
 	}
 
 	/**
-	 * 修改模板分组关联表
+	 * 绑定模板到分组。关联表以 (group_id, template_id) 为主键且没有 @TableId，
+	 * 因此更新语义是幂等绑定：关系已存在时不重复写入。
 	 * @param genTemplateGroup 模板分组关联表
-	 * @return R
+	 * @return
 	 */
 	@Operation(summary = "修改模板分组关联表", description = "修改模板分组关联表")
 	@SysLog("修改模板分组关联表")
 	@PutMapping
 	@HasPermission("codegen_template_group_edit")
 	public R updateById(@RequestBody GenTemplateGroup genTemplateGroup) {
-		return R.ok(genTemplateGroupService.updateById(genTemplateGroup));
+		genTemplateGroupService.assertOwnedGroup(genTemplateGroup.getGroupId());
+		genTemplateGroupService.assertOwnedTemplate(genTemplateGroup.getTemplateId());
+		boolean exists = genTemplateGroupService.exists(Wrappers.<GenTemplateGroup>lambdaQuery()
+			.eq(GenTemplateGroup::getGroupId, genTemplateGroup.getGroupId())
+			.eq(GenTemplateGroup::getTemplateId, genTemplateGroup.getTemplateId()));
+		return R.ok(exists || genTemplateGroupService.save(genTemplateGroup));
 	}
 
 	/**
-	 * 通过id删除模板分组关联表
+	 * 通过分组id删除模板分组关联表
 	 * @param ids groupId列表
-	 * @return R
+	 * @return
 	 */
 	@Operation(summary = "通过id删除模板分组关联表", description = "通过id删除模板分组关联表")
 	@SysLog("通过id删除模板分组关联表")
 	@DeleteMapping
 	@HasPermission("codegen_template_group_del")
 	public R removeById(@RequestBody Long[] ids) {
-		return R.ok(genTemplateGroupService.removeBatchByIds(CollUtil.toList(ids)));
+		List<Long> groupIds = CollUtil.toList(ids);
+		if (groupIds.isEmpty()) {
+			return R.ok(Boolean.FALSE);
+		}
+		genTemplateGroupService.assertOwnedGroups(groupIds);
+		return R.ok(genTemplateGroupService.remove(Wrappers.<GenTemplateGroup>lambdaQuery()
+			.in(GenTemplateGroup::getGroupId, groupIds)));
 	}
 
 	/**
@@ -110,7 +137,12 @@ public class GenTemplateGroupController {
 	@GetMapping("/export")
 	@HasPermission("codegen_template_group_export")
 	public List<GenTemplateGroup> export(GenTemplateGroup genTemplateGroup) {
-		return genTemplateGroupService.list(Wrappers.query(genTemplateGroup));
+		List<Long> ownedGroups = genTemplateGroupService.ownedGroupIds();
+		if (ownedGroups.isEmpty()) {
+			return List.of();
+		}
+		return genTemplateGroupService.list(Wrappers.<GenTemplateGroup>lambdaQuery()
+			.in(GenTemplateGroup::getGroupId, ownedGroups));
 	}
 
 }

@@ -47,3 +47,9 @@ UPMS（统一权限管理）业务实现。Controller、Service、Mapper、实�
 ## 包路径
 
 `com.lotus.bixi.upms`
+
+## 通知源事件幂等与部门闭包
+
+- 无 `noticeId` 的可信 MQ 通知必须携带 `NoticeMessageDTO.sourceEventId`；消费者按 `tenant_id + source_event_id` 幂等创建通知，唯一键 `uk_sys_notice_source_event` 与 `DuplicateKeyException` 重查保证重试/多实例只产生一条通知（见 `.docs/notification/PROVIDER_CONTRACT.md` A5）。
+- `sys_dept_relation` 由 `SysDeptServiceImpl.rebuildClosureForCurrentTenant()` 在部门新增、改父级、删除和导入的同一事务内按当前租户重建（含自身行与全部活动祖先链），`DEPT_AND_CHILD` 数据权限依赖该闭包；全新库由 `02_data.sql` 播种，既有库执行 `20261227_dept_relation_backfill.sql`。
+- 用户、角色、部门、岗位的 Excel 导入方法均标注 `@Transactional(rollbackFor = Exception.class)`，校验失败时先标记回滚再返回结构化错误，避免部分写入。

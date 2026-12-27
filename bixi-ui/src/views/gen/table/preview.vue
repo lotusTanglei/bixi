@@ -33,6 +33,7 @@
 import { useGeneratorPreviewApi } from '/@/api/gen/table';
 import { handleTree } from '/@/utils/other';
 import commonFunction from '/@/utils/commonFunction';
+import { useMessage } from '/@/hooks/message';
 const CodeEditor = defineAsyncComponent(() => import('/@/components/CodeEditor/index.vue'));
 
 const { copyText } = commonFunction();
@@ -65,17 +66,27 @@ const codeEditorRef = ref();
 const getGenCodeFile = (id: string) => {
 	loading.value = true;
 	fileTreeOriginal.value = [];
-	useGeneratorPreviewApi(id)
+	previewCodegen.value = [];
+	previewCodeStr.value = '';
+	preview.activeName = '';
+	preview.fileTree = [];
+	return useGeneratorPreviewApi(id)
 		.then((res: any) => {
-			previewCodegen.value = res;
-			for (let index in res) {
-				fileTreeOriginal.value.push(res[index].codePath);
+			const files = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+			previewCodegen.value = files;
+			for (let index in files) {
+				fileTreeOriginal.value.push(files[index].codePath);
 			}
 			// 默认选中第一个 选项卡
-			previewCodeStr.value = res[0].code;
-			preview.activeName = res[0].codePath;
-			const files = handleFiles(fileTreeOriginal);
-			preview.fileTree = handleTree(files, 'id', 'parentId', 'children', '/');
+			if (files.length > 0) {
+				previewCodeStr.value = files[0].code;
+				preview.activeName = files[0].codePath;
+			}
+			const treeFiles = handleFiles(fileTreeOriginal);
+			preview.fileTree = handleTree(treeFiles, 'id', 'parentId', 'children', '/');
+		})
+		.catch((err: any) => {
+			useMessage().error(err?.msg || '获取代码预览失败');
 		})
 		.finally(() => {
 			loading.value = false;

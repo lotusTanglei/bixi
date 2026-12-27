@@ -84,7 +84,12 @@ public class WfTaskServiceImpl implements WfTaskService {
     private final WorkflowFormRuntimeService runtimeForms;
 
     private static final Set<String> IDENTITY_VARIABLES = Set.of("applicant", "initiator", "startUserId",
-            "approverId", "tenantId", "businessKey", "businessId", "businessTable", "round", "businessRound", "requestId");
+            "startUserName", "approverId", "tenantId", "tenantScope", "businessOwner",
+            "businessKey", "businessId", "businessTable", "round", "businessRound", "requestId",
+            "commandId", "startRequestId", "startRequestHash", "businessOperationId",
+            "businessTaskActivityId", "businessTaskActivityOccurrence", "businessCompensationId",
+            "businessTaskSuccess", "businessTaskErrorCode", "bookingReference",
+            "businessTaskResultOperationId", "compensationResultOperationId");
 
     @Override
     @HasPermission("workflow_task_view")
