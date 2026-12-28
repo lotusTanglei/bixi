@@ -1,0 +1,2369 @@
+diff --git a/.docs/2_CAPABILITIES.md b/.docs/2_CAPABILITIES.md
+index f46ee54..14f6d57 100644
+--- a/.docs/2_CAPABILITIES.md
++++ b/.docs/2_CAPABILITIES.md
+@@ -83,7 +83,7 @@
+ - [ ] XSS 防护 — 请求参数和 JSON 内容的 XSS 过滤清洗
+ - [ ] 配置加密 — 基于 Jasypt 的敏感配置项加密存储
+ - [ ] Feign 服务调用 — 微服务间 OpenFeign 远程调用，自动传递认证头
+-- [ ] 分布式事务 — 基于 Seata 的分布式事务支持
++- [ ] 分布式事务 — 基于 Seata 的分布式事务支持（能力已就绪，默认关闭，未生产验证）
+ - [ ] Excel 导入导出 — 基于 EasyExcel 的数据导入导出
+ - [ ] 双模部署 — 通过 Maven Profile 切换微服务模式和单体模式
+ - [ ] Docker 容器化 — Dockerfile 支持容器化部署
+diff --git a/.docs/modules/bixi-common/README.md b/.docs/modules/bixi-common/README.md
+index a299109..620d0c7 100644
+--- a/.docs/modules/bixi-common/README.md
++++ b/.docs/modules/bixi-common/README.md
+@@ -16,7 +16,7 @@
+ | `bixi-common-xss` | XSS 防护过滤器和 JSON 反序列化清洗 |
+ | `bixi-common-datasource` | 数据源自动配置，支持动态数据源切换 |
+ | `bixi-common-mq` | 消息队列公共配置 |
+-| `bixi-common-seata` | Seata 分布式事务配置 |
++| `bixi-common-seata` | Seata 分布式事务客户端配置（默认关闭，未生产验证） |
+ | `bixi-common-ai` | Spring AI Alibaba 公共配置和工具类 |
+ | `bixi-common-workflow` | Flowable 工作流公共配置和工具类 |
+ | `bixi-common-bom` | Maven BOM，统一管理所有第三方依赖版本 |
+diff --git a/.docs/modules/bixi-common/bixi-common-bom/README.md b/.docs/modules/bixi-common/bixi-common-bom/README.md
+index efc4165..4b2165c 100644
+--- a/.docs/modules/bixi-common/bixi-common-bom/README.md
++++ b/.docs/modules/bixi-common/bixi-common-bom/README.md
+@@ -14,6 +14,10 @@ Maven BOM（Bill of Materials）模块，统一管理项目所有依赖的版本
+ |------|------|
+ | `pom.xml` | BOM 定义文件，包含所有依赖版本声明 |
+ 
++## Seata 版本
++
++`seata.version` 当前为 `2.1.0`，与 Spring Cloud Alibaba `2023.0.3.2` 管理的 Seata 版本一致；`bixi-common-seata` 依赖 `org.apache.seata:seata-spring-boot-starter`，不在模块内重复写版本号。
++
+ ## 使用方式
+ 
+ 在 `<dependencyManagement>` 中以 `pom` + `import` 方式引入本 BOM 即可。
+diff --git a/.docs/modules/bixi-common/bixi-common-seata/README.md b/.docs/modules/bixi-common/bixi-common-seata/README.md
+index 74c1b51..39c4a60 100644
+--- a/.docs/modules/bixi-common/bixi-common-seata/README.md
++++ b/.docs/modules/bixi-common/bixi-common-seata/README.md
+@@ -1,19 +1,147 @@
+ # bixi-common-seata
+ 
+-Seata 分布式事务自动配置模块，为微服务间的数据一致性提供支持。
++Seata 分布式事务客户端封装模块。**能力已就绪，但默认关闭；当前没有任何业务代码使用 `@GlobalTransactional`，也未在生产环境验证。**
++
++## 当前状态
++
++| 项目 | 状态 |
++|---|---|
++| 客户端依赖 | `org.apache.seata:seata-spring-boot-starter`，版本由 `bixi-common-bom` 的 `seata.version` 统一管理（当前 2.1.0，与 Spring Cloud Alibaba 2023.0.3.2 对齐） |
++| 自动配置 | `SeataAutoConfiguration` 仅在 `seata.enabled=true` 时加载 |
++| 默认值 | 引入本模块的应用默认 `seata.enabled=false`，不会连接 Seata Server |
++| cloud 配置模板 | `deploy/nacos/application-dev.yml`、`deploy/native/nacos/application-prod.yml` 的 `seata.*` 段，registry/config 默认走 Nacos |
++| 数据库 | 全新库由 `01_schema.sql` 创建 `undo_log`；已有库执行 `migrations/20261228_seata_undo_log.sql` |
++| 验证 demo | `examples/seata-demo/`，两个服务各写一张表，第二步抛异常验证第一步回滚 |
++| single | 未引入本模块，行为不变 |
+ 
+ ## 模块职责
+ 
+-- 提供 Seata 自动配置（`SeataAutoConfiguration`）
+-- 统一初始化 Seata 分布式事务相关 Bean
+-- 各业务模块引入本模块即可使用 `@GlobalTransactional` 注解开启分布式事务
++- 提供 Seata 客户端依赖和 `SeataAutoConfiguration`。
++- 提供 `seata-config.yml` 作为客户端参数模板（事务组、重试、undo、传输、registry/config）。
++- 通过 `SeataDefaultsEnvironmentPostProcessor` 把 `seata.enabled` 的默认值固定为 `false`，避免“只加依赖就尝试连接 Seata Server”。
++- 不包含任何业务事务代码，也不替代业务侧的补偿、幂等和最终一致性设计。
+ 
+ ## 关键文件
+ 
+ | 文件 | 说明 |
+-|------|------|
+-| `SeataAutoConfiguration.java` | Seata 自动配置入口 |
++|---|---|
++| `SeataAutoConfiguration.java` | 条件化自动配置入口，`seata.enabled=true` 时加载 |
++| `SeataDefaultsEnvironmentPostProcessor.java` | 默认关闭 Seata 的环境后处理器 |
++| `src/main/resources/seata-config.yml` | 客户端默认参数模板，优先级低于 Nacos/application.yml/环境变量 |
++| `src/main/resources/META-INF/spring.factories` | 注册环境后处理器 |
++| `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` | 注册自动配置 |
++
++## 如何启用
++
++### cloud 模式
++
++1. 选择需要参与全局事务的服务，在其 `pom.xml` 增加（版本由 BOM 管理，无需写版本号）：
++
++   ```xml
++   <dependency>
++       <groupId>com.lotus</groupId>
++       <artifactId>bixi-common-seata</artifactId>
++   </dependency>
++   ```
++
++2. 在 **每个参与库** 执行 `undo_log` 迁移：
++
++   ```bash
++   mysql -h <host> -u <user> -p <database> < bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql
++   ```
++
++3. 部署好 Seata Server（2.1.0），并把它注册到 Nacos。客户端模板默认读取：
++
++   - `seata.registry.type=nacos`
++   - `seata.registry.nacos.application=seata-server`
++   - `seata.registry.nacos.server-addr=${NACOS_HOST}:${NACOS_PORT}`
++   - `seata.registry.nacos.namespace=${NACOS_NAMESPACE}`
++   - `seata.config.type=nacos`
++   - `seata.config.nacos.data-id=seataServer.properties`
++
++   如果 Seata Server 使用不同的 namespace、group 或 dataId，在 Nacos 中覆盖 `SEATA_REGISTRY_*`、`SEATA_CONFIG_*` 对应变量。
++
++4. 打开开关：
++
++   ```bash
++   # .env（不要提交）
++   SEATA_ENABLED=true
++   SEATA_SERVER_ADDR=seata-server:8091
++   ```
++
++   或直接在 Nacos 中把 `seata.enabled` 改为 `true`。`SEATA_SERVER_ADDR` 只在 file 注册模式下使用；Nacos 注册模式以注册中心返回的地址为准。
++
++5. 重启服务，确认日志出现 Seata 客户端初始化、并且能连上 TC。业务方法需要显式加 `@GlobalTransactional` 才会开启全局事务；本模块不会自动给现有接口加注解。
++
++### single 模式
++
++`bixi-single` 当前没有引入 `bixi-common-seata`，因此 `SEATA_ENABLED` 对 single 不生效，行为与改动前一致。
++
++single 是单进程、单数据源部署，通常不需要分布式事务；如果确实要在 single 内验证 Seata AT，可临时把本模块加入 `bixi-single` 依赖，并使用 file 注册：
++
++```yaml
++seata:
++  enabled: true
++  tx-service-group: bixi_tx_group
++  service:
++    vgroup-mapping:
++      bixi_tx_group: default
++    grouplist:
++      default: 127.0.0.1:8091
++  registry:
++    type: file
++  config:
++    type: file
++```
++
++该路径未在本次改动中验证，也不建议用于生产。
++
++## undo_log 与数据库升级
++
++- 全新空库：`bixi-project-documents/sql/01_schema.sql` 已包含 `undo_log`。
++- 已有库：**不要重放 `01_schema.sql`**，执行 `bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql`。
++- 每个参与全局事务的物理库都要有 `undo_log`。默认 cloud/single 共用一个业务库时只需执行一次；独立数据源需要分别执行。
++- 迁移脚本可重复执行：结构兼容时跳过，结构冲突时报错，不会覆盖已有数据。
++- `undo_log` 会随事务量增长，需要在业务低峰期按 `log_created` 清理已完成的记录；Seata Server 也会清理自己存储的全局/分支事务记录，两者不是同一张表。
++
++### 如果未来 Flyway 接管
++
++当前仓库仍使用 `bixi-project-documents/sql/migrations` + `bixi_schema_migration` 账本。若按团队规范迁移到 Flyway：
++
++1. 把现有 `01_schema`/`02_data`/`03_constraints`/`04_indexes` 固化为 `V1`~`V4` 基线，不再修改已执行文件。
++2. 新增 `sql/migrations/V5__seata_undo_log.sql`，内容与本文件等价（`CREATE TABLE IF NOT EXISTS` + 结构校验）。
++3. cloud 仅由 `bixi-upms` 执行 Flyway；single 由 `bixi-single` 执行；其余模块关闭 Flyway，避免多实例并发迁移。
++4. 多数据库场景使用 Flyway 多 schema 配置或为每个服务单独配置迁移位置，不能假设所有服务共享一个库。
++
++## 验证 demo
++
++`examples/seata-demo/` 是一个独立的、仅用于开发的 Spring Boot 示例，不属于 Maven reactor，也不会被业务代码引用：
++
++- `order` 服务：写 `bixi_seata_order.demo_order`，通过 `@GlobalTransactional` 调用 `stock` 服务。
++- `stock` 服务：写 `bixi_seata_stock.demo_stock`，然后抛出异常。
++- 预期：`order` 的第一步写入和 `stock` 的第二步写入都被回滚，两张表计数均为 0。
++- 需要 Docker Compose（MySQL + Seata Server）和 JDK 17/Maven；缺少任一项时脚本会明确打印 `SKIPPED`。
++
++```bash
++cd examples/seata-demo
++./verify.sh
++```
++
++手动执行步骤、端口、库名和清理方式见 [examples/seata-demo/README.md](../../../../examples/seata-demo/README.md)。
++
++## 本次验证边界
++
++- 已验证：模块编译、默认关闭单测、自动配置条件单测、双模 Maven reactor 校验、运行配置静态门禁、demo 编译。
++- 未验证：真实 Seata Server + MySQL 下的两服务回滚。本次执行环境没有 Docker/MySQL/Seata Server，`examples/seata-demo/verify.sh` 按设计跳过。
++- 未在生产环境验证：Seata Server 高可用、Nacos 鉴权、网络分区、TC 不可用时的降级、长事务、锁冲突、undo_log 清理、跨库/分库分表场景均未验证。
+ 
+-## 包路径
++## 限制与风险
+ 
+-`com.lotus.bixi.common.seata`
++1. **默认关闭不等于零影响**：引入依赖后，Seata 的自动配置类仍在 classpath；本模块用环境后处理器把 `seata.enabled` 默认设为 `false`，但业务方仍应确认启动日志没有建立事务通道。
++2. **AT 模式约束**：只支持支持主键/唯一键定位的 SQL；复杂 SQL、批量更新、无主键表、部分 DDL 可能无法正确生成回滚镜像。使用前必须在目标表上做回滚验证。
++3. **全局锁竞争**：热点行并发更新会出现全局锁冲突和重试，可能放大 RT；需要评估业务峰值和 `lock.retry-*` 参数。
++4. **可用性依赖**：启用后，服务启动和全局事务提交/回滚依赖 TC；TC 不可用时业务会失败或阻塞，不能把 Seata 当成“无成本开关”。
++5. **undo_log 增长**：必须监控表大小并制定清理策略；清理不能删除仍在进行中的事务记录。
++6. **数据源代理**：Seata 通过数据源代理接管连接。使用 dynamic-datasource、Druid、多数据源或读写分离时，需要确认每个实际数据源都被代理，必要时使用 `seata.excludes-for-auto-proxying` 排除不需要代理的数据源。
++7. **Nacos 配置一致性**：`seata.registry.nacos.*` 与 `seata.config.nacos.*` 必须和 Seata Server 实际注册/配置一致；dataId 默认按 `seataServer.properties`，不一致时客户端会读不到 TC 配置。
++8. **未接入业务**：当前没有任何 `@GlobalTransactional` 业务代码，不能据此宣称现有跨服务调用已经具备分布式事务保证。
+diff --git a/.docs/modules/bixi-project-documents/sql/README.md b/.docs/modules/bixi-project-documents/sql/README.md
+index 9bef447..81792aa 100644
+--- a/.docs/modules/bixi-project-documents/sql/README.md
++++ b/.docs/modules/bixi-project-documents/sql/README.md
+@@ -32,6 +32,17 @@ make phase2-schema-migrate
+ 
+ 已有数据库不要重新执行 `01_schema.sql` 到 `04_indexes.sql`。迁移失败时保留已执行的 DDL 和迁移账本，修复报告的结构冲突后按迁移说明重试。
+ 
++### Seata undo_log
++
++`01_schema.sql` 包含 Seata AT 模式的 `undo_log` 表，只对全新空库生效。已有库启用 Seata 前执行：
++
++```bash
++mysql -h <host> -u <user> -p <database> \
++  < bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql
++```
++
++每个参与全局事务的物理库都需要执行一次；默认共用一个业务库时只需一次。脚本可重复执行，结构冲突时会报错而不是覆盖。Seata 默认关闭，启用方式和风险见 [bixi-common-seata](../bixi-common/bixi-common-seata/README.md)。
++
+ `make phase2-schema-migrate` 和 `make workflow-schema-migrate` 通过 Docker Compose 执行；直接打包部署时停止应用和消费者，使用 MySQL CLI 按 [`migrations/README.md`](../../../../bixi-project-documents/sql/migrations/README.md) 的文件名顺序逐个执行，并在 `bixi_schema_migration` 登记成功文件。
+ 
+ ## 设计文档
+diff --git a/.env.example b/.env.example
+index cbdd52d..8166753 100644
+--- a/.env.example
++++ b/.env.example
+@@ -76,6 +76,12 @@ AI_CHAT_ENABLED=true
+ AI_EMBEDDING_ENABLED=true
+ AI_PORT=5000
+ 
++# Seata is capability-ready but disabled by default. Enabling it also requires
++# adding bixi-common-seata to each participating service and creating undo_log
++# in every participating database. Without a Seata Server this must stay false.
++SEATA_ENABLED=false
++SEATA_SERVER_ADDR=seata-server:8091
++
+ # Notice channel adapters. Notices default to in-app SSE. Email and Webhook
+ # use configured HTTP providers; SMS and WeChat remain fail-closed until a
+ # verified provider adapter is installed.
+diff --git a/bixi-common/bixi-common-bom/pom.xml b/bixi-common/bixi-common-bom/pom.xml
+index 450d10a..5270df1 100644
+--- a/bixi-common/bixi-common-bom/pom.xml
++++ b/bixi-common/bixi-common-bom/pom.xml
+@@ -27,7 +27,7 @@
+         <druid.version>1.2.23</druid.version>
+         <mysql.version>9.0.0</mysql.version>
+         <dynamic-ds.version>4.3.1</dynamic-ds.version>
+-        <seata.version>1.7.0</seata.version>
++        <seata.version>2.1.0</seata.version>
+         <excel.version>3.3.0</excel.version>
+         <asm.version>7.1</asm.version>
+         <sms.version>3.0.0</sms.version>
+@@ -130,6 +130,12 @@
+                 <version>${revision}</version>
+             </dependency>
+ 
++            <dependency>
++                <groupId>com.lotus</groupId>
++                <artifactId>bixi-common-seata</artifactId>
++                <version>${revision}</version>
++            </dependency>
++
+             <dependency>
+                 <groupId>com.lotus</groupId>
+                 <artifactId>bixi-common-ai</artifactId>
+@@ -200,6 +206,12 @@
+                 <artifactId>aliyun-sms-spring-boot-starter</artifactId>
+                 <version>${sms.version}</version>
+             </dependency>
++            <!-- Seata 分布式事务客户端（版本与 Spring Cloud Alibaba 2023.0.3.2 对齐） -->
++            <dependency>
++                <groupId>org.apache.seata</groupId>
++                <artifactId>seata-spring-boot-starter</artifactId>
++                <version>${seata.version}</version>
++            </dependency>
+             <!--orm 相关-->
+             <dependency>
+                 <groupId>com.baomidou</groupId>
+diff --git a/bixi-common/bixi-common-seata/pom.xml b/bixi-common/bixi-common-seata/pom.xml
+index b99d8cb..8297f1c 100644
+--- a/bixi-common/bixi-common-seata/pom.xml
++++ b/bixi-common/bixi-common-seata/pom.xml
+@@ -19,10 +19,10 @@
+             <groupId>com.lotus</groupId>
+             <artifactId>bixi-common-core</artifactId>
+         </dependency>
+-        <!-- seata-->
++        <!-- seata 客户端；版本由 bixi-common-bom 统一管理 -->
+         <dependency>
+-            <groupId>com.alibaba.cloud</groupId>
+-            <artifactId>spring-cloud-starter-alibaba-seata</artifactId>
++            <groupId>org.apache.seata</groupId>
++            <artifactId>seata-spring-boot-starter</artifactId>
+         </dependency>
+     </dependencies>
+ 
+diff --git a/bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataAutoConfiguration.java b/bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataAutoConfiguration.java
+index bf9d472..d3f64f0 100644
+--- a/bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataAutoConfiguration.java
++++ b/bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataAutoConfiguration.java
+@@ -1,18 +1,23 @@
+ package com.lotus.bixi.common.seata;
+ 
+ import com.lotus.bixi.common.core.factory.YamlPropertySourceFactory;
+-import io.seata.spring.annotation.datasource.EnableAutoDataSourceProxy;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+ import org.springframework.context.annotation.Configuration;
+ import org.springframework.context.annotation.PropertySource;
+ 
+ /**
+- * Seata 配置类
++ * Seata 配置类。
++ *
++ * <p>该配置只在 {@code seata.enabled=true} 时加载，默认关闭，避免未部署
++ * Seata Server 的服务在启动阶段建立事务通道。数据源代理由
++ * {@code seata-spring-boot-starter} 的自动配置完成，本类只负责加载 bixi 的
++ * 默认参数模板。</p>
+  *
+  * @author 唐磊
+  * @date 2025-01-01
+  */
++@ConditionalOnProperty(prefix = "seata", name = "enabled", havingValue = "true")
+ @PropertySource(value = "classpath:seata-config.yml", factory = YamlPropertySourceFactory.class)
+-@EnableAutoDataSourceProxy(useJdkProxy = true)
+ @Configuration(proxyBeanMethods = false)
+ public class SeataAutoConfiguration {
+ }
+diff --git a/bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessor.java b/bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessor.java
+new file mode 100644
+index 0000000..50472d1
+--- /dev/null
++++ b/bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessor.java
+@@ -0,0 +1,38 @@
++package com.lotus.bixi.common.seata;
++
++import java.util.Collections;
++
++import org.springframework.boot.SpringApplication;
++import org.springframework.boot.env.EnvironmentPostProcessor;
++import org.springframework.core.Ordered;
++import org.springframework.core.env.ConfigurableEnvironment;
++import org.springframework.core.env.MapPropertySource;
++
++/**
++ * 为引入本模块的应用补充 {@code seata.enabled=false} 默认值。
++ *
++ * <p>Seata 官方 starter 的自动配置默认开启（{@code matchIfMissing=true}）。
++ * 如果某个服务只添加依赖而没有显式配置，启动时就会尝试连接 Seata Server。
++ * 这里把关闭状态作为最低优先级的默认值，显式配置（Nacos、application.yml、
++ * 环境变量或启动参数）仍然可以覆盖。</p>
++ *
++ * @author 唐磊
++ * @date 2026-12-28
++ */
++public class SeataDefaultsEnvironmentPostProcessor implements EnvironmentPostProcessor, Ordered {
++
++	static final String DEFAULT_PROPERTY_SOURCE_NAME = "bixi-seata-defaults";
++
++	@Override
++	public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
++		environment.getPropertySources()
++			.addLast(new MapPropertySource(DEFAULT_PROPERTY_SOURCE_NAME,
++					Collections.singletonMap("seata.enabled", Boolean.FALSE)));
++	}
++
++	@Override
++	public int getOrder() {
++		return Ordered.LOWEST_PRECEDENCE;
++	}
++
++}
+diff --git a/bixi-common/bixi-common-seata/src/main/resources/META-INF/spring.factories b/bixi-common/bixi-common-seata/src/main/resources/META-INF/spring.factories
+new file mode 100644
+index 0000000..2c490c5
+--- /dev/null
++++ b/bixi-common/bixi-common-seata/src/main/resources/META-INF/spring.factories
+@@ -0,0 +1,2 @@
++org.springframework.boot.env.EnvironmentPostProcessor=\
++com.lotus.bixi.common.seata.SeataDefaultsEnvironmentPostProcessor
+diff --git a/bixi-common/bixi-common-seata/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports b/bixi-common/bixi-common-seata/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+index 19c1a54..4098a0f 100644
+--- a/bixi-common/bixi-common-seata/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
++++ b/bixi-common/bixi-common-seata/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+@@ -1 +1 @@
+- com.lotus.bixi.common.seata.config.SeataAutoConfiguration
++com.lotus.bixi.common.seata.SeataAutoConfiguration
+diff --git a/bixi-common/bixi-common-seata/src/main/resources/seata-config.yml b/bixi-common/bixi-common-seata/src/main/resources/seata-config.yml
+index b30fd46..0ea5efb 100644
+--- a/bixi-common/bixi-common-seata/src/main/resources/seata-config.yml
++++ b/bixi-common/bixi-common-seata/src/main/resources/seata-config.yml
+@@ -1,56 +1,68 @@
++# Bixi Seata 客户端默认参数模板。
++#
++# 本文件只在 seata.enabled=true 时由 SeataAutoConfiguration 加载。
++# 优先级低于 Nacos、application.yml、环境变量和启动参数，因此部署侧
++# 只需要覆盖 SEATA_* 变量或在 Nacos 中配置同名的 seata.* 属性。
++#
++# 默认使用 file 注册/配置，适合单机或本地 demo；cloud 模式请使用
++# deploy/nacos/application-dev.yml 中的 Nacos 模板。
+ seata:
+-  enabled: true
+-  tx-service-group: bixi_tx_group # 事务群组（可以每个应用独立取名，也可以使用相同的名字）
++  tx-service-group: ${SEATA_TX_SERVICE_GROUP:bixi_tx_group}
++  enable-auto-data-source-proxy: ${SEATA_AUTO_DATA_SOURCE_PROXY:true}
++  data-source-proxy-mode: ${SEATA_DATA_SOURCE_PROXY_MODE:AT}
++  use-jdk-proxy: ${SEATA_USE_JDK_PROXY:true}
+   client:
+-    rm-report-success-enable: true
+-    rm-table-meta-check-enable: false # 自动刷新缓存中的表结构（默认false）
+-    rm-report-retry-count: 5 # 一阶段结果上报TC重试次数（默认5）
+-    rm-async-commit-buffer-limit: 10000 # 异步提交缓存队列长度（默认10000）
+     rm:
++      report-success-enable: ${SEATA_RM_REPORT_SUCCESS:true}
++      table-meta-check-enable: false # 自动刷新缓存中的表结构（默认 false）
++      report-retry-count: 5 # 一阶段结果上报 TC 重试次数
++      async-commit-buffer-limit: 10000 # 异步提交缓存队列长度
+       lock:
+-        lock-retry-internal: 10 # 校验或占用全局锁重试间隔（默认10ms）
+-        lock-retry-times: 30 # 校验或占用全局锁重试次数（默认30）
+-        lock-retry-policy-branch-rollback-on-conflict: true # 分支事务与其它全局回滚事务冲突时锁策略（优先释放本地锁让回滚成功）
+-    tm-commit-retry-count: 3 # 一阶段全局提交结果上报TC重试次数（默认1次，建议大于1）
+-    tm-rollback-retry-count: 3 # 一阶段全局回滚结果上报TC重试次数（默认1次，建议大于1）
++        retry-interval: 10 # 校验或占用全局锁重试间隔（毫秒）
++        retry-times: 30 # 校验或占用全局锁重试次数
++        retry-policy-branch-rollback-on-conflict: true # 冲突时优先释放本地锁让回滚成功
++    tm:
++      commit-retry-count: 3
++      rollback-retry-count: 3
+     undo:
+-      data-validation: true # 二阶段回滚镜像校验（默认true开启）
+-      log-serialization: jackson # undo序列化方式（默认jackson 不支持 LocalDateTime）
+-      log-table: undo_log  # 自定义undo表名（默认undo_log）
+-    log:
+-      exceptionRate: 100 # 日志异常输出概率（默认100）
+-    support:
+-      spring:
+-        datasource-autoproxy: true
++      data-validation: true # 二阶段回滚镜像校验
++      log-serialization: jackson
++      log-table: undo_log
+   service:
+     vgroup-mapping:
+-      bixi_tx_group: default # TC 集群（必须与seata-server保持一致）
+-    enable-degrade: false # 降级开关
+-    disable-global-transaction: false # 禁用全局事务（默认false）
++      bixi_tx_group: ${SEATA_VGROUP_MAPPING:default}
+     grouplist:
+-      default: bixi-seata:8091
++      default: ${SEATA_SERVER_ADDR:127.0.0.1:8091}
++    disable-global-transaction: false
+   transport:
+-    shutdown:
+-      wait: 3
+-    thread-factory:
+-      boss-thread-prefix: NettyBoss
+-      worker-thread-prefix: NettyServerNIOWorker
+-      server-executor-thread-prefix: NettyServerBizHandler
+-      share-boss-worker: false
+-      client-selector-thread-prefix: NettyClientSelector
+-      client-selector-thread-size: 1
+-      client-worker-thread-prefix: NettyClientWorkerThread
+     type: TCP
+     server: NIO
+     heartbeat: true
+     serialization: seata
+     compressor: none
+-    enable-client-batch-send-request: true # 客户端事务消息请求是否批量合并发送（默认true）
++    enable-client-batch-send-request: true
++    shutdown:
++      wait: 3
+   registry:
++    type: ${SEATA_REGISTRY_TYPE:file}
+     file:
+-      name: file.conf
+-    type: file
++      name: ${SEATA_REGISTRY_FILE:file.conf}
++    nacos:
++      application: ${SEATA_REGISTRY_APPLICATION:seata-server}
++      server-addr: ${SEATA_NACOS_SERVER_ADDR:127.0.0.1:8848}
++      namespace: ${SEATA_NACOS_NAMESPACE:bixi}
++      group: ${SEATA_REGISTRY_GROUP:SEATA_GROUP}
++      cluster: ${SEATA_REGISTRY_CLUSTER:default}
++      username: ${SEATA_NACOS_USERNAME:}
++      password: ${SEATA_NACOS_PASSWORD:}
+   config:
++    type: ${SEATA_CONFIG_TYPE:file}
+     file:
+-      name: file.conf
+-    type: file
++      name: ${SEATA_CONFIG_FILE:file.conf}
++    nacos:
++      server-addr: ${SEATA_NACOS_SERVER_ADDR:127.0.0.1:8848}
++      namespace: ${SEATA_NACOS_NAMESPACE:bixi}
++      group: ${SEATA_CONFIG_GROUP:SEATA_GROUP}
++      data-id: ${SEATA_CONFIG_DATA_ID:seataServer.properties}
++      username: ${SEATA_NACOS_USERNAME:}
++      password: ${SEATA_NACOS_PASSWORD:}
+diff --git a/bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataAutoConfigurationTest.java b/bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataAutoConfigurationTest.java
+new file mode 100644
+index 0000000..d5a1e0b
+--- /dev/null
++++ b/bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataAutoConfigurationTest.java
+@@ -0,0 +1,34 @@
++package com.lotus.bixi.common.seata;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.boot.autoconfigure.AutoConfigurations;
++import org.springframework.boot.test.context.runner.ApplicationContextRunner;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++class SeataAutoConfigurationTest {
++
++	private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
++		.withConfiguration(AutoConfigurations.of(SeataAutoConfiguration.class));
++
++	@Test
++	void staysDisabledByDefault() {
++		contextRunner.run(context -> assertThat(context).doesNotHaveBean(SeataAutoConfiguration.class));
++	}
++
++	@Test
++	void loadsUndoLogTemplateWhenEnabled() {
++		contextRunner.withPropertyValues("seata.enabled=true").run(context -> {
++			assertThat(context).hasSingleBean(SeataAutoConfiguration.class);
++			assertThat(context.getEnvironment().getProperty("seata.client.undo.log-table")).isEqualTo("undo_log");
++			assertThat(context.getEnvironment().getProperty("seata.data-source-proxy-mode")).isEqualTo("AT");
++		});
++	}
++
++	@Test
++	void explicitPropertyCanDisableSeata() {
++		contextRunner.withPropertyValues("seata.enabled=false")
++			.run(context -> assertThat(context).doesNotHaveBean(SeataAutoConfiguration.class));
++	}
++
++}
+diff --git a/bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessorTest.java b/bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessorTest.java
+new file mode 100644
+index 0000000..b69a0a8
+--- /dev/null
++++ b/bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessorTest.java
+@@ -0,0 +1,32 @@
++package com.lotus.bixi.common.seata;
++
++import org.junit.jupiter.api.Test;
++import org.springframework.boot.SpringApplication;
++import org.springframework.mock.env.MockEnvironment;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++class SeataDefaultsEnvironmentPostProcessorTest {
++
++	private final SeataDefaultsEnvironmentPostProcessor postProcessor = new SeataDefaultsEnvironmentPostProcessor();
++
++	@Test
++	void disablesSeataWhenNoExplicitConfigurationExists() {
++		MockEnvironment environment = new MockEnvironment();
++
++		postProcessor.postProcessEnvironment(environment, new SpringApplication());
++
++		assertThat(environment.getProperty("seata.enabled", Boolean.class)).isFalse();
++	}
++
++	@Test
++	void keepsExplicitlyEnabledSeata() {
++		MockEnvironment environment = new MockEnvironment();
++		environment.setProperty("seata.enabled", "true");
++
++		postProcessor.postProcessEnvironment(environment, new SpringApplication());
++
++		assertThat(environment.getProperty("seata.enabled", Boolean.class)).isTrue();
++	}
++
++}
+diff --git a/bixi-project-documents/sql/01_schema.sql b/bixi-project-documents/sql/01_schema.sql
+index 783a7a4..4ef9938 100644
+--- a/bixi-project-documents/sql/01_schema.sql
++++ b/bixi-project-documents/sql/01_schema.sql
+@@ -1584,4 +1584,21 @@ CREATE TABLE `sys_sensitive_word` (
+   UNIQUE KEY `uk_sensitive_word` (`word`, `tenant_id`, `del_flag`)
+ ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='敏感词表';
+ 
++-- ----------------------------
++-- Table structure for undo_log
++-- Seata AT 模式回滚日志表；每个参与全局事务的业务库都需要一张。
++-- 与 Seata 2.1.0 官方 MySQL DDL 保持一致，唯一键为 (xid, branch_id)。
++-- ----------------------------
++DROP TABLE IF EXISTS `undo_log`;
++CREATE TABLE `undo_log` (
++  `branch_id` bigint NOT NULL COMMENT '分支事务ID',
++  `xid` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '全局事务ID',
++  `context` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '回滚上下文，如序列化方式',
++  `rollback_info` longblob NOT NULL COMMENT '回滚信息',
++  `log_status` int NOT NULL COMMENT '0正常 1防御状态',
++  `log_created` datetime(6) NOT NULL COMMENT '创建时间',
++  `log_modified` datetime(6) NOT NULL COMMENT '修改时间',
++  UNIQUE KEY `ux_undo_log` (`xid`, `branch_id`)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Seata AT 模式回滚日志表';
++
+ SET FOREIGN_KEY_CHECKS = 1;
+diff --git a/bixi-project-documents/sql/README.md b/bixi-project-documents/sql/README.md
+index 8083b08..51da555 100644
+--- a/bixi-project-documents/sql/README.md
++++ b/bixi-project-documents/sql/README.md
+@@ -5,7 +5,7 @@
+ **数据库类型**: MySQL 8.0.16+（必须执行 `CHECK` 约束）
+ **字符集**: utf8mb4
+ **排序规则**: utf8mb4_unicode_ci
+-**总表数**: 64 个
++**总表数**: 68 个（含 Seata `undo_log`）
+ 
+ ### 表分布
+ 
+@@ -17,11 +17,23 @@
+ | AI 模块 | `ai_*` | 会话、消息、文档、向量等 |
+ | 代码生成 | `gen_*` | 数据源、字段配置、模板等 |
+ | 定时任务 | `sys_job*`, `QRTZ_*` | 系统任务表和 Quartz 原生表 |
++| 分布式事务 | `undo_log` | Seata AT 模式回滚日志，仅启用 Seata 的库需要 |
+ 
+-当前完整建表脚本 `01_schema.sql` 包含 64 张表，其中包含系统基础表、代码生成表、表单表、工作流表、AI 表、定时任务表以及 Quartz 原生表。
++当前完整建表脚本 `01_schema.sql` 包含 68 张表，其中包含系统基础表、代码生成表、表单表、工作流表、AI 表、定时任务表、Quartz 原生表以及 Seata `undo_log`。
+ 
+ `01` 至 `04` 是**全新空库**的一次性初始化顺序，不是可重放的迁移。`01_schema.sql` 包含 `DROP TABLE`，严禁对已有数据或部分导入的数据库执行。
+ 
++### Seata undo_log 升级
++
++`undo_log` 是 Seata AT 模式的回滚日志表，每个参与全局事务的物理库都需要一张。全新空库由 `01_schema.sql` 创建；已有库**不要重放初始化脚本**，执行增量迁移：
++
++```bash
++mysql -h <host> -u <user> -p <database> \
++  < bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql
++```
++
++脚本可重复执行：结构与唯一键兼容时跳过，冲突时报错，不覆盖已有数据。默认 cloud/single 共用一个业务库时只需执行一次；使用独立数据源的服务需要在其数据库分别执行。Seata 能力默认关闭，启用步骤见 [bixi-common-seata 文档](../../.docs/modules/bixi-common/bixi-common-seata/README.md)。
++
+ ---
+ 
+ ## 快速开始
+diff --git a/bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql b/bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql
+new file mode 100644
+index 0000000..9b5c3e1
+--- /dev/null
++++ b/bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql
+@@ -0,0 +1,95 @@
++-- Seata AT 模式回滚日志表（undo_log）。
++--
++-- 适用场景：准备启用 Seata 分布式事务的已有数据库。01_schema.sql 只用于
++-- 全新空库初始化，禁止在有业务数据的库上重放；已有库请执行本迁移。
++--
++-- 每个参与全局事务的数据库都需要执行一次。当前 cloud/single 默认共用一个
++-- 业务库，因此通常只需对 bixi 库执行；如果某个服务使用了独立数据源，
++-- 必须在该独立库再执行一次。
++--
++-- 脚本可重复执行：表已存在且结构、唯一键兼容时不做任何修改；结构冲突时
++-- 明确报错，交由人工确认，不会静默跳过或覆盖已有数据。
++SET NAMES utf8mb4;
++DROP PROCEDURE IF EXISTS bixi_migrate_seata_undo_log_20261228;
++DELIMITER $$
++CREATE PROCEDURE bixi_migrate_seata_undo_log_20261228()
++BEGIN
++    DECLARE table_count BIGINT DEFAULT 0;
++    DECLARE column_count BIGINT DEFAULT 0;
++    DECLARE index_count BIGINT DEFAULT 0;
++    DECLARE index_columns VARCHAR(255) DEFAULT NULL;
++    DECLARE index_unique BIGINT DEFAULT NULL;
++
++    SELECT COUNT(*) INTO table_count
++      FROM information_schema.tables
++     WHERE table_schema = DATABASE()
++       AND table_name = 'undo_log'
++       AND table_type = 'BASE TABLE';
++
++    IF table_count = 0 THEN
++        CREATE TABLE `undo_log` (
++          `branch_id` bigint NOT NULL COMMENT '分支事务ID',
++          `xid` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '全局事务ID',
++          `context` varchar(128) CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NOT NULL COMMENT '回滚上下文，如序列化方式',
++          `rollback_info` longblob NOT NULL COMMENT '回滚信息',
++          `log_status` int NOT NULL COMMENT '0正常 1防御状态',
++          `log_created` datetime(6) NOT NULL COMMENT '创建时间',
++          `log_modified` datetime(6) NOT NULL COMMENT '修改时间',
++          UNIQUE KEY `ux_undo_log` (`xid`, `branch_id`)
++        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Seata AT 模式回滚日志表';
++    ELSE
++        SELECT COUNT(*) INTO column_count
++          FROM information_schema.columns
++         WHERE table_schema = DATABASE()
++           AND table_name = 'undo_log'
++           AND column_name IN ('branch_id', 'xid', 'context', 'rollback_info', 'log_status', 'log_created', 'log_modified');
++        IF column_count <> 7 THEN
++            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Existing undo_log has an incompatible column set';
++        END IF;
++
++        SELECT COUNT(*) INTO column_count
++          FROM information_schema.columns
++         WHERE table_schema = DATABASE()
++           AND table_name = 'undo_log'
++           AND column_name = 'xid'
++           AND column_type = 'varchar(128)'
++           AND is_nullable = 'NO';
++        IF column_count <> 1 THEN
++            SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Existing undo_log.xid must be varchar(128) NOT NULL';
++        END IF;
++
++        SELECT COUNT(*) INTO index_count
++          FROM information_schema.statistics
++         WHERE table_schema = DATABASE()
++           AND table_name = 'undo_log'
++           AND index_name = 'ux_undo_log';
++        IF index_count = 0 THEN
++            CREATE UNIQUE INDEX `ux_undo_log` ON `undo_log` (`xid`, `branch_id`);
++        ELSE
++            SELECT GROUP_CONCAT(column_name ORDER BY seq_in_index), MAX(non_unique)
++              INTO index_columns, index_unique
++              FROM information_schema.statistics
++             WHERE table_schema = DATABASE()
++               AND table_name = 'undo_log'
++               AND index_name = 'ux_undo_log';
++            IF index_columns IS NULL OR index_columns <> 'xid,branch_id' OR index_unique <> 0 THEN
++                SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Conflicting ux_undo_log definition';
++            END IF;
++        END IF;
++    END IF;
++END$$
++DELIMITER ;
++CALL bixi_migrate_seata_undo_log_20261228();
++DROP PROCEDURE bixi_migrate_seata_undo_log_20261228;
++
++-- 验证：应有 7 个字段，且 ux_undo_log 为唯一索引。
++SELECT COUNT(*) AS undo_log_columns
++  FROM information_schema.columns
++ WHERE table_schema = DATABASE()
++   AND table_name = 'undo_log';
++SELECT COUNT(*) AS undo_log_unique_index
++  FROM information_schema.statistics
++ WHERE table_schema = DATABASE()
++   AND table_name = 'undo_log'
++   AND index_name = 'ux_undo_log'
++   AND non_unique = 0;
+diff --git a/bixi-project-documents/sql/migrations/README.md b/bixi-project-documents/sql/migrations/README.md
+index 745ba75..f7e57f8 100644
+--- a/bixi-project-documents/sql/migrations/README.md
++++ b/bixi-project-documents/sql/migrations/README.md
+@@ -19,6 +19,8 @@ make phase2-schema-migrate
+ 
+ 脚本只在每个 SQL 成功后写入迁移账本；任一文件失败立即停止，已完成的账本记录和数据库结构保留供修复后继续。`make workflow-schema-migrate` 保留原有仅 Workflow/Rabbit 批次语义，适合只维护工作流的窗口。全量批次包含安全权限、生成器、Quartz、AI/RAG、通知以及 Workflow 迁移，避免只执行 Workflow 批次而遗漏运行时所需字段。迁移脚本不会启动或重启应用，也不会自动清理 Redis 权限缓存；按各模块下文的缓存和回滚说明操作。
+ 
++`20261228_seata_undo_log.sql` 是 Seata AT 模式的独立迁移，可随全量批次执行，也可单独在需要启用分布式事务的库执行。它只创建/校验 `undo_log`，不修改业务表；每个参与全局事务的物理库都需要有这张表。Seata 默认关闭，未启用时执行该迁移也不会改变现有行为。启用步骤和风险见 [bixi-common-seata](../../../.docs/modules/bixi-common/bixi-common-seata/README.md)。
++
+ ### 不使用 Docker 的执行方式
+ 
+ `scripts/migrate-workflow-schema.sh` 和 `make phase2-schema-migrate` 使用 `docker compose exec mysql`，只适用于 Compose。直接部署时先停止所有 JAR、Workflow/UPMS 消费者、通知消费者、Generator 写入和 Quartz 调度节点，完成数据库备份，并保持 `WORKFLOW_SCHEMA_UPDATE=false`；然后使用本机或数据库主机的 MySQL CLI，按 `make phase2-migration-list` 输出的文件名顺序逐个执行迁移 SQL。每个文件成功后在 `bixi_schema_migration` 写入文件名，失败时保留已执行的 DDL 和账本记录，修复后从下一个未登记文件继续。迁移 SQL 可能包含 `DELIMITER` 和过程 DDL，不能改用应用启动自动建表。
+diff --git a/compose.yaml b/compose.yaml
+index f62bc52..3428278 100644
+--- a/compose.yaml
++++ b/compose.yaml
+@@ -8,6 +8,8 @@ x-backend-environment: &backend-environment
+   WORKFLOW_ASYNC_EXECUTOR_ACTIVATE: ${WORKFLOW_ASYNC_EXECUTOR_ACTIVATE:-true}
+   WORKFLOW_PUBLIC_START_MODELS: ${WORKFLOW_PUBLIC_START_MODELS:-}
+   AI_ENABLED: ${AI_ENABLED:-false}
++  SEATA_ENABLED: ${SEATA_ENABLED:-false}
++  SEATA_SERVER_ADDR: ${SEATA_SERVER_ADDR:-seata-server:8091}
+   NOTICE_DEFAULT_CHANNEL: ${NOTICE_DEFAULT_CHANNEL:-IN_APP}
+   NOTICE_RECEIPT_ENABLED: ${NOTICE_RECEIPT_ENABLED:-false}
+   NOTICE_RECEIPT_SECRET: ${NOTICE_RECEIPT_SECRET:-}
+diff --git a/deploy/nacos/application-dev.yml b/deploy/nacos/application-dev.yml
+index f8b96ec..6327505 100644
+--- a/deploy/nacos/application-dev.yml
++++ b/deploy/nacos/application-dev.yml
+@@ -46,6 +46,44 @@ bixi:
+ ai:
+   enabled: ${AI_ENABLED:false}
+ 
++# Seata 分布式事务：能力已就绪，默认关闭。
++# 使用前必须：
++# 1. 在需要参与全局事务的服务中引入 bixi-common-seata；
++# 2. 在对应业务库执行 undo_log 建表/迁移（见 bixi-project-documents/sql）；
++# 3. 将 SEATA_ENABLED 设为 true，并确认 seata-server 已注册到 Nacos。
++# registry/config 默认走 Nacos；没有 Seata Server 时保持 false，不会建立事务通道。
++seata:
++  enabled: ${SEATA_ENABLED:false}
++  tx-service-group: ${SEATA_TX_SERVICE_GROUP:bixi_tx_group}
++  enable-auto-data-source-proxy: ${SEATA_AUTO_DATA_SOURCE_PROXY:true}
++  data-source-proxy-mode: ${SEATA_DATA_SOURCE_PROXY_MODE:AT}
++  use-jdk-proxy: ${SEATA_USE_JDK_PROXY:true}
++  service:
++    vgroup-mapping:
++      bixi_tx_group: ${SEATA_VGROUP_MAPPING:default}
++    grouplist:
++      default: ${SEATA_SERVER_ADDR:127.0.0.1:8091}
++    disable-global-transaction: false
++  registry:
++    type: ${SEATA_REGISTRY_TYPE:nacos}
++    nacos:
++      application: ${SEATA_REGISTRY_APPLICATION:seata-server}
++      server-addr: ${NACOS_HOST:127.0.0.1}:${NACOS_PORT:8848}
++      namespace: ${NACOS_NAMESPACE:bixi}
++      group: ${SEATA_REGISTRY_GROUP:SEATA_GROUP}
++      cluster: ${SEATA_REGISTRY_CLUSTER:default}
++      username: ${NACOS_USERNAME:}
++      password: ${NACOS_PASSWORD:}
++  config:
++    type: ${SEATA_CONFIG_TYPE:nacos}
++    nacos:
++      server-addr: ${NACOS_HOST:127.0.0.1}:${NACOS_PORT:8848}
++      namespace: ${NACOS_NAMESPACE:bixi}
++      group: ${SEATA_CONFIG_GROUP:SEATA_GROUP}
++      data-id: ${SEATA_CONFIG_DATA_ID:seataServer.properties}
++      username: ${NACOS_USERNAME:}
++      password: ${NACOS_PASSWORD:}
++
+ management:
+   endpoint:
+     health:
+diff --git a/deploy/native/nacos/application-prod.yml b/deploy/native/nacos/application-prod.yml
+index 0fe80e3..589e70c 100644
+--- a/deploy/native/nacos/application-prod.yml
++++ b/deploy/native/nacos/application-prod.yml
+@@ -53,3 +53,38 @@ management:
+     web:
+       exposure:
+         include: health,info,metrics,loggers,logfile,dynamictp
++
++# Seata 分布式事务：能力已就绪，默认关闭。
++# 使用前必须引入 bixi-common-seata、为每个参与库执行 undo_log 迁移，
++# 再把 SEATA_ENABLED 设为 true，并确认 seata-server 已注册到 Nacos。
++seata:
++  enabled: ${SEATA_ENABLED:false}
++  tx-service-group: ${SEATA_TX_SERVICE_GROUP:bixi_tx_group}
++  enable-auto-data-source-proxy: ${SEATA_AUTO_DATA_SOURCE_PROXY:true}
++  data-source-proxy-mode: ${SEATA_DATA_SOURCE_PROXY_MODE:AT}
++  use-jdk-proxy: ${SEATA_USE_JDK_PROXY:true}
++  service:
++    vgroup-mapping:
++      bixi_tx_group: ${SEATA_VGROUP_MAPPING:default}
++    grouplist:
++      default: ${SEATA_SERVER_ADDR:127.0.0.1:8091}
++    disable-global-transaction: false
++  registry:
++    type: ${SEATA_REGISTRY_TYPE:nacos}
++    nacos:
++      application: ${SEATA_REGISTRY_APPLICATION:seata-server}
++      server-addr: ${NACOS_HOST}:${NACOS_PORT:8848}
++      namespace: ${NACOS_NAMESPACE}
++      group: ${SEATA_REGISTRY_GROUP:SEATA_GROUP}
++      cluster: ${SEATA_REGISTRY_CLUSTER:default}
++      username: ${NACOS_USERNAME}
++      password: ${NACOS_PASSWORD}
++  config:
++    type: ${SEATA_CONFIG_TYPE:nacos}
++    nacos:
++      server-addr: ${NACOS_HOST}:${NACOS_PORT:8848}
++      namespace: ${NACOS_NAMESPACE}
++      group: ${SEATA_CONFIG_GROUP:SEATA_GROUP}
++      data-id: ${SEATA_CONFIG_DATA_ID:seataServer.properties}
++      username: ${NACOS_USERNAME}
++      password: ${NACOS_PASSWORD}
+diff --git a/examples/seata-demo/README.md b/examples/seata-demo/README.md
+new file mode 100644
+index 0000000..198dfaa
+--- /dev/null
++++ b/examples/seata-demo/README.md
+@@ -0,0 +1,97 @@
++# Seata AT 两服务回滚 demo（dev-only）
++
++这是一个**仅用于开发验证**的独立示例，不属于 Bixi Maven reactor，也不会被任何业务模块依赖。它用来回答一个问题：Seata AT 开启后，第二个服务写库后抛异常，第一个服务已经写入的数据是否会被回滚。
++
++## 场景
++
++```
++POST /order/rollback
++  order-service (18081, bixi_seata_order)
++    1. @GlobalTransactional 开启全局事务
++    2. INSERT demo_order
++    3. POST http://127.0.0.1:18082/stock/reserve?fail=true，携带 TX_XID
++  stock-service (18082, bixi_seata_stock)
++    4. INSERT demo_stock
++    5. 抛 IllegalStateException
++  => 期望 demo_order=0, demo_stock=0
++```
++
++`/order/commit` 是正向对照：`fail=false` 时两个服务都提交，期望 `demo_order=1, demo_stock=1`。
++
++## 前置条件
++
++- JDK 17、Maven 3.8+
++- Docker 和 Docker Compose
++- 端口 `3307`（MySQL）、`18091`（Seata Server）、`18081/18082`（两个服务）可用；可以通过环境变量覆盖前两个端口
++
++## 一键验证
++
++```bash
++cd examples/seata-demo
++./verify.sh
++```
++
++脚本会：
++
++1. 启动 MySQL 8.4.3 和 Seata Server 2.1.0（file 存储模式）；
++2. 用 `sql/init.sql` 创建两个库、两张业务表和各自的 `undo_log`；
++3. 编译并启动两个 Spring Boot 进程；
++4. 先跑正向对照，确认两个服务都能提交；
++5. 再跑回滚场景，确认 HTTP 500 且两张表计数都为 0；
++6. 默认清理容器和卷；设置 `SEATA_DEMO_KEEP=1` 可保留现场。
++
++如果没有 Docker、Docker 未运行或缺少 JDK/Maven/curl，脚本会打印：
++
++```text
++SKIPPED: missing docker; cannot run the Seata rollback demo.
++```
++
++并以 0 退出。**跳过不等于验证通过**，不能把 SKIPPED 记成回滚已验证。
++
++## 手动执行
++
++```bash
++# 1. 基础设施
++docker compose up -d mysql seata-server
++
++# 2. 等 MySQL 可用
++docker compose exec -T mysql sh -c 'MYSQL_PWD=seata-demo mysqladmin ping -h 127.0.0.1 -uroot'
++
++# 3. 编译
++mvn -q -DskipTests package
++
++# 4. 启动两个服务（两个终端）
++MYSQL_HOST=127.0.0.1 MYSQL_PORT=3307 MYSQL_USERNAME=root MYSQL_PASSWORD=seata-demo \
++  SEATA_SERVER_ADDR=127.0.0.1:18091 \
++  java -jar target/bixi-seata-demo-1.0.0.jar --spring.profiles.active=stock
++
++MYSQL_HOST=127.0.0.1 MYSQL_PORT=3307 MYSQL_USERNAME=root MYSQL_PASSWORD=seata-demo \
++  SEATA_SERVER_ADDR=127.0.0.1:18091 \
++  java -jar target/bixi-seata-demo-1.0.0.jar --spring.profiles.active=order
++
++# 5. 正向对照
++curl -i -X POST http://127.0.0.1:18081/order/commit
++
++# 6. 回滚场景（应返回 500）
++curl -i -X POST http://127.0.0.1:18081/order/rollback
++
++# 7. 检查计数
++docker compose exec -T mysql mysql -uroot -pseata-demo -N -B \
++  -e 'SELECT COUNT(*) FROM bixi_seata_order.demo_order; SELECT COUNT(*) FROM bixi_seata_stock.demo_stock;'
++
++# 8. 清理
++docker compose down -v
++```
++
++## 关键实现说明
++
++- `order` 服务用 `io.seata`/`org.apache.seata` 的 `@GlobalTransactional` 开启全局事务；这是 demo 代码，不是 Bixi 业务代码。
++- 出站调用手动设置 `TX_XID` 请求头；`seata-spring-boot-starter` 的 HTTP 拦截器在 `stock` 服务入站时绑定 XID，使 `stock` 的写入加入同一个全局事务。
++- 两个服务各有一个数据源和一个 `undo_log`；Seata 自动代理数据源。
++- `stock` 先 INSERT 再抛异常，确保验证的是“第二步失败导致第一步回滚”，而不是“第二步没写”。
++
++## 已知限制
++
++- 使用 file registry/config，目的是不依赖 Nacos；Bixi cloud 模板使用 Nacos，见 `deploy/nacos/application-dev.yml`。
++- 只验证 AT 模式回滚；未覆盖 TC 不可用、网络分区、锁冲突、undo_log 清理、分库分表、Seata Server 高可用。
++- 本次提交所在环境没有 Docker/MySQL/Seata Server，脚本按设计跳过；真实回滚结果需要在具备上述依赖的环境执行后记录。
+diff --git a/examples/seata-demo/docker-compose.yml b/examples/seata-demo/docker-compose.yml
+new file mode 100644
+index 0000000..d6f2cbe
+--- /dev/null
++++ b/examples/seata-demo/docker-compose.yml
+@@ -0,0 +1,26 @@
++name: bixi-seata-demo
++
++services:
++  mysql:
++    image: ${SEATA_DEMO_MYSQL_IMAGE:-mysql:8.4.3}
++    environment:
++      MYSQL_ROOT_PASSWORD: seata-demo
++    ports:
++      - "127.0.0.1:${SEATA_DEMO_MYSQL_PORT:-3307}:3306"
++    volumes:
++      - ./sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
++    healthcheck:
++      test: ["CMD-SHELL", "MYSQL_PWD=seata-demo mysqladmin ping -h 127.0.0.1 -uroot --silent"]
++      interval: 3s
++      timeout: 3s
++      retries: 40
++      start_period: 10s
++
++  seata-server:
++    image: ${SEATA_DEMO_SEATA_IMAGE:-apache/seata-server:2.1.0}
++    environment:
++      SEATA_PORT: "8091"
++      CONSOLE_PORT: "7091"
++      STORE_MODE: file
++    ports:
++      - "127.0.0.1:${SEATA_DEMO_SEATA_PORT:-18091}:8091"
+diff --git a/examples/seata-demo/pom.xml b/examples/seata-demo/pom.xml
+new file mode 100644
+index 0000000..7eb78b2
+--- /dev/null
++++ b/examples/seata-demo/pom.xml
+@@ -0,0 +1,54 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<project xmlns="http://maven.apache.org/POM/4.0.0"
++         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
++         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
++    <modelVersion>4.0.0</modelVersion>
++
++    <parent>
++        <groupId>org.springframework.boot</groupId>
++        <artifactId>spring-boot-starter-parent</artifactId>
++        <version>3.4.1</version>
++        <relativePath/>
++    </parent>
++
++    <groupId>com.lotus.bixi.demo</groupId>
++    <artifactId>bixi-seata-demo</artifactId>
++    <version>1.0.0</version>
++    <name>bixi-seata-demo</name>
++    <description>Dev-only two-service Seata AT rollback demo</description>
++
++    <properties>
++        <java.version>17</java.version>
++        <seata.version>2.1.0</seata.version>
++    </properties>
++
++    <dependencies>
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-web</artifactId>
++        </dependency>
++        <dependency>
++            <groupId>org.springframework.boot</groupId>
++            <artifactId>spring-boot-starter-jdbc</artifactId>
++        </dependency>
++        <dependency>
++            <groupId>org.apache.seata</groupId>
++            <artifactId>seata-spring-boot-starter</artifactId>
++            <version>${seata.version}</version>
++        </dependency>
++        <dependency>
++            <groupId>com.mysql</groupId>
++            <artifactId>mysql-connector-j</artifactId>
++            <scope>runtime</scope>
++        </dependency>
++    </dependencies>
++
++    <build>
++        <plugins>
++            <plugin>
++                <groupId>org.springframework.boot</groupId>
++                <artifactId>spring-boot-maven-plugin</artifactId>
++            </plugin>
++        </plugins>
++    </build>
++</project>
+diff --git a/examples/seata-demo/sql/init.sql b/examples/seata-demo/sql/init.sql
+new file mode 100644
+index 0000000..af2c3e6
+--- /dev/null
++++ b/examples/seata-demo/sql/init.sql
+@@ -0,0 +1,51 @@
++-- Dev-only schema for the Seata AT rollback demo.
++-- Each service owns one database and one undo_log table.
++SET NAMES utf8mb4;
++
++CREATE DATABASE IF NOT EXISTS `bixi_seata_order`
++    DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
++CREATE DATABASE IF NOT EXISTS `bixi_seata_stock`
++    DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
++
++USE `bixi_seata_order`;
++
++CREATE TABLE IF NOT EXISTS `demo_order` (
++  `id` bigint NOT NULL AUTO_INCREMENT,
++  `order_no` varchar(64) NOT NULL,
++  `amount` decimal(12, 2) NOT NULL,
++  `create_time` datetime NOT NULL,
++  PRIMARY KEY (`id`),
++  UNIQUE KEY `uk_demo_order_no` (`order_no`)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Seata demo order';
++
++CREATE TABLE IF NOT EXISTS `undo_log` (
++  `branch_id` bigint NOT NULL,
++  `xid` varchar(128) NOT NULL,
++  `context` varchar(128) NOT NULL,
++  `rollback_info` longblob NOT NULL,
++  `log_status` int NOT NULL,
++  `log_created` datetime(6) NOT NULL,
++  `log_modified` datetime(6) NOT NULL,
++  UNIQUE KEY `ux_undo_log` (`xid`, `branch_id`)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Seata AT undo log';
++
++USE `bixi_seata_stock`;
++
++CREATE TABLE IF NOT EXISTS `demo_stock` (
++  `id` bigint NOT NULL AUTO_INCREMENT,
++  `sku` varchar(64) NOT NULL,
++  `quantity` int NOT NULL,
++  `create_time` datetime NOT NULL,
++  PRIMARY KEY (`id`)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Seata demo stock';
++
++CREATE TABLE IF NOT EXISTS `undo_log` (
++  `branch_id` bigint NOT NULL,
++  `xid` varchar(128) NOT NULL,
++  `context` varchar(128) NOT NULL,
++  `rollback_info` longblob NOT NULL,
++  `log_status` int NOT NULL,
++  `log_created` datetime(6) NOT NULL,
++  `log_modified` datetime(6) NOT NULL,
++  UNIQUE KEY `ux_undo_log` (`xid`, `branch_id`)
++) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Seata AT undo log';
+diff --git a/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/SeataDemoApplication.java b/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/SeataDemoApplication.java
+new file mode 100644
+index 0000000..1f2b9a6
+--- /dev/null
++++ b/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/SeataDemoApplication.java
+@@ -0,0 +1,21 @@
++package com.lotus.bixi.seata.demo;
++
++import org.springframework.boot.SpringApplication;
++import org.springframework.boot.autoconfigure.SpringBootApplication;
++
++/**
++ * Dev-only Seata AT demo entry point.
++ *
++ * <p>Run the same jar twice with {@code --spring.profiles.active=order} and
++ * {@code --spring.profiles.active=stock}. The order service writes
++ * {@code demo_order}, calls the stock service over HTTP, and the stock service
++ * writes {@code demo_stock} before throwing. Both writes must be rolled back.</p>
++ */
++@SpringBootApplication
++public class SeataDemoApplication {
++
++	public static void main(String[] args) {
++		SpringApplication.run(SeataDemoApplication.class, args);
++	}
++
++}
+diff --git a/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/order/OrderController.java b/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/order/OrderController.java
+new file mode 100644
+index 0000000..2cabed3
+--- /dev/null
++++ b/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/order/OrderController.java
+@@ -0,0 +1,31 @@
++package com.lotus.bixi.seata.demo.order;
++
++import org.springframework.context.annotation.Profile;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RestController;
++
++@RestController
++@RequestMapping("/order")
++@Profile("order")
++public class OrderController {
++
++	private final OrderService orderService;
++
++	public OrderController(OrderService orderService) {
++		this.orderService = orderService;
++	}
++
++	@PostMapping("/commit")
++	public String commit() {
++		orderService.place(false);
++		return "committed";
++	}
++
++	@PostMapping("/rollback")
++	public String rollback() {
++		orderService.place(true);
++		return "unexpected-success";
++	}
++
++}
+diff --git a/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/order/OrderService.java b/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/order/OrderService.java
+new file mode 100644
+index 0000000..febaa5e
+--- /dev/null
++++ b/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/order/OrderService.java
+@@ -0,0 +1,48 @@
++package com.lotus.bixi.seata.demo.order;
++
++import java.util.UUID;
++
++import org.apache.seata.core.context.RootContext;
++import org.apache.seata.spring.annotation.GlobalTransactional;
++import org.springframework.beans.factory.annotation.Value;
++import org.springframework.context.annotation.Profile;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.stereotype.Service;
++import org.springframework.web.client.RestClient;
++
++/**
++ * Order participant. The global transaction starts here and the remote stock
++ * call joins it through the TX_XID header.
++ */
++@Service
++@Profile("order")
++public class OrderService {
++
++	private final JdbcTemplate jdbcTemplate;
++
++	private final RestClient restClient;
++
++	private final String stockUrl;
++
++	public OrderService(JdbcTemplate jdbcTemplate, @Value("${demo.stock-url}") String stockUrl) {
++		this.jdbcTemplate = jdbcTemplate;
++		this.stockUrl = stockUrl;
++		this.restClient = RestClient.create();
++	}
++
++	@GlobalTransactional(name = "seata-demo-place-order", rollbackFor = Exception.class)
++	public void place(boolean failInStock) {
++		jdbcTemplate.update("INSERT INTO demo_order(order_no, amount, create_time) VALUES (?, ?, NOW())",
++				"ORD-" + UUID.randomUUID(), 100);
++		String xid = RootContext.getXID();
++		if (xid == null || xid.isBlank()) {
++			throw new IllegalStateException("No global transaction XID; check seata.enabled and the TM setup");
++		}
++		restClient.post()
++			.uri(stockUrl + "/stock/reserve?fail={fail}", failInStock)
++			.header("TX_XID", xid)
++			.retrieve()
++			.toBodilessEntity();
++	}
++
++}
+diff --git a/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/stock/StockController.java b/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/stock/StockController.java
+new file mode 100644
+index 0000000..2765ab0
+--- /dev/null
++++ b/examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/stock/StockController.java
+@@ -0,0 +1,35 @@
++package com.lotus.bixi.seata.demo.stock;
++
++import org.springframework.context.annotation.Profile;
++import org.springframework.jdbc.core.JdbcTemplate;
++import org.springframework.web.bind.annotation.PostMapping;
++import org.springframework.web.bind.annotation.RequestMapping;
++import org.springframework.web.bind.annotation.RequestParam;
++import org.springframework.web.bind.annotation.RestController;
++
++/**
++ * Stock participant. Seata's HTTP interceptor binds the incoming TX_XID, so the
++ * insert joins the caller's global transaction. The optional failure happens
++ * after the insert to prove the first participant is rolled back too.
++ */
++@RestController
++@RequestMapping("/stock")
++@Profile("stock")
++public class StockController {
++
++	private final JdbcTemplate jdbcTemplate;
++
++	public StockController(JdbcTemplate jdbcTemplate) {
++		this.jdbcTemplate = jdbcTemplate;
++	}
++
++	@PostMapping("/reserve")
++	public String reserve(@RequestParam(defaultValue = "true") boolean fail) {
++		jdbcTemplate.update("INSERT INTO demo_stock(sku, quantity, create_time) VALUES (?, ?, NOW())", "SKU-DEMO", 1);
++		if (fail) {
++			throw new IllegalStateException("Simulated stock failure after insert");
++		}
++		return "reserved";
++	}
++
++}
+diff --git a/examples/seata-demo/src/main/resources/application-order.yml b/examples/seata-demo/src/main/resources/application-order.yml
+new file mode 100644
+index 0000000..a8964ac
+--- /dev/null
++++ b/examples/seata-demo/src/main/resources/application-order.yml
+@@ -0,0 +1,16 @@
++server:
++  port: 18081
++
++spring:
++  application:
++    name: seata-demo-order
++  datasource:
++    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/bixi_seata_order?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
++    username: ${MYSQL_USERNAME:root}
++    password: ${MYSQL_PASSWORD:seata-demo}
++
++seata:
++  application-id: seata-demo-order
++
++demo:
++  stock-url: ${STOCK_URL:http://127.0.0.1:18082}
+diff --git a/examples/seata-demo/src/main/resources/application-stock.yml b/examples/seata-demo/src/main/resources/application-stock.yml
+new file mode 100644
+index 0000000..8ff21a9
+--- /dev/null
++++ b/examples/seata-demo/src/main/resources/application-stock.yml
+@@ -0,0 +1,13 @@
++server:
++  port: 18082
++
++spring:
++  application:
++    name: seata-demo-stock
++  datasource:
++    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/bixi_seata_stock?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
++    username: ${MYSQL_USERNAME:root}
++    password: ${MYSQL_PASSWORD:seata-demo}
++
++seata:
++  application-id: seata-demo-stock
+diff --git a/examples/seata-demo/src/main/resources/application.yml b/examples/seata-demo/src/main/resources/application.yml
+new file mode 100644
+index 0000000..a4aa2a0
+--- /dev/null
++++ b/examples/seata-demo/src/main/resources/application.yml
+@@ -0,0 +1,35 @@
++spring:
++  application:
++    name: seata-demo
++  datasource:
++    driver-class-name: com.mysql.cj.jdbc.Driver
++    hikari:
++      maximum-pool-size: 5
++      minimum-idle: 1
++
++# Dev-only: file registry keeps the demo independent from Nacos.
++# The bixi cloud template uses Nacos; see deploy/nacos/application-dev.yml.
++seata:
++  enabled: true
++  tx-service-group: bixi_seata_demo_tx_group
++  enable-auto-data-source-proxy: true
++  data-source-proxy-mode: AT
++  service:
++    vgroup-mapping:
++      bixi_seata_demo_tx_group: default
++    grouplist:
++      default: ${SEATA_SERVER_ADDR:127.0.0.1:8091}
++  registry:
++    type: file
++  config:
++    type: file
++  client:
++    undo:
++      log-serialization: jackson
++      log-table: undo_log
++
++logging:
++  level:
++    root: INFO
++    io.seata: INFO
++    org.apache.seata: INFO
+diff --git a/examples/seata-demo/verify.sh b/examples/seata-demo/verify.sh
+new file mode 100755
+index 0000000..c0c59c2
+--- /dev/null
++++ b/examples/seata-demo/verify.sh
+@@ -0,0 +1,163 @@
++#!/usr/bin/env bash
++# Reproducible two-service Seata AT rollback demo.
++#
++# Requires: bash, JDK 17, Maven, Docker + Docker Compose, curl.
++# Without Docker/MySQL/Seata Server this script prints SKIPPED and exits 0;
++# it never pretends the rollback was verified.
++set -euo pipefail
++
++ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
++cd "${ROOT}"
++
++MYSQL_PORT="${SEATA_DEMO_MYSQL_PORT:-3307}"
++SEATA_PORT="${SEATA_DEMO_SEATA_PORT:-18091}"
++ORDER_PORT=18081
++STOCK_PORT=18082
++MYSQL_PASSWORD=seata-demo
++KEEP="${SEATA_DEMO_KEEP:-0}"
++
++if [[ "$(uname -s)" == "Darwin" && -x /usr/libexec/java_home ]]; then
++	export JAVA_HOME="$(/usr/libexec/java_home -v 17)"
++fi
++
++missing=()
++command -v docker >/dev/null 2>&1 || missing+=("docker")
++command -v curl >/dev/null 2>&1 || missing+=("curl")
++command -v java >/dev/null 2>&1 || missing+=("java")
++command -v "${MVN:-mvn}" >/dev/null 2>&1 || missing+=("mvn")
++if ((${#missing[@]} > 0)); then
++	echo "SKIPPED: missing ${missing[*]}; cannot run the Seata rollback demo."
++	exit 0
++fi
++if ! docker compose version >/dev/null 2>&1; then
++	echo "SKIPPED: Docker Compose is unavailable; cannot run the Seata rollback demo."
++	exit 0
++fi
++if ! docker info >/dev/null 2>&1; then
++	echo "SKIPPED: Docker daemon is not running; cannot run the Seata rollback demo."
++	exit 0
++fi
++
++order_pid=""
++stock_pid=""
++cleanup() {
++	status=$?
++	trap - EXIT INT TERM
++	if [[ -n "${order_pid}" ]]; then kill "${order_pid}" 2>/dev/null || true; fi
++	if [[ -n "${stock_pid}" ]]; then kill "${stock_pid}" 2>/dev/null || true; fi
++	wait "${order_pid}" "${stock_pid}" 2>/dev/null || true
++	if [[ "${KEEP}" != "1" ]]; then
++		docker compose down -v >/dev/null 2>&1 || true
++	fi
++	exit "${status}"
++}
++trap cleanup EXIT INT TERM
++
++compose() {
++	docker compose "$@"
++}
++
++mysql_exec() {
++	compose exec -T mysql mysql -uroot -p"${MYSQL_PASSWORD}" -N -B -e "$1" 2>/dev/null
++}
++
++count_table() {
++	mysql_exec "SELECT COUNT(*) FROM $1" | tr -d '\r'
++}
++
++truncate_tables() {
++	mysql_exec "TRUNCATE TABLE bixi_seata_order.demo_order; TRUNCATE TABLE bixi_seata_stock.demo_stock;"
++}
++
++wait_tcp() {
++	local port="$1"
++	local name="$2"
++	for _ in $(seq 1 60); do
++		if (echo >"/dev/tcp/127.0.0.1/${port}") >/dev/null 2>&1; then
++			return 0
++		fi
++		sleep 1
++	done
++	echo "Timed out waiting for ${name} on 127.0.0.1:${port}" >&2
++	return 1
++}
++
++mysql_ready=false
++echo 'Starting MySQL and Seata Server containers...'
++compose up -d mysql seata-server
++for _ in $(seq 1 90); do
++	if compose exec -T mysql sh -c \
++		'MYSQL_PWD=seata-demo mysqladmin ping -h 127.0.0.1 -uroot --silent' >/dev/null 2>&1; then
++		mysql_ready=true
++		break
++	fi
++	sleep 1
++done
++if [[ "${mysql_ready}" != "true" ]]; then
++	echo 'MySQL did not become ready' >&2
++	compose logs --tail=80 mysql >&2 || true
++	exit 1
++fi
++wait_tcp "${SEATA_PORT}" 'Seata Server'
++
++echo 'Building demo jar...'
++"${MVN:-mvn}" -q -DskipTests package
++
++export MYSQL_HOST=127.0.0.1
++export MYSQL_PORT
++export MYSQL_USERNAME=root
++export MYSQL_PASSWORD
++export SEATA_SERVER_ADDR="127.0.0.1:${SEATA_PORT}"
++
++jar="target/bixi-seata-demo-1.0.0.jar"
++echo 'Starting stock service...'
++java -jar "${jar}" --spring.profiles.active=stock >target/stock.log 2>&1 &
++stock_pid=$!
++echo 'Starting order service...'
++java -jar "${jar}" --spring.profiles.active=order >target/order.log 2>&1 &
++order_pid=$!
++
++wait_tcp "${STOCK_PORT}" 'stock service'
++wait_tcp "${ORDER_PORT}" 'order service'
++
++truncate_tables
++
++echo 'Positive control: /order/commit must commit both writes.'
++commit_code="$(curl -s -o target/commit.out -w '%{http_code}' -X POST "http://127.0.0.1:${ORDER_PORT}/order/commit")"
++if [[ "${commit_code}" != "200" ]]; then
++	echo "Expected /order/commit to return 200, got ${commit_code}" >&2
++	cat target/commit.out >&2 || true
++	compose logs --tail=80 seata-server >&2 || true
++	tail -80 target/order.log >&2 || true
++	tail -80 target/stock.log >&2 || true
++	exit 1
++fi
++commit_order="$(count_table bixi_seata_order.demo_order)"
++commit_stock="$(count_table bixi_seata_stock.demo_stock)"
++if [[ "${commit_order}" != "1" || "${commit_stock}" != "1" ]]; then
++	echo "Positive control failed: demo_order=${commit_order}, demo_stock=${commit_stock}, expected 1/1" >&2
++	exit 1
++fi
++echo "PASS positive control: demo_order=${commit_order}, demo_stock=${commit_stock}"
++
++truncate_tables
++
++echo 'Rollback case: /order/rollback writes both tables, stock throws, both must roll back.'
++rollback_code="$(curl -s -o target/rollback.out -w '%{http_code}' -X POST "http://127.0.0.1:${ORDER_PORT}/order/rollback")"
++if [[ "${rollback_code}" != "500" ]]; then
++	echo "Expected /order/rollback to return 500, got ${rollback_code}" >&2
++	cat target/rollback.out >&2 || true
++	tail -80 target/order.log >&2 || true
++	tail -80 target/stock.log >&2 || true
++	exit 1
++fi
++rollback_order="$(count_table bixi_seata_order.demo_order)"
++rollback_stock="$(count_table bixi_seata_stock.demo_stock)"
++if [[ "${rollback_order}" != "0" || "${rollback_stock}" != "0" ]]; then
++	echo "Rollback failed: demo_order=${rollback_order}, demo_stock=${rollback_stock}, expected 0/0" >&2
++	tail -80 target/order.log >&2 || true
++	tail -80 target/stock.log >&2 || true
++	exit 1
++fi
++echo "PASS rollback: demo_order=${rollback_order}, demo_stock=${rollback_stock}"
++echo 'Seata AT rollback demo passed.'
+diff --git a/scripts/verify-runtime-config.sh b/scripts/verify-runtime-config.sh
+index 5ea797a..7adaae3 100755
+--- a/scripts/verify-runtime-config.sh
++++ b/scripts/verify-runtime-config.sh
+@@ -174,6 +174,18 @@ grep -F 'AI_ENABLED=false' "${ROOT}/.env.example" >/dev/null \
+     || { echo 'AI must be opt-in by default' >&2; exit 1; }
+ grep -F 'DASHSCOPE_API_KEY=' "${ROOT}/.env.example" >/dev/null \
+     || { echo 'AI provider key must be supplied through the environment' >&2; exit 1; }
++for config in deploy/nacos/application-dev.yml deploy/native/nacos/application-prod.yml; do
++    grep -F 'enabled: ${SEATA_ENABLED:false}' "${ROOT}/${config}" >/dev/null \
++        || { echo "Seata must stay disabled by default: ${config}" >&2; exit 1; }
++    grep -F 'type: ${SEATA_REGISTRY_TYPE:nacos}' "${ROOT}/${config}" >/dev/null \
++        || { echo "Seata registry template must use Nacos by default: ${config}" >&2; exit 1; }
++    grep -F 'type: ${SEATA_CONFIG_TYPE:nacos}' "${ROOT}/${config}" >/dev/null \
++        || { echo "Seata config template must use Nacos by default: ${config}" >&2; exit 1; }
++done
++grep -F 'SEATA_ENABLED: ${SEATA_ENABLED:-false}' "${ROOT}/compose.yaml" >/dev/null \
++    || { echo 'Compose must pass the Seata feature flag with a false default' >&2; exit 1; }
++grep -F 'SEATA_ENABLED=false' "${ROOT}/.env.example" >/dev/null \
++    || { echo 'Seata must be opt-in in the environment template' >&2; exit 1; }
+ 
+ grep -F 'GENERATE_ON_FIRST_RUN' "${ROOT}/.env.example" >/dev/null
+ grep -F 'BIXI_SBA_CLIENT_ENABLED=true' "${ROOT}/.env.example" >/dev/null \
+diff --git a/test-evidence/seata-ready-20261228/README.md b/test-evidence/seata-ready-20261228/README.md
+new file mode 100644
+index 0000000..5d55097
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/README.md
+@@ -0,0 +1,79 @@
++# Seata 能力就绪（2026-12-28，Asia/Shanghai）
++
++分支：`ai/seata-ready`（基于 `trae/agent-50812b893a3f39c1` 的 `eb426a8`）。
++范围：让 `bixi-common-seata` 具备可启用、可迁移、可验证的能力；**不要求现有业务使用分布式事务，不给业务代码加 `@GlobalTransactional`，不改 `.env`。**
++
++## 结论
++
++- `bixi-common-seata` 保留，依赖改为 `org.apache.seata:seata-spring-boot-starter`，版本由 `bixi-common-bom` 的 `seata.version` 统一管理（2.1.0，与 Spring Cloud Alibaba 2023.0.3.2 对齐）。
++- 模块默认关闭：`SeataDefaultsEnvironmentPostProcessor` 把 `seata.enabled` 的默认值固定为 `false`；显式配置仍可覆盖。
++- cloud 配置模板写入 `deploy/nacos/application-dev.yml` 和 `deploy/native/nacos/application-prod.yml`，包含 tx-service-group、vgroup-mapping、data-source-proxy、Nacos registry/config；默认 `SEATA_ENABLED=false`。
++- `undo_log` 已加入 `01_schema.sql`，并新增 `migrations/20261228_seata_undo_log.sql` 供已有库升级；迁移可重复执行、结构冲突会报错。
++- 新增 `examples/seata-demo/`：两个独立 Spring Boot 服务各写一张表，第二步抛异常，脚本验证两张表都回滚；同时提供正向对照。
++- `bixi-single` 未引入该模块，single 行为不变。
++
++## 改动文件
++
++新增：
++
++- `bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessor.java`
++- `bixi-common/bixi-common-seata/src/main/resources/META-INF/spring.factories`
++- `bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataAutoConfigurationTest.java`
++- `bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessorTest.java`
++- `bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql`
++- `examples/seata-demo/`（pom、两个服务、SQL、Compose、README、verify.sh）
++
++修改：
++
++- `bixi-common/bixi-common-bom/pom.xml`：`seata.version=2.1.0`，新增 `seata-spring-boot-starter` 与 `bixi-common-seata` 的 dependencyManagement。
++- `bixi-common/bixi-common-seata/pom.xml`：替换旧 Alibaba starter。
++- `SeataAutoConfiguration.java`：修正包名/自动配置路径，条件化到 `seata.enabled=true`，移除重复的 `@EnableAutoDataSourceProxy`（交给官方 starter）。
++- `seata-config.yml`：按 Seata 2.1.0 属性名重写，默认 file 注册/配置，Nacos 由部署模板覆盖。
++- `AutoConfiguration.imports`：修正为真实类名。
++- `bixi-project-documents/sql/01_schema.sql`：新增 `undo_log`。
++- `deploy/nacos/application-dev.yml`、`deploy/native/nacos/application-prod.yml`：新增 `seata.*` 模板，默认关闭。
++- `compose.yaml`、`.env.example`：新增 `SEATA_ENABLED=false`、`SEATA_SERVER_ADDR`，保持 opt-in。
++- `scripts/verify-runtime-config.sh`：新增默认关闭与 Nacos 模板门禁。
++- `.docs/modules/...`、`.docs/2_CAPABILITIES.md`：能力状态、启用方式、限制与风险。
++
++完整 diff 见仓库根目录的 `seata-ready-key.diff`（导出产物，不提交）；`git diff --stat` 见 [diff-stat.txt](diff-stat.txt)。
++
++## 验证命令与结果
++
++以下均在当前工作树执行，未使用 `maven.test.skip`、`-DskipTests` 以外的跳过参数。
++
++| 命令 | 退出码 | 结果与证据 |
++| --- | ---: | --- |
++| `mvn -Pcloud -pl bixi-common/bixi-common-seata -am -DskipTests package` | 0 | 模块及依赖编译/打包成功，`module-package.txt` |
++| `mvn -Pcloud -pl bixi-common/bixi-common-seata org.apache.maven.plugins:maven-surefire-plugin:3.2.5:test` | 0 | 5 tests，0 失败/错误/跳过，`module-tests.txt` |
++| `mvn -f examples/seata-demo/pom.xml -DskipTests package` | 0 | demo 编译打包成功，`demo-compile.txt` |
++| `./examples/seata-demo/verify.sh` | 0 | 打印 `SKIPPED: missing docker`，**未执行真实回滚**，`demo-verify.txt` |
++| demo 启动烟测（无 Seata Server） | 1 | 按预期在 TC 注册处失败，证明 file registry/grouplist 配置已生效，`demo-smoke-no-server.txt` |
++| `./scripts/verify-architecture.sh` | 0 | cloud/single reactor 架构检查通过，`architecture-check.txt` |
++| `./scripts/verify-runtime-config.sh` | 0 | 运行配置/默认关闭门禁通过，`runtime-config-check.txt` |
++| `git diff --check` | 0 | 无空白错误，`diff-check.txt` |
++
++补充说明：
++
++- 本机 Maven 3.8.8 默认解析到 surefire 2.12.4，不能发现 JUnit 5 测试；因此上表显式使用 3.2.5。项目 CI 的测试发现机制未在本次改动中调整，这属于既有构建配置问题。
++- 本机没有 `make`，所以用脚本直接执行 `make architecture-check` / `make runtime-config-check` 的底层命令。
++- 本机没有 `.codegraph` 可执行文件，未能执行 `codegraph sync .`；未修改 `.codegraph` 索引。
++
++## 未完成项
++
++1. **真实两服务回滚未验证**：当前环境没有 Docker、MySQL、Seata Server，`examples/seata-demo/verify.sh` 按设计跳过。需要在具备这些依赖的环境执行，并把 `demo_order=0, demo_stock=0` 的输出补进本目录。
++2. **cloud 真实 Nacos + Seata Server 未验证**：模板默认关闭，未启动 cloud 环境验证启用后的注册、配置拉取、TC 连接与回滚。
++3. **single 启用路径未验证**：single 未引入模块，文档中的临时启用方式没有实际执行。
++4. **Seata Server 高可用/存储未验证**：file 存储只用于 demo；生产需要独立评估 DB/Redis 存储、集群和 Nacos 鉴权。
++5. **未修改任何业务代码**：没有给现有跨服务调用加 `@GlobalTransactional`，所以不能宣称现有业务已具备分布式事务保证。
++6. **未推送远端**：按要求只在本地 `ai/seata-ready` 分支提交，并导出 patch。
++
++## 风险
++
++- **默认关闭依赖环境后处理器**：如果某个应用自定义了 `EnvironmentPostProcessor` 顺序或以更高优先级写入 `seata.enabled`，显式配置仍会生效；这是预期行为，但需要启动日志确认没有误连 TC。
++- **AT 模式 SQL 约束**：无主键表、复杂批量 SQL、部分 DDL 可能无法生成正确回滚镜像；必须在目标表做实测。
++- **全局锁与可用性**：启用后业务提交/回滚依赖 TC，热点行会出现锁竞争；TC 故障会放大业务失败面。
++- **undo_log 增长**：需要监控和清理策略；清理不能删除进行中的事务记录。
++- **多数据源**：dynamic-datasource/Druid/读写分离下需要确认每个物理数据源都被代理。
++- **Nacos 配置一致性**：`registry.nacos.*` 与 `config.nacos.*` 必须和 Seata Server 实际注册/配置一致，dataId 默认按 `seataServer.properties`。
++- **未生产验证**：以上能力只到“可编译、可配置、可跳过验证”的程度，不能作为生产可用结论。
+diff --git a/test-evidence/seata-ready-20261228/architecture-check.txt b/test-evidence/seata-ready-20261228/architecture-check.txt
+new file mode 100644
+index 0000000..8df2287
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/architecture-check.txt
+@@ -0,0 +1,3 @@
++Validating Maven reactor graphs for cloud and single profiles.
++Architecture checks passed.
++EXIT=0
+diff --git a/test-evidence/seata-ready-20261228/demo-compile.txt b/test-evidence/seata-ready-20261228/demo-compile.txt
+new file mode 100644
+index 0000000..d06bb64
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/demo-compile.txt
+@@ -0,0 +1,35 @@
++[INFO] Scanning for projects...
++[INFO]
++[INFO] ----------------< com.lotus.bixi.demo:bixi-seata-demo >-----------------
++[INFO] Building bixi-seata-demo 1.0.0
++[INFO]   from pom.xml
++[INFO] --------------------------------[ jar ]---------------------------------
++[INFO]
++[INFO] --- maven-resources-plugin:3.3.1:resources (default-resources) @ bixi-seata-demo ---
++[INFO] Copying 3 resources from src/main/resources to target/classes
++[INFO] Copying 0 resource from src/main/resources to target/classes
++[INFO]
++[INFO] --- maven-compiler-plugin:3.13.0:compile (default-compile) @ bixi-seata-demo ---
++[INFO] Nothing to compile - all classes are up to date.
++[INFO]
++[INFO] --- maven-resources-plugin:3.3.1:testResources (default-testResources) @ bixi-seata-demo ---
++[INFO] skip non existing resourceDirectory /workspace/bixi-0o02nb6l/examples/seata-demo/src/test/resources
++[INFO]
++[INFO] --- maven-compiler-plugin:3.13.0:testCompile (default-testCompile) @ bixi-seata-demo ---
++[INFO] No sources to compile
++[INFO]
++[INFO] --- maven-surefire-plugin:3.5.2:test (default-test) @ bixi-seata-demo ---
++[INFO] Tests are skipped.
++[INFO]
++[INFO] --- maven-jar-plugin:3.4.2:jar (default-jar) @ bixi-seata-demo ---
++[INFO]
++[INFO] --- spring-boot-maven-plugin:3.4.1:repackage (repackage) @ bixi-seata-demo ---
++[INFO] Replacing main artifact /workspace/bixi-0o02nb6l/examples/seata-demo/target/bixi-seata-demo-1.0.0.jar with repackaged archive, adding nested dependencies in BOOT-INF/.
++[INFO] The original artifact has been renamed to /workspace/bixi-0o02nb6l/examples/seata-demo/target/bixi-seata-demo-1.0.0.jar.original
++[INFO] ------------------------------------------------------------------------
++[INFO] BUILD SUCCESS
++[INFO] ------------------------------------------------------------------------
++[INFO] Total time:  10.083 s
++[INFO] Finished at: 2026-12-28T17:27:04+08:00
++[INFO] ------------------------------------------------------------------------
++EXIT=0
+diff --git a/test-evidence/seata-ready-20261228/demo-smoke-no-server.txt b/test-evidence/seata-ready-20261228/demo-smoke-no-server.txt
+new file mode 100644
+index 0000000..9e6acbd
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/demo-smoke-no-server.txt
+@@ -0,0 +1,15 @@
++# Smoke start without a Seata Server: expected to fail at TC registration, proving the file registry/grouplist config is loaded.
++# Command: MYSQL_HOST=127.0.0.1 MYSQL_PORT=3306 MYSQL_USERNAME=root MYSQL_PASSWORD=seata-demo SEATA_SERVER_ADDR=127.0.0.1:18091 timeout 25 java -jar target/bixi-seata-demo-1.0.0.jar --spring.profiles.active=order
++# 以下仅保留关键行；完整日志因 Spring 条件报告较长已省略。
++2026-12-28T17:33:06.453+08:00  WARN 19440 --- [seata-demo-order] [           main] trationDelegate$BeanPostProcessorChecker : Bean 'springCloudAlibabaConfiguration' of type [org.apache.seata.spring.boot.autoconfigure.properties.SpringCloudAlibabaConfiguration] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). Is this bean getting eagerly injected/applied to a currently created BeanPostProcessor [globalTransactionScanner]? Check the corresponding BeanPostProcessor declaration and its dependencies/advisors. If this bean does not have to be post-processed, declare it with ROLE_INFRASTRUCTURE.
++2026-12-28T17:33:06.457+08:00  WARN 19440 --- [seata-demo-order] [           main] trationDelegate$BeanPostProcessorChecker : Bean 'seataProperties' of type [org.apache.seata.spring.boot.autoconfigure.properties.SeataProperties] is not eligible for getting processed by all BeanPostProcessors (for example: not eligible for auto-proxying). Is this bean getting eagerly injected/applied to a currently created BeanPostProcessor [globalTransactionScanner]? Check the corresponding BeanPostProcessor declaration and its dependencies/advisors. If this bean does not have to be post-processed, declare it with ROLE_INFRASTRUCTURE.
++2026-12-28T17:33:06.641+08:00  INFO 19440 --- [seata-demo-order] [           main] o.a.s.c.r.n.NettyClientChannelManager    : will connect to 127.0.0.1:18091
++2026-12-28T17:33:06.710+08:00 ERROR 19440 --- [seata-demo-order] [           main] o.a.s.c.r.n.NettyClientChannelManager    : 0304 register RM failed.
++org.apache.seata.common.exception.FrameworkException: can not connect to services-server.
++Caused by: org.apache.seata.common.exception.FrameworkException: connect failed, can not connect to services-server.
++2026-12-28T17:33:06.716+08:00 ERROR 19440 --- [seata-demo-order] [           main] o.a.s.c.r.n.NettyClientChannelManager    : 0101 can not connect to [127.0.0.1:18091] cause:[can not register RM,err:can not connect to services-server.]
++2026-12-28T17:33:06.716+08:00  WARN 19440 --- [seata-demo-order] [           main] ConfigServletWebServerApplicationContext : Exception encountered during context initialization - cancelling refresh attempt: org.springframework.beans.factory.BeanCreationException: Error creating bean with name 'globalTransactionScanner' defined in class path resource [org/apache/seata/spring/boot/autoconfigure/SeataAutoConfiguration.class]: can not connect to [127.0.0.1:18091]
++   SeataAutoConfiguration#globalTransactionScanner matched:
++org.springframework.beans.factory.BeanCreationException: Error creating bean with name 'globalTransactionScanner' defined in class path resource [org/apache/seata/spring/boot/autoconfigure/SeataAutoConfiguration.class]: can not connect to [127.0.0.1:18091]
++Caused by: org.apache.seata.common.exception.FrameworkException: can not connect to [127.0.0.1:18091]
++EXIT=1
+diff --git a/test-evidence/seata-ready-20261228/demo-verify.txt b/test-evidence/seata-ready-20261228/demo-verify.txt
+new file mode 100644
+index 0000000..c6c3e09
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/demo-verify.txt
+@@ -0,0 +1,2 @@
++SKIPPED: missing docker; cannot run the Seata rollback demo.
++EXIT=0
+diff --git a/test-evidence/seata-ready-20261228/diff-check.txt b/test-evidence/seata-ready-20261228/diff-check.txt
+new file mode 100644
+index 0000000..610066b
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/diff-check.txt
+@@ -0,0 +1 @@
++git diff --cached --check: PASS (exit 0)
+diff --git a/test-evidence/seata-ready-20261228/diff-stat.txt b/test-evidence/seata-ready-20261228/diff-stat.txt
+new file mode 100644
+index 0000000..0dd3b5d
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/diff-stat.txt
+@@ -0,0 +1,47 @@
++ .docs/2_CAPABILITIES.md                            |   2 +-
++ .docs/modules/bixi-common/README.md                |   2 +-
++ .../modules/bixi-common/bixi-common-bom/README.md  |   4 +
++ .../bixi-common/bixi-common-seata/README.md        | 144 +++++++-
++ .docs/modules/bixi-project-documents/sql/README.md |  11 +
++ .env.example                                       |   6 +
++ bixi-common/bixi-common-bom/pom.xml                |  14 +-
++ bixi-common/bixi-common-seata/pom.xml              |   6 +-
++ .../bixi/common/seata/SeataAutoConfiguration.java  |  11 +-
++ .../SeataDefaultsEnvironmentPostProcessor.java     |  38 ++
++ .../src/main/resources/META-INF/spring.factories   |   2 +
++ ...rk.boot.autoconfigure.AutoConfiguration.imports |   2 +-
++ .../src/main/resources/seata-config.yml            |  88 +++--
++ .../common/seata/SeataAutoConfigurationTest.java   |  34 ++
++ .../SeataDefaultsEnvironmentPostProcessorTest.java |  32 ++
++ bixi-project-documents/sql/01_schema.sql           |  17 +
++ bixi-project-documents/sql/README.md               |  16 +-
++ .../sql/migrations/20261228_seata_undo_log.sql     |  95 +++++
++ bixi-project-documents/sql/migrations/README.md    |   2 +
++ compose.yaml                                       |   2 +
++ deploy/nacos/application-dev.yml                   |  38 ++
++ deploy/native/nacos/application-prod.yml           |  35 ++
++ examples/seata-demo/README.md                      |  97 +++++
++ examples/seata-demo/docker-compose.yml             |  26 ++
++ examples/seata-demo/pom.xml                        |  54 +++
++ examples/seata-demo/sql/init.sql                   |  51 +++
++ .../bixi/seata/demo/SeataDemoApplication.java      |  21 ++
++ .../bixi/seata/demo/order/OrderController.java     |  31 ++
++ .../lotus/bixi/seata/demo/order/OrderService.java  |  48 +++
++ .../bixi/seata/demo/stock/StockController.java     |  35 ++
++ .../src/main/resources/application-order.yml       |  16 +
++ .../src/main/resources/application-stock.yml       |  13 +
++ .../seata-demo/src/main/resources/application.yml  |  35 ++
++ examples/seata-demo/verify.sh                      | 163 +++++++++
++ scripts/verify-runtime-config.sh                   |  12 +
++ test-evidence/seata-ready-20261228/README.md       |  79 ++++
++ .../seata-ready-20261228/architecture-check.txt    |   3 +
++ .../seata-ready-20261228/demo-compile.txt          |  35 ++
++ .../seata-ready-20261228/demo-smoke-no-server.txt  |  15 +
++ test-evidence/seata-ready-20261228/demo-verify.txt |   2 +
++ test-evidence/seata-ready-20261228/diff-check.txt  |   1 +
++ test-evidence/seata-ready-20261228/diff-stat.txt   |  47 +++
++ .../seata-ready-20261228/module-package.txt        |  96 +++++
++ .../seata-ready-20261228/module-tests.txt          |  29 ++
++ .../seata-ready-20261228/runtime-config-check.txt  | 406 +++++++++++++++++++++
++ .../seata-ready-20261228/working-tree.txt          |  46 +++
++ 46 files changed, 1904 insertions(+), 58 deletions(-)
+diff --git a/test-evidence/seata-ready-20261228/module-package.txt b/test-evidence/seata-ready-20261228/module-package.txt
+new file mode 100644
+index 0000000..86ee9e8
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/module-package.txt
+@@ -0,0 +1,96 @@
++[INFO] Scanning for projects...
++[INFO] ------------------------------------------------------------------------
++[INFO] Reactor Build Order:
++[INFO]
++[INFO] bixi                                                               [pom]
++[INFO] bixi-common                                                        [pom]
++[INFO] bixi-common-core                                                   [jar]
++[INFO] bixi-common-seata                                                  [jar]
++[INFO]
++[INFO] ---------------------------< com.lotus:bixi >---------------------------
++[INFO] Building bixi 1.0.0                                                [1/4]
++[INFO]   from pom.xml
++[INFO] --------------------------------[ pom ]---------------------------------
++[INFO]
++[INFO] --- flatten-maven-plugin:1.6.0:flatten (flatten) @ bixi ---
++[INFO] Generating flattened POM of project com.lotus:bixi:pom:1.0.0...
++[INFO]
++[INFO] -----------------------< com.lotus:bixi-common >------------------------
++[INFO] Building bixi-common 1.0.0                                         [2/4]
++[INFO]   from bixi-common/pom.xml
++[INFO] --------------------------------[ pom ]---------------------------------
++[INFO]
++[INFO] --- flatten-maven-plugin:1.6.0:flatten (flatten) @ bixi-common ---
++[INFO] Generating flattened POM of project com.lotus:bixi-common:pom:1.0.0...
++[INFO]
++[INFO] ---------------------< com.lotus:bixi-common-core >---------------------
++[INFO] Building bixi-common-core 1.0.0                                    [3/4]
++[INFO]   from bixi-common/bixi-common-core/pom.xml
++[INFO] --------------------------------[ jar ]---------------------------------
++[INFO]
++[INFO] --- maven-resources-plugin:2.6:resources (default-resources) @ bixi-common-core ---
++[INFO] Using 'UTF-8' encoding to copy filtered resources.
++[INFO] Copying 6 resources
++[INFO]
++[INFO] --- flatten-maven-plugin:1.6.0:flatten (flatten) @ bixi-common-core ---
++[INFO] Generating flattened POM of project com.lotus:bixi-common-core:jar:1.0.0...
++[INFO]
++[INFO] --- maven-compiler-plugin:3.13.0:compile (default-compile) @ bixi-common-core ---
++[INFO] Nothing to compile - all classes are up to date.
++[INFO]
++[INFO] --- maven-resources-plugin:2.6:testResources (default-testResources) @ bixi-common-core ---
++[INFO] Using 'UTF-8' encoding to copy filtered resources.
++[INFO] skip non existing resourceDirectory /workspace/bixi-0o02nb6l/bixi-common/bixi-common-core/src/test/resources
++[INFO]
++[INFO] --- maven-compiler-plugin:3.13.0:testCompile (default-testCompile) @ bixi-common-core ---
++[INFO] Nothing to compile - all classes are up to date.
++[INFO]
++[INFO] --- maven-surefire-plugin:2.12.4:test (default-test) @ bixi-common-core ---
++[INFO] Tests are skipped.
++[INFO]
++[INFO] --- maven-jar-plugin:2.4:jar (default-jar) @ bixi-common-core ---
++[INFO] Building jar: /workspace/bixi-0o02nb6l/bixi-common/bixi-common-core/target/bixi-common-core.jar
++[INFO]
++[INFO] --------------------< com.lotus:bixi-common-seata >---------------------
++[INFO] Building bixi-common-seata 1.0.0                                   [4/4]
++[INFO]   from bixi-common/bixi-common-seata/pom.xml
++[INFO] --------------------------------[ jar ]---------------------------------
++[INFO]
++[INFO] --- maven-resources-plugin:2.6:resources (default-resources) @ bixi-common-seata ---
++[INFO] Using 'UTF-8' encoding to copy filtered resources.
++[INFO] Copying 3 resources
++[INFO]
++[INFO] --- flatten-maven-plugin:1.6.0:flatten (flatten) @ bixi-common-seata ---
++[INFO] Generating flattened POM of project com.lotus:bixi-common-seata:jar:1.0.0...
++[INFO]
++[INFO] --- maven-compiler-plugin:3.13.0:compile (default-compile) @ bixi-common-seata ---
++[INFO] Recompiling the module because of changed dependency.
++[INFO] Compiling 2 source files with javac [debug parameters release 17] to target/classes
++[INFO]
++[INFO] --- maven-resources-plugin:2.6:testResources (default-testResources) @ bixi-common-seata ---
++[INFO] Using 'UTF-8' encoding to copy filtered resources.
++[INFO] skip non existing resourceDirectory /workspace/bixi-0o02nb6l/bixi-common/bixi-common-seata/src/test/resources
++[INFO]
++[INFO] --- maven-compiler-plugin:3.13.0:testCompile (default-testCompile) @ bixi-common-seata ---
++[INFO] Recompiling the module because of changed dependency.
++[INFO] Compiling 2 source files with javac [debug parameters release 17] to target/test-classes
++[INFO]
++[INFO] --- maven-surefire-plugin:2.12.4:test (default-test) @ bixi-common-seata ---
++[INFO] Tests are skipped.
++[INFO]
++[INFO] --- maven-jar-plugin:2.4:jar (default-jar) @ bixi-common-seata ---
++[INFO] Building jar: /workspace/bixi-0o02nb6l/bixi-common/bixi-common-seata/target/bixi-common-seata.jar
++[INFO] ------------------------------------------------------------------------
++[INFO] Reactor Summary for bixi 1.0.0:
++[INFO]
++[INFO] bixi ............................................... SUCCESS [  7.007 s]
++[INFO] bixi-common ........................................ SUCCESS [  1.930 s]
++[INFO] bixi-common-core ................................... SUCCESS [  9.099 s]
++[INFO] bixi-common-seata .................................. SUCCESS [ 12.494 s]
++[INFO] ------------------------------------------------------------------------
++[INFO] BUILD SUCCESS
++[INFO] ------------------------------------------------------------------------
++[INFO] Total time:  32.930 s
++[INFO] Finished at: 2026-12-28T17:31:26+08:00
++[INFO] ------------------------------------------------------------------------
++EXIT=0
+diff --git a/test-evidence/seata-ready-20261228/module-tests.txt b/test-evidence/seata-ready-20261228/module-tests.txt
+new file mode 100644
+index 0000000..0756f56
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/module-tests.txt
+@@ -0,0 +1,29 @@
++[INFO] Scanning for projects...
++[INFO]
++[INFO] --------------------< com.lotus:bixi-common-seata >---------------------
++[INFO] Building bixi-common-seata 1.0.0
++[INFO]   from pom.xml
++[INFO] --------------------------------[ jar ]---------------------------------
++[INFO]
++[INFO] --- maven-surefire-plugin:3.2.5:test (default-cli) @ bixi-common-seata ---
++[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
++[INFO]
++[INFO] -------------------------------------------------------
++[INFO]  T E S T S
++[INFO] -------------------------------------------------------
++[INFO] Running com.lotus.bixi.common.seata.SeataAutoConfigurationTest
++[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.556 s -- in com.lotus.bixi.common.seata.SeataAutoConfigurationTest
++[INFO] Running com.lotus.bixi.common.seata.SeataDefaultsEnvironmentPostProcessorTest
++[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.063 s -- in com.lotus.bixi.common.seata.SeataDefaultsEnvironmentPostProcessorTest
++[INFO]
++[INFO] Results:
++[INFO]
++[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0
++[INFO]
++[INFO] ------------------------------------------------------------------------
++[INFO] BUILD SUCCESS
++[INFO] ------------------------------------------------------------------------
++[INFO] Total time:  18.758 s
++[INFO] Finished at: 2026-12-28T17:31:49+08:00
++[INFO] ------------------------------------------------------------------------
++EXIT=0
+diff --git a/test-evidence/seata-ready-20261228/runtime-config-check.txt b/test-evidence/seata-ready-20261228/runtime-config-check.txt
+new file mode 100644
+index 0000000..ae65398
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/runtime-config-check.txt
+@@ -0,0 +1,406 @@
++Bixi runtime configuration contract tests passed.
++Bixi release entry contract tests passed.
++Nacos publisher ACL tests passed.
++Bixi HTTPS lifecycle checks passed.
++Generator cloud runtime configuration contract tests passed.
++AI cloud runtime configuration checks passed.
++[bixi] starting two Workflow replicas with distinct lock owners
++Bixi Workflow lifecycle contract tests passed.
++TAP version 13
++# Subtest: process restart script fails fast when Docker is unavailable
++ok 1 - process restart script fails fast when Docker is unavailable
++  ---
++  duration_ms: 0.632798
++  type: 'test'
++  ...
++# Subtest: invalid Docker host exits before creating a disposable container
++ok 2 - invalid Docker host exits before creating a disposable container
++  ---
++  duration_ms: 118.80598
++  type: 'test'
++  ...
++# Subtest: process restart script bounds the preflight and records an observed recovery interval
++ok 3 - process restart script bounds the preflight and records an observed recovery interval
++  ---
++  duration_ms: 0.195944
++  type: 'test'
++  ...
++# Subtest: restart worker and recovery tests resolve the common MQ reactor dependencies
++ok 4 - restart worker and recovery tests resolve the common MQ reactor dependencies
++  ---
++  duration_ms: 0.409553
++  type: 'test'
++  ...
++# Subtest: cleanup is limited to the temporary database created by this invocation
++ok 5 - cleanup is limited to the temporary database created by this invocation
++  ---
++  duration_ms: 0.207401
++  type: 'test'
++  ...
++# Subtest: evidence names every remaining 2G runtime dimension and keeps partial status explicit
++ok 6 - evidence names every remaining 2G runtime dimension and keeps partial status explicit
++  ---
++  duration_ms: 0.227551
++  type: 'test'
++  ...
++# Subtest: static gate runs this audit before the runtime process-restart test
++ok 7 - static gate runs this audit before the runtime process-restart test
++  ---
++  duration_ms: 0.167261
++  type: 'test'
++  ...
++1..7
++# tests 7
++# suites 0
++# pass 7
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 234.264768
++TAP version 13
++# Subtest: local process restart script uses bounded disposable resources and both JVM phases
++ok 1 - local process restart script uses bounded disposable resources and both JVM phases
++  ---
++  duration_ms: 0.78097
++  type: 'test'
++  ...
++# Subtest: local restart integration test proves outbox and inbox recovery in one local transport path
++ok 2 - local restart integration test proves outbox and inbox recovery in one local transport path
++  ---
++  duration_ms: 0.282814
++  type: 'test'
++  ...
++# Subtest: invalid Docker host exits before creating local restart resources
++ok 3 - invalid Docker host exits before creating local restart resources
++  ---
++  duration_ms: 105.287315
++  type: 'test'
++  ...
++1..3
++# tests 3
++# suites 0
++# pass 3
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 217.352377
++TAP version 13
++# Subtest: reliable Rabbit script fails fast when Docker is unavailable
++ok 1 - reliable Rabbit script fails fast when Docker is unavailable
++  ---
++  duration_ms: 0.750765
++  type: 'test'
++  ...
++# Subtest: invalid Docker host exits before creating disposable containers
++ok 2 - invalid Docker host exits before creating disposable containers
++  ---
++  duration_ms: 131.984698
++  type: 'test'
++  ...
++# Subtest: Docker command timeout and cleanup scope are explicit
++ok 3 - Docker command timeout and cleanup scope are explicit
++  ---
++  duration_ms: 0.443676
++  type: 'test'
++  ...
++# Subtest: bounded wrapper is used for every runtime Docker operation
++ok 4 - bounded wrapper is used for every runtime Docker operation
++  ---
++  duration_ms: 0.445448
++  type: 'test'
++  ...
++# Subtest: every common MQ Maven test resolves the reactor dependencies
++ok 5 - every common MQ Maven test resolves the reactor dependencies
++  ---
++  duration_ms: 0.31405
++  type: 'test'
++  ...
++# Subtest: Rabbit bootstrap does not demote an admin reused as the app user
++ok 6 - Rabbit bootstrap does not demote an admin reused as the app user
++  ---
++  duration_ms: 0.414441
++  type: 'test'
++  ...
++1..6
++# tests 6
++# suites 0
++# pass 6
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 244.648956
++TAP version 13
++# Subtest: cloud OpenAPI paths match gateway routes and AI documentation follows AI_ENABLED
++ok 1 - cloud OpenAPI paths match gateway routes and AI documentation follows AI_ENABLED
++  ---
++  duration_ms: 6.936032
++  type: 'test'
++  ...
++# Subtest: SBA exposes protected log endpoints backed by the application logfile
++ok 2 - SBA exposes protected log endpoints backed by the application logfile
++  ---
++  duration_ms: 3.35023
++  type: 'test'
++  ...
++# Subtest: SBA status changes use built-in logging alerts with DOWN and OFFLINE reminders
++ok 3 - SBA status changes use built-in logging alerts with DOWN and OFFLINE reminders
++  ---
++  duration_ms: 2.020086
++  type: 'test'
++  ...
++# Subtest: phase2 migration preview includes every ordered additive migration
++ok 4 - phase2 migration preview includes every ordered additive migration
++  ---
++  duration_ms: 72.757945
++  type: 'test'
++  ...
++# Subtest: workflow scope remains backward compatible and does not silently select unrelated modules
++ok 5 - workflow scope remains backward compatible and does not silently select unrelated modules
++  ---
++  duration_ms: 48.432428
++  type: 'test'
++  ...
++# Subtest: migration runner keeps maintenance guards and ledger semantics
++ok 6 - migration runner keeps maintenance guards and ledger semantics
++  ---
++  duration_ms: 1.59521
++  type: 'test'
++  ...
++# Subtest: phase2 scope rejects workflow-only maintenance confirmation
++ok 7 - phase2 scope rejects workflow-only maintenance confirmation
++  ---
++  duration_ms: 74.679496
++  type: 'test'
++  ...
++# Subtest: phase2 scope rejects every related running application including workflow replicas
++ok 8 - phase2 scope rejects every related running application including workflow replicas
++  ---
++  duration_ms: 91.776131
++  type: 'test'
++  ...
++1..8
++# tests 8
++# suites 0
++# pass 8
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 421.01328
++TAP version 13
++# Subtest: Quartz JDBC failover harness is opt-in and bounded
++ok 1 - Quartz JDBC failover harness is opt-in and bounded
++  ---
++  duration_ms: 0.744035
++  type: 'test'
++  ...
++# Subtest: Java harness proves kill-owner recovery and persisted failure history
++ok 2 - Java harness proves kill-owner recovery and persisted failure history
++  ---
++  duration_ms: 0.191347
++  type: 'test'
++  ...
++# Subtest: static gate exposes the runtime harness without making normal CI depend on Docker
++ok 3 - static gate exposes the runtime harness without making normal CI depend on Docker
++  ---
++  duration_ms: 0.11304
++  type: 'test'
++  ...
++# Subtest: harness uses the project Quartz schema and does not claim application-level HA
++ok 4 - harness uses the project Quartz schema and does not claim application-level HA
++  ---
++  duration_ms: 4.690088
++  type: 'test'
++  ...
++1..4
++# tests 4
++# suites 0
++# pass 4
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 129.897982
++TAP version 13
++# Subtest: selects distinct healthy instances for one service
++ok 1 - selects distinct healthy instances for one service
++  ---
++  duration_ms: 1.483002
++  type: 'test'
++  ...
++# Subtest: rejects insufficient healthy instances and records a reviewable evidence shape
++ok 2 - rejects insufficient healthy instances and records a reviewable evidence shape
++  ---
++  duration_ms: 4.052352
++  type: 'test'
++  ...
++# Subtest: shared business-service Actuator endpoints are exposed behind Basic auth
++ok 3 - shared business-service Actuator endpoints are exposed behind Basic auth
++  ---
++  duration_ms: 2.382279
++  type: 'test'
++  ...
++1..3
++# tests 3
++# suites 0
++# pass 3
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 130.349888
++TAP version 13
++# Subtest: artifact helper verifies exact build output and fails closed
++ok 1 - artifact helper verifies exact build output and fails closed
++  ---
++  duration_ms: 4200.592067
++  type: 'test'
++  ...
++# Subtest: artifact helper rejects builds with no distributable jar
++ok 2 - artifact helper rejects builds with no distributable jar
++  ---
++  duration_ms: 135.196829
++  type: 'test'
++  ...
++# Subtest: artifact helper resolves version before the root BOM is installed
++ok 3 - artifact helper resolves version before the root BOM is installed
++  ---
++  duration_ms: 177.816929
++  type: 'test'
++  ...
++# Subtest: single mode records only the verified single-process jar
++ok 4 - single mode records only the verified single-process jar
++  ---
++  duration_ms: 360.616293
++  type: 'test'
++  ...
++# Subtest: GitLab promotes the artifacts created by the verified backend jobs
++ok 5 - GitLab promotes the artifacts created by the verified backend jobs
++  ---
++  duration_ms: 0.984966
++  type: 'test'
++  ...
++1..5
++# tests 5
++# suites 0
++# pass 5
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 4980.04677
++TAP version 13
++# Subtest: active public parameter keys are unique per tenant without blocking soft-delete reuse
++ok 1 - active public parameter keys are unique per tenant without blocking soft-delete reuse
++  ---
++  duration_ms: 2.663881
++  type: 'test'
++  ...
++# Subtest: administrator public parameter view permission belongs to tenant 1
++ok 2 - administrator public parameter view permission belongs to tenant 1
++  ---
++  duration_ms: 1.18772
++  type: 'test'
++  ...
++1..2
++# tests 2
++# suites 0
++# pass 2
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 114.52031
++TAP version 13
++# Subtest: cloud SMS fixture login works with unconfigured sender without sending to fixture phone
++ok 1 - cloud SMS fixture login works with unconfigured sender without sending to fixture phone
++  ---
++  duration_ms: 3.644791
++  type: 'test'
++  ...
++# Subtest: cloud SMS fixture login works with configured sender without sending to fixture phone
++ok 2 - cloud SMS fixture login works with configured sender without sending to fixture phone
++  ---
++  duration_ms: 1.062532
++  type: 'test'
++  ...
++# Subtest: single SMS fixture login works with unconfigured sender without sending to fixture phone
++ok 3 - single SMS fixture login works with unconfigured sender without sending to fixture phone
++  ---
++  duration_ms: 1.764905
++  type: 'test'
++  ...
++# Subtest: single SMS fixture login works with configured sender without sending to fixture phone
++ok 4 - single SMS fixture login works with configured sender without sending to fixture phone
++  ---
++  duration_ms: 0.822943
++  type: 'test'
++  ...
++# Subtest: occupied fixture phones are rejected before an SMS challenge
++ok 5 - occupied fixture phones are rejected before an SMS challenge
++  ---
++  duration_ms: 1.700157
++  type: 'test'
++  ...
++1..5
++# tests 5
++# suites 0
++# pass 5
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 136.358842
++TAP version 13
++# Subtest: seed contains every statically annotated @HasPermission and grants the added rows to role 1
++ok 1 - seed contains every statically annotated @HasPermission and grants the added rows to role 1
++  ---
++  duration_ms: 262.181406
++  type: 'test'
++  ...
++# Subtest: dual-mode CI installs redis-cli and backend CI installs Node for runtime-config-check
++ok 2 - dual-mode CI installs redis-cli and backend CI installs Node for runtime-config-check
++  ---
++  duration_ms: 0.423434
++  type: 'test'
++  ...
++# Subtest: generator CI job runs the documented generator gate and the frontend Docker build keeps its micro-mode ARG in scope
++ok 3 - generator CI job runs the documented generator gate and the frontend Docker build keeps its micro-mode ARG in scope
++  ---
++  duration_ms: 0.21289
++  type: 'test'
++  ...
++# Subtest: UPMS-DATA-02 department closure is seeded for new databases and rebuildable for existing ones
++ok 4 - UPMS-DATA-02 department closure is seeded for new databases and rebuildable for existing ones
++  ---
++  duration_ms: 0.583103
++  type: 'test'
++  ...
++# Subtest: NOTICE-03 sys_notice carries a tenant-scoped source event key in schema and migration
++ok 5 - NOTICE-03 sys_notice carries a tenant-scoped source event key in schema and migration
++  ---
++  duration_ms: 1.003624
++  type: 'test'
++  ...
++# Subtest: FRONTEND-02 the retired form-design entry is neither seeded nor left behind for existing databases
++ok 6 - FRONTEND-02 the retired form-design entry is neither seeded nor left behind for existing databases
++  ---
++  duration_ms: 0.444906
++  type: 'test'
++  ...
++1..6
++# tests 6
++# suites 0
++# pass 6
++# fail 0
++# cancelled 0
++# skipped 0
++# todo 0
++# duration_ms 375.943871
++stage3 compatibility and extension decision contract passed (L0 scope gate)
++Quartz cloud runtime configuration contract tests passed.
++Runtime configuration checks passed.
++EXIT=0
+diff --git a/test-evidence/seata-ready-20261228/working-tree.txt b/test-evidence/seata-ready-20261228/working-tree.txt
+new file mode 100644
+index 0000000..b83ee8f
+--- /dev/null
++++ b/test-evidence/seata-ready-20261228/working-tree.txt
+@@ -0,0 +1,46 @@
++M	.docs/2_CAPABILITIES.md
++M	.docs/modules/bixi-common/README.md
++M	.docs/modules/bixi-common/bixi-common-bom/README.md
++M	.docs/modules/bixi-common/bixi-common-seata/README.md
++M	.docs/modules/bixi-project-documents/sql/README.md
++M	.env.example
++M	bixi-common/bixi-common-bom/pom.xml
++M	bixi-common/bixi-common-seata/pom.xml
++M	bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataAutoConfiguration.java
++A	bixi-common/bixi-common-seata/src/main/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessor.java
++A	bixi-common/bixi-common-seata/src/main/resources/META-INF/spring.factories
++M	bixi-common/bixi-common-seata/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
++M	bixi-common/bixi-common-seata/src/main/resources/seata-config.yml
++A	bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataAutoConfigurationTest.java
++A	bixi-common/bixi-common-seata/src/test/java/com/lotus/bixi/common/seata/SeataDefaultsEnvironmentPostProcessorTest.java
++M	bixi-project-documents/sql/01_schema.sql
++M	bixi-project-documents/sql/README.md
++A	bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql
++M	bixi-project-documents/sql/migrations/README.md
++M	compose.yaml
++M	deploy/nacos/application-dev.yml
++M	deploy/native/nacos/application-prod.yml
++A	examples/seata-demo/README.md
++A	examples/seata-demo/docker-compose.yml
++A	examples/seata-demo/pom.xml
++A	examples/seata-demo/sql/init.sql
++A	examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/SeataDemoApplication.java
++A	examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/order/OrderController.java
++A	examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/order/OrderService.java
++A	examples/seata-demo/src/main/java/com/lotus/bixi/seata/demo/stock/StockController.java
++A	examples/seata-demo/src/main/resources/application-order.yml
++A	examples/seata-demo/src/main/resources/application-stock.yml
++A	examples/seata-demo/src/main/resources/application.yml
++A	examples/seata-demo/verify.sh
++M	scripts/verify-runtime-config.sh
++A	test-evidence/seata-ready-20261228/README.md
++A	test-evidence/seata-ready-20261228/architecture-check.txt
++A	test-evidence/seata-ready-20261228/demo-compile.txt
++A	test-evidence/seata-ready-20261228/demo-smoke-no-server.txt
++A	test-evidence/seata-ready-20261228/demo-verify.txt
++A	test-evidence/seata-ready-20261228/diff-check.txt
++A	test-evidence/seata-ready-20261228/diff-stat.txt
++A	test-evidence/seata-ready-20261228/module-package.txt
++A	test-evidence/seata-ready-20261228/module-tests.txt
++A	test-evidence/seata-ready-20261228/runtime-config-check.txt
++A	test-evidence/seata-ready-20261228/working-tree.txt
