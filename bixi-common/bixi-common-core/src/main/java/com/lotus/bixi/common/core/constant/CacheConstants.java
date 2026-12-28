@@ -79,6 +79,16 @@ public interface CacheConstants {
     String SMS_RATE_LIMIT_KEY = "SMS_RATE_LIMIT_KEY:";
 
     /**
+     * 匿名短信按来源 IP 的发送窗口计数前缀
+     */
+    String SMS_IP_RATE_LIMIT_KEY = "SMS_IP_RATE_LIMIT_KEY:";
+
+    /**
+     * 匿名短信按租户的全局发送窗口计数前缀
+     */
+    String SMS_GLOBAL_RATE_LIMIT_KEY = "SMS_GLOBAL_RATE_LIMIT_KEY:";
+
+    /**
      * 默认过期时间，单位：秒（12小时）
      */
     Long DEFAULT_EXPIRE_TIME = 60 * 60 * 12L;

@@ -36,3 +36,13 @@ spring:
       - nacos:bixi-common-oss-@profiles.active@.yml
       # 公共mq配置文件
       - nacos:bixi-common-mq-@profiles.active@.yml
+
+# 匿名短信限流：默认值刻意保守，可用环境变量覆盖。
+bixi:
+  sms:
+    rate-limit:
+      ip-max-per-window: ${SMS_RATE_LIMIT_IP_MAX:10}
+      ip-window-seconds: ${SMS_RATE_LIMIT_IP_WINDOW_SECONDS:600}
+      global-max-per-window: ${SMS_RATE_LIMIT_GLOBAL_MAX:300}
+      global-window-seconds: ${SMS_RATE_LIMIT_GLOBAL_WINDOW_SECONDS:600}
+      honor-forwarded-for: ${SMS_RATE_LIMIT_HONOR_FORWARDED_FOR:false}

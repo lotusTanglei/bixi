@@ -121,6 +121,20 @@
 
 当前 UPMS 已固化六个传输无关契约：用户查询、客户端查询、字典查询、公共参数查询、操作日志和 Token 管理。`bixi-auth`、安全组件、日志组件及 UPMS Controller 均通过这些契约协作。
 
+### 4.1 架构门禁（`scripts/verify-architecture.sh`）
+
+`make architecture-check` 除校验依赖方向外，还检查以下四条边界，违规直接失败：
+
+| 规则 | 检查内容 | 现有例外 |
+| --- | --- | --- |
+| `biz-to-biz` | `bixi-module` 下业务实现模块之间只允许 `<scope>test</scope>` 依赖 | 无（`bixi-workflow-biz -> bixi-upms-biz` 为 test 作用域，用于跨 owner 集成测试） |
+| `entry-business-code` | `bixi-auth`、`bixi-gateway` 主源码不得出现 controller/mapper/entity/service.impl 等业务分层 | 无 |
+| `api-implementation` | `bixi-module/*-api` 主源码不得出现 `@Service`/`@Mapper`/`ServiceImpl` 等实现 | 无 |
+| `acceptance-location`、`acceptance-reference`、`acceptance-mapping` | `com.lotus.bixi.acceptance` 影子域只能存在于 `bixi-upms-api` 与 `bixi-upms-biz`，不得被业务代码引用，请求前缀不得与生产控制器重复 | `BixiUPMSApplication`（组合根必须扫描影子域，原因写在脚本 allowlist 中） |
+
+例外只能写在脚本内的 allowlist（`<规则>|<路径>|<原因>`），新增例外必须在评审中说明为什么不能修。
+
+
 ## 5. 核心执行流程
 
 **微服务模式请求处理流程：**

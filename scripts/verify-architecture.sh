@@ -44,6 +44,150 @@ fail_if_matches \
         -path '*/controller/*' -o -path '*/service/*' -o -path '*/mapper/*' -o -path '*/entity/*' \
     \) -print
 
+# ---------------------------------------------------------------------------
+# P1 补充检查：biz→biz 主依赖、部署入口业务代码、API 层实现、acceptance 影子域
+#
+# 违规统一写成 `<规则>|<路径>|<细节>`，命中 allowlist 的在报告中单列原因，其余失败。
+# ---------------------------------------------------------------------------
+
+TMP_DIR=$(mktemp -d)
+trap 'rm -rf "$TMP_DIR"' EXIT HUP INT TERM
+VIOLATIONS="$TMP_DIR/violations"
+ALLOWLIST="$TMP_DIR/allowlist"
+: >"$VIOLATIONS"
+
+# 每条：<规则>|<相对路径>|<原因>。只允许这里列出，新增必须写清为什么不能修。
+cat >"$ALLOWLIST" <<'EOF'
+acceptance-reference|bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/BixiUPMSApplication.java|UPMS 组合根必须扫描 acceptance 影子域的 controller 与 mapper，否则验收契约应用无法装配；收敛方案见 docs/evidence/20261228-p1-security/README.md §7
+EOF
+
+business_modules() {
+    for directory in bixi-module/*/; do
+        module=$(basename "$directory")
+        case "$module" in
+            *-api) continue ;;
+        esac
+        [ -d "$directory/src/main/java" ] || continue
+        printf '%s\n' "$module"
+    done
+}
+
+BIZ_MODULES=$(business_modules)
+BIZ_LIST=" $(printf '%s ' $BIZ_MODULES)"
+
+record() {
+    printf '%s|%s|%s\n' "$1" "$2" "$3" >>"$VIOLATIONS"
+}
+
+# 规则 1：业务实现模块之间只允许 test 作用域依赖，防止共享实现被拆成网状耦合。
+for module in $BIZ_MODULES; do
+    pom="bixi-module/$module/pom.xml"
+    [ -f "$pom" ] || continue
+    awk -v self="$module" -v biz="$BIZ_LIST" '
+        /<dependencyManagement>/ { management = 1 }
+        /<\/dependencyManagement>/ { management = 0 }
+        /<dependency>/ { artifact = ""; scope = ""; in_dependency = 1 }
+        /<\/dependency>/ {
+            if (in_dependency && !management && artifact != "" && artifact != self \
+                && index(biz, " " artifact " ") > 0 && scope != "test") {
+                printf "biz-to-biz|%s|main-scope dependency on %s (scope=%s)\n", FILENAME, artifact, (scope == "" ? "compile" : scope)
+            }
+            in_dependency = 0
+        }
+        in_dependency && /<artifactId>/ {
+            line = $0
+            sub(/.*<artifactId>/, "", line)
+            sub(/<\/artifactId>.*/, "", line)
+            artifact = line
+        }
+        in_dependency && /<scope>/ {
+            line = $0
+            sub(/.*<scope>/, "", line)
+            sub(/<\/scope>.*/, "", line)
+            scope = line
+        }
+    ' "$pom" >>"$VIOLATIONS"
+done
+
+# 规则 2：auth/gateway 只是认证与网关入口，不得出现业务分层代码。
+for entry in bixi-auth bixi-gateway; do
+    [ -d "$entry/src/main/java" ] || continue
+    find "$entry/src/main/java" -type f -name '*.java' \( \
+        -path '*/controller/*' -o -path '*/mapper/*' -o -path '*/entity/*' \
+        -o -path '*/service/impl/*' -o -path '*/repository/*' \
+        -o -name '*Mapper.java' -o -name '*ServiceImpl.java' \
+        -o -name 'Sys*Service.java' -o -name 'Sys*Controller.java' \
+    \) -print | while read -r file; do
+        record "entry-business-code" "$file" "认证/网关入口出现业务分层代码"
+    done
+done
+
+# 规则 3：*-api 只放契约，不得出现实现（Spring 组件、Mapper、ServiceImpl）。
+for api in bixi-module/*-api; do
+    [ -d "$api/src/main/java" ] || continue
+    find "$api/src/main/java" -type f -name '*.java' \( -name '*ServiceImpl.java' -o -name '*Mapper.java' \) \
+        -print | while read -r file; do
+            record "api-implementation" "$file" "API 契约模块内出现实现类"
+        done
+    grep -rlE '@(Service|Component|Repository|Controller|RestController|Mapper)([^A-Za-z]|$)' \
+        --include='*.java' "$api/src/main/java" 2>/dev/null | while read -r file; do
+            record "api-implementation" "$file" "API 契约模块内出现 Spring/MyBatis 组件注解"
+        done
+done
+
+# 规则 4a：acceptance 影子域只能留在 upms-api（契约）与 upms-biz（实现）内，
+# 不得扩散到 auth/gateway/single/common/workflow/ai/generator 等模块。
+find . -path '*/src/*/java/com/lotus/bixi/acceptance/*' -name '*.java' \
+    -not -path './bixi-module/bixi-upms-api/*' -not -path './bixi-module/bixi-upms-biz/*' \
+    -not -path './.git/*' -print | while read -r file; do
+        record "acceptance-location" "$file" "acceptance 影子域出现在 upms-api/upms-biz 之外"
+    done
+
+# 规则 4b：影子域不得被业务代码引用（组合根的扫描声明见 allowlist）。
+find bixi-auth/src/main bixi-gateway/src/main bixi-single/src/main bixi-common bixi-module \
+    -type f -path '*/src/main/java/*' -name '*.java' -exec grep -l 'com\.lotus\.bixi\.acceptance' {} + 2>/dev/null \
+    | grep -v '/com/lotus/bixi/acceptance/' | while read -r file; do
+        record "acceptance-reference" "$file" "主代码引用 acceptance 影子域"
+    done
+
+# 规则 4c：影子域与控制器的请求前缀不得重复，否则会遮蔽生产接口。
+acceptance_mappings=$(grep -rhoE '@RequestMapping\("[^"]+"\)' \
+    bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller 2>/dev/null \
+    | sed 's/.*("//; s/")$//' | sort -u)
+if [ -n "$acceptance_mappings" ]; then
+    production_mappings=$(find bixi-module bixi-auth -type f -path '*/src/main/java/*' -name '*Controller.java' \
+        -not -path '*/acceptance/*' -exec grep -hoE '@RequestMapping\("[^"]+"\)' {} + 2>/dev/null \
+        | sed 's/.*("//; s/")$//' | sort -u)
+    for mapping in $acceptance_mappings; do
+        if printf '%s\n' "$production_mappings" | grep -qx -- "$mapping"; then
+            record "acceptance-mapping" "acceptance/controller" "请求前缀 $mapping 与生产控制器重复"
+        fi
+    done
+fi
+
+# 过滤 allowlist 并输出报告
+awk -F'|' '
+    NR == FNR { allowed[$1 "|" $2] = $3; next }
+    { key = $1 "|" $2; if (key in allowed) { printf "ALLOWED|%s|%s|%s\n", $1, $2, allowed[key] } else { printf "FAILED|%s|%s|%s\n", $1, $2, $3 } }
+' "$ALLOWLIST" "$VIOLATIONS" | sort >"$TMP_DIR/report"
+
+allowed_count=$(grep -c '^ALLOWED|' "$TMP_DIR/report" || true)
+failed_count=$(grep -c '^FAILED|' "$TMP_DIR/report" || true)
+
+printf '%s\n' "P1 architecture checks: ${failed_count} violation(s), ${allowed_count} allowlisted."
+if [ "$allowed_count" != "0" ]; then
+    grep '^ALLOWED|' "$TMP_DIR/report" | while IFS='|' read -r _ rule path reason; do
+        printf '  allowlisted [%s] %s\n    原因：%s\n' "$rule" "$path" "$reason"
+    done
+fi
+if [ "$failed_count" != "0" ]; then
+    grep '^FAILED|' "$TMP_DIR/report" | while IFS='|' read -r _ rule path detail; do
+        printf '  violation [%s] %s\n    细节：%s\n' "$rule" "$path" "$detail" >&2
+    done
+    printf '%s\n' "Architecture violation: 新增检查未通过，见上方清单。" >&2
+    exit 1
+fi
+
 printf '%s\n' "Validating Maven reactor graphs for cloud and single profiles."
 mvn -q -Pcloud -DskipTests validate
 mvn -q -Psingle -DskipTests validate

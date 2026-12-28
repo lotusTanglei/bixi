@@ -6,6 +6,7 @@ import com.lotus.bixi.common.core.context.TenantContextHolder;
 import com.lotus.bixi.common.core.util.R;
 import com.lotus.bixi.upms.api.entity.SysUser;
 import com.lotus.bixi.upms.mapper.SysUserMapper;
+import com.lotus.bixi.upms.config.SmsRateLimitProperties;
 import com.lotus.bixi.upms.service.SmsSender;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.AfterEach;
@@ -38,10 +39,20 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class SysMobileServiceImplTest {
 
+	private static final String CLIENT_IP = "203.0.113.9";
+
+	SmsSendRateLimiter allowAllIpAndGlobal;
+
 	@BeforeEach
 	void useDefaultTenant() {
 		TenantContextHolder.set(1L);
-		service = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, Runnable::run);
+		allowAllIpAndGlobal = new SmsSendRateLimiter(redisTemplate, new SmsRateLimitProperties()) {
+			@Override
+			public boolean allow(String clientIp) {
+				return true;
+			}
+		};
+		service = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, Runnable::run, allowAllIpAndGlobal);
 	}
 
 	@AfterEach
@@ -67,7 +78,7 @@ class SysMobileServiceImplTest {
 	void malformedMobileNeverClaimsRedisKeyOrLooksUpUser() {
 		for (String mobile : new String[] { null, "", "12800138000", "13800138000x",
 				"13800138000".repeat(100) }) {
-			R<Boolean> result = service.sendSmsCode(mobile);
+			R<Boolean> result = service.sendSmsCode(mobile, CLIENT_IP);
 			assertThat(result.getCode()).isNotZero();
 		}
 		verifyNoInteractions(redisTemplate, userMapper, smsSender);
@@ -79,7 +90,7 @@ class SysMobileServiceImplTest {
 		when(valueOperations.setIfAbsent(CacheConstants.tenantKey(CacheConstants.SMS_RATE_LIMIT_KEY, 1L)
 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(true);
 
-		R<Boolean> result = service.sendSmsCode("13800138000");
+		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
 
 		assertThat(result.getCode()).isEqualTo(0);
 		assertThat(result.getData()).isTrue();
@@ -93,10 +104,10 @@ class SysMobileServiceImplTest {
 	@Test
 	void missingProviderGivesSameFailureForKnownAndUnknownMobiles() {
 		SysMobileServiceImpl withoutProvider = new SysMobileServiceImpl(redisTemplate, userMapper,
-				new NoopSmsSender(), Runnable::run);
+				new NoopSmsSender(), Runnable::run, allowAllIpAndGlobal);
 
-		R<Boolean> unknown = withoutProvider.sendSmsCode("13800138000");
-		R<Boolean> known = withoutProvider.sendSmsCode("13900139000");
+		R<Boolean> unknown = withoutProvider.sendSmsCode("13800138000", CLIENT_IP);
+		R<Boolean> known = withoutProvider.sendSmsCode("13900139000", CLIENT_IP);
 
 		assertThat(unknown.getCode()).isEqualTo(1);
 		assertThat(known.getCode()).isEqualTo(unknown.getCode());
@@ -111,8 +122,8 @@ class SysMobileServiceImplTest {
 		when(valueOperations.setIfAbsent(CacheConstants.tenantKey(CacheConstants.SMS_RATE_LIMIT_KEY, 1L)
 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(false, null);
 
-		R<Boolean> occupied = service.sendSmsCode("13800138000");
-		R<Boolean> indeterminate = service.sendSmsCode("13800138000");
+		R<Boolean> occupied = service.sendSmsCode("13800138000", CLIENT_IP);
+		R<Boolean> indeterminate = service.sendSmsCode("13800138000", CLIENT_IP);
 
 		assertThat(occupied.getCode()).isEqualTo(1);
 		assertThat(occupied.getMsg()).contains("频繁");
@@ -123,6 +134,34 @@ class SysMobileServiceImplTest {
 	}
 
 	@Test
+	void anonymousQuotaDenialStopsBeforeNumberCooldownAndUserLookup() {
+		SysMobileServiceImpl limitedService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender,
+				Runnable::run, denyingQuota());
+
+		R<Boolean> denied = limitedService.sendSmsCode("13800138000", CLIENT_IP);
+
+		assertThat(denied.getCode()).isEqualTo(1);
+		assertThat(denied.getMsg()).isEqualTo("验证码发送过于频繁，请稍后再试");
+		verifyNoInteractions(userMapper, redisTemplate);
+		verify(smsSender, never()).send(anyString(), anyString());
+	}
+
+	@Test
+	void anonymousQuotaDenialUsesSameMessageAsNumberCooldown() {
+		when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+		when(valueOperations.setIfAbsent(CacheConstants.tenantKey(CacheConstants.SMS_RATE_LIMIT_KEY, 1L)
+				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(false);
+		SysMobileServiceImpl limitedService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender,
+				Runnable::run, denyingQuota());
+
+		R<Boolean> cooledDown = service.sendSmsCode("13800138000", CLIENT_IP);
+		R<Boolean> denied = limitedService.sendSmsCode("13900139000", CLIENT_IP);
+
+		assertThat(denied.getCode()).isEqualTo(cooledDown.getCode());
+		assertThat(denied.getMsg()).isEqualTo(cooledDown.getMsg());
+	}
+
+	@Test
 	void successfulSendStoresCodeAndRateLimitInRedis() {
 		when(userMapper.selectOne(any(Wrapper.class))).thenReturn(new SysUser());
 		when(redisTemplate.opsForValue()).thenReturn(valueOperations);
@@ -130,7 +169,7 @@ class SysMobileServiceImplTest {
 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(true);
 		when(smsSender.send(eq("13800138000"), anyString())).thenReturn(true);
 
-		R<Boolean> result = service.sendSmsCode("13800138000");
+		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
 
 		assertThat(result.getCode()).isEqualTo(0);
 		assertThat(result.getData()).isTrue();
@@ -161,7 +200,7 @@ class SysMobileServiceImplTest {
 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(true);
 		when(smsSender.send(anyString(), anyString())).thenReturn(false);
 
-		R<Boolean> result = service.sendSmsCode("13800138000");
+		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
 
 		assertThat(result.getCode()).isEqualTo(0);
 		assertThat(result.getData()).isTrue();
@@ -182,7 +221,7 @@ class SysMobileServiceImplTest {
 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(true);
 		when(smsSender.send(anyString(), anyString())).thenThrow(new IllegalStateException("provider unavailable"));
 
-		R<Boolean> result = service.sendSmsCode("13800138000");
+		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
 
 		assertThat(result.getCode()).isEqualTo(0);
 		assertThat(result.getData()).isTrue();
@@ -210,7 +249,7 @@ class SysMobileServiceImplTest {
 			storedCode.set(replacement);
 			return false;
 		});
-		R<Boolean> result = service.sendSmsCode("13800138000");
+		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
 
 		assertThat(result.getCode()).isZero();
 		assertThat(storedCode.get()).isEqualTo(newerCode.get());
@@ -231,12 +270,12 @@ class SysMobileServiceImplTest {
 		});
 		ExecutorService requestThread = Executors.newSingleThreadExecutor();
 		ExecutorService deliveryThread = Executors.newSingleThreadExecutor();
-		SysMobileServiceImpl asyncService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, deliveryThread);
+		SysMobileServiceImpl asyncService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, deliveryThread, allowAllIpAndGlobal);
 		try {
 			Future<R<Boolean>> response = requestThread.submit(() -> {
 				TenantContextHolder.set(1L);
 				try {
-					return asyncService.sendSmsCode("13800138000");
+					return asyncService.sendSmsCode("13800138000", CLIENT_IP);
 				} finally {
 					TenantContextHolder.clear();
 				}
@@ -257,10 +296,10 @@ class SysMobileServiceImplTest {
 		when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 		when(valueOperations.setIfAbsent(anyString(), eq("1"), eq(60L), eq(TimeUnit.SECONDS))).thenReturn(true);
 		Queue<Runnable> pending = new ArrayDeque<>();
-		SysMobileServiceImpl queuedService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, pending::add);
+		SysMobileServiceImpl queuedService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, pending::add, allowAllIpAndGlobal);
 
-		R<Boolean> unknown = queuedService.sendSmsCode("13800138000");
-		R<Boolean> registered = queuedService.sendSmsCode("13900139000");
+		R<Boolean> unknown = queuedService.sendSmsCode("13800138000", CLIENT_IP);
+		R<Boolean> registered = queuedService.sendSmsCode("13900139000", CLIENT_IP);
 
 		assertThat(unknown.getCode()).isZero();
 		assertThat(registered.getCode()).isZero();
@@ -282,16 +321,25 @@ class SysMobileServiceImplTest {
 		when(redisTemplate.opsForValue()).thenReturn(valueOperations);
 		when(valueOperations.setIfAbsent(anyString(), eq("1"), eq(60L), eq(TimeUnit.SECONDS))).thenReturn(true);
 		SysMobileServiceImpl rejectingService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender,
-				task -> { throw new RejectedExecutionException("full"); });
+				task -> { throw new RejectedExecutionException("full"); }, allowAllIpAndGlobal);
 
-		R<Boolean> known = rejectingService.sendSmsCode("13800138000");
-		R<Boolean> unknown = rejectingService.sendSmsCode("13900139000");
+		R<Boolean> known = rejectingService.sendSmsCode("13800138000", CLIENT_IP);
+		R<Boolean> unknown = rejectingService.sendSmsCode("13900139000", CLIENT_IP);
 
 		assertThat(known.getCode()).isEqualTo(unknown.getCode()).isEqualTo(1);
 		assertThat(known.getMsg()).isEqualTo(unknown.getMsg());
 		verify(valueOperations, never()).set(startsWith(CacheConstants.tenantKey(CacheConstants.SMS_CODE_KEY,
 				1L)), any(), anyLong(), any(TimeUnit.class));
 		verify(smsSender, never()).send(anyString(), anyString());
+	}
+
+	private SmsSendRateLimiter denyingQuota() {
+		return new SmsSendRateLimiter(redisTemplate, new SmsRateLimitProperties()) {
+			@Override
+			public boolean allow(String clientIp) {
+				return false;
+			}
+		};
 	}
 
 	private AtomicReference<String> storedCodeFor(String smsKey) {
