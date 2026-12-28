@@ -8,6 +8,7 @@ import com.lotus.bixi.quartz.dto.SysJobMutationDTO;
 import com.lotus.bixi.quartz.entity.SysJob;
 import com.lotus.bixi.quartz.service.SysJobRecordService;
 import com.lotus.bixi.quartz.service.SysJobService;
+import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
 import com.lotus.bixi.quartz.util.TaskUtil;
 import org.junit.jupiter.api.Test;
 import org.quartz.JobKey;
@@ -109,8 +110,31 @@ class SysJobControllerMutationTest {
 		verify(service, never()).removeById(7L);
 	}
 
+	@Test
+	void savingAReflectiveJobOutsideTheWhitelistIsRejected() {
+		SysJobService service = mock(SysJobService.class);
+		SysJobController controller = controller(service, mock(Scheduler.class));
+		SysJobMutationDTO request = SysJobMutationDTO.builder()
+			.name("reflective")
+			.group("finance")
+			.type("1")
+			.className("java.lang.Thread")
+			.methodName("run")
+			.cronExpression("0 0/5 * * * ?")
+			.misfirePolicy("3")
+			.retryCount(0)
+			.retryIntervalSeconds(5)
+			.build();
+
+		R<?> result = controller.save(request);
+
+		assertThat(result.getCode()).isNotZero();
+		verify(service, never()).save(any(SysJob.class));
+	}
+
 	private SysJobController controller(SysJobService service, Scheduler scheduler) {
-		return new SysJobController(service, mock(SysJobRecordService.class), new TaskUtil(), scheduler);
+		return new SysJobController(service, mock(SysJobRecordService.class), new TaskUtil(), scheduler,
+				new JobInvokeTargetAllowlist("billingTask#run"));
 	}
 
 	private SysJob job(String status) {

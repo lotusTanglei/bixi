@@ -29,6 +29,13 @@ spring:
     allow-bean-definition-overriding: true
 
 bixi:
+  security:
+    tenant:
+      # 匿名请求可用 TENANT-ID 选择租户的路径（Ant 风格，逗号分隔）。默认放行登录换发 Token 的端点和短信验证码入口；
+      # 显式配置为空表示匿名请求一律不允许选择租户（多租户账号将只能登录默认租户）。
+      anonymous-select-paths: ${BIXI_TENANT_ANONYMOUS_SELECT_PATHS:/oauth2/token,/mobile/*}
+      # 可选：限定匿名请求可选择的租户 ID（逗号分隔）。不配置表示不限制具体租户。
+      anonymous-select-tenant-ids: ${BIXI_TENANT_ANONYMOUS_SELECT_TENANT_IDS:}
   sba:
     actuator:
       username: ${BIXI_SBA_ACTUATOR_USERNAME:${BIXI_SBA_CLIENT_USERNAME:}}
@@ -45,6 +52,10 @@ bixi:
 
 ai:
   enabled: ${AI_ENABLED:false}
+
+# 自助注册默认关闭；设置为 true 才会注册 /register/user（无验证码、无频率限制，风险自担）。
+register:
+  user: ${REGISTER_USER_ENABLED:false}
 
 management:
   endpoint:
