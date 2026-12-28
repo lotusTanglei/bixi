@@ -1,0 +1,414 @@
+From e03f258c1aaddd97c47cc500364b41d72a772332 Mon Sep 17 00:00:00 2001
+From: traeagent <traeagent@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 18:45:01 +0800
+Subject: [PATCH] docs(s4): record demo-extraction decision and common-module
+ proposal
+
+S4 asked whether the demo package can leave bixi-upms-biz. It cannot be
+done safely now, and the reasons are measurable rather than stylistic:
+
+- demo/leave (4 files) compiles against six bixi-upms-biz main-source
+  types (SysUserService, SysNoticeService, SysUserRoleService,
+  UpmsRecoveryService, PublishedNoticeNotifier,
+  WorkflowTaskNotificationHandler) and binds to five upms* owner bean
+  qualifiers. Extracting it creates a biz -> biz compile edge, which
+  scripts/verify-architecture.sh now rejects (counter-example included).
+- In cloud mode bixi-upms-biz is both the business module and the Spring
+  Boot app, so the only legal assembler for a new *-biz jar is a new
+  deployment entry, i.e. a new microservice. That is a 12-touchpoint
+  change that needs a docker stack to verify; this environment has no
+  java/mvn/docker.
+- demo/task itself is dependency-clean (only bixi-common-*), so the
+  blocker is demo/leave plus assembly, not the sample's own code.
+
+Also proposes, without executing, a cleanup of the common modules:
+bixi-common-seata is a delete candidate (one 18-line class, zero
+consumers, absent from bixi-common-bom, auto-configuration that never
+loads); bixi-common-ai and bixi-common-workflow keep a 6-month
+observation period; the rest stay as-is.
+
+AI-Assisted: true
+Reviewed-By: pending
+Evidence: docs/evidence/20261228-s4-structure/README.md
+---
+ docs/1_ARCHITECTURE.md                        |   2 +
+ docs/audits/2026-12-28-s4-demo-extraction.md  | 153 ++++++++++++++++++
+ docs/evidence/20261228-s4-structure/README.md |  99 ++++++++++++
+ .../2026-12-28-common-module-consolidation.md |  86 ++++++++++
+ 4 files changed, 340 insertions(+)
+ create mode 100644 docs/audits/2026-12-28-s4-demo-extraction.md
+ create mode 100644 docs/evidence/20261228-s4-structure/README.md
+ create mode 100644 docs/plans/2026-12-28-common-module-consolidation.md
+
+diff --git a/docs/1_ARCHITECTURE.md b/docs/1_ARCHITECTURE.md
+index d7e60c8..c1c838b 100644
+--- a/docs/1_ARCHITECTURE.md
++++ b/docs/1_ARCHITECTURE.md
+@@ -121,6 +121,8 @@
+ 
+ 当前 UPMS 已固化六个传输无关契约：用户查询、客户端查询、字典查询、公共参数查询、操作日志和 Token 管理。`bixi-auth`、安全组件、日志组件及 UPMS Controller 均通过这些契约协作。
+ 
++示例域 `demo` 目前仍在 `bixi-upms-biz` 内，**不单独拆分为业务模块**：其中 `demo/leave` 编译期依赖 UPMS owner 的 6 个主源码类与 5 组 `upms*` bean，拆出即触发 `biz-to-biz`；且 cloud 下没有除 `bixi-upms-biz` 之外的合法装配入口。评估证据、三种方案对比与前置条件见 [S4 审计](audits/2026-12-28-s4-demo-extraction.md)。
++
+ ### 4.1 架构门禁（`scripts/verify-architecture.sh`）
+ 
+ `make architecture-check` 除校验依赖方向外，还检查以下四条边界，违规直接失败：
+diff --git a/docs/audits/2026-12-28-s4-demo-extraction.md b/docs/audits/2026-12-28-s4-demo-extraction.md
+new file mode 100644
+index 0000000..56f635e
+--- /dev/null
++++ b/docs/audits/2026-12-28-s4-demo-extraction.md
+@@ -0,0 +1,153 @@
++# S4 审计：demo 示例域能否迁出 `bixi-upms-biz`
++
++- 审计对象：`bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo/**`（含 `leave`）及其 SQL、前端、装配、验收引用
++- 审计基线：分支 `ai/p1-acceptance` 的 `d36b0c0`
++- 审计方式：只读代码与脚本实测；未执行 Maven / Docker / MySQL（环境限制见 §6）
++- 结论等级：**确认的问题**（有文件行号或命令输出）／**待验证**（需要构建或运行环境）
++
++## 0. 结论
++
++**本次 S4 不执行迁出。** 不是"难度大"，而是三条硬约束中的任意一条都足以否决：
++
++1. **`demo/leave` 与 UPMS owner 强耦合**：4 个文件在编译期直接引用 `bixi-upms-biz` 主源码里的 6 个类，并依赖 5 组 `upms*` owner bean 限定符。迁出即产生 `biz→biz` 主依赖，与 `AGENTS.md`「一个业务域只能有一个业务实现模块」和 `scripts/verify-architecture.sh` 的 `biz-to-biz` 规则直接冲突（§3.3 有反例输出）。
++2. **cloud 形态没有合法的装配入口**：cloud 下 `/admin/demo/**` 的唯一宿主就是 `bixi-upms-biz` 自身（它同时是业务模块和 Spring Boot 应用）。新的 `*-biz` jar 要么被 `bixi-upms-biz` compile 依赖（=候选 1 违规），要么只能新建一个部署入口 `bixi-demo`，那就是**新增一个微服务**：12 处装配点 + 网关路由 + Nacos 配置 + 双模验收（§4 清单）。
++3. **构建不可验证**：本环境无 `java` / `mvn` / `docker` / `mysql`。模块图、`@ComponentScan`/`@MapperScan`、Flyway 执行者、网关路由都属于"改完必须构建并起容器才能确认"的改动。按用户 S4 第 4 条约定，这种情况应停下给方案，而不是硬迁。
++
++同时确认：**`demo/task` 本身是依赖干净的**（只依赖 `bixi-common-*`），一旦按 §4 补齐装配，它是可以迁的；真正挡住整包迁移的是 `demo/leave`。
++
++## 1. 现状盘点
++
++| 维度 | 实测值 | 证据 |
++| --- | --- | --- |
++| 主源码 | 24 个 Java 文件 | `find bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo -name '*.java' \| wc -l` |
++| 测试 | 9 个 Java 文件 | 同上，路径 `src/test/java/...` |
++| 代码量 | 3331 行（main + test） | `xargs wc -l` |
++| 端点 | 4 组：`/demo/task`、`/demo/leave`、`/demo/leave/internal`、`/demo/leave/recovery` | 各 Controller 的 `@RequestMapping` |
++| 表 | 4 张：`biz_demo_task`、`demo_leave_request`、`demo_leave_command`、`demo_leave_booking` | `sql/migrations/V1__schema.sql` |
++| 种子 | 13 行 `sys_menu`（菜单 5000/5001、按钮 5002–5005、5010–5014、5016–5017） | `sql/migrations/V2__seed.sql:209-214,458-464` |
++| 索引 | 6 行 | `sql/migrations/V4__indexes.sql` |
++| 约束 | 0 行（`demo_leave_*` 的 CHECK 写在 V1 建表内） | `grep -c demo sql/migrations/V3__constraints.sql` |
++| 前端 | 7 个文件（`api/demo/{task,leave}.ts` + `views/demo/task/{index,form}.vue` + `views/demo/leave/{index,form,detail}.vue`） | `find bixi-ui/src -path '*demo*'` |
++| 黑盒验收 | `/admin/demo/task` 全 CRUD + `/admin/demo/leave` 流程与权限拒绝 | `scripts/acceptance.mjs:112-227,539-608` |
++| 文档/技能引用 | 6 处路径引用 | `AGENTS.md:42`、`skills/bixi-context/SKILL.md:27,35`、`skills/bixi-feature/SKILL.md:29,36`、`scripts/validate-skills.mjs:18`、`scripts/validate-skills.test.mjs:21` |
++
++## 2. 依赖边界实测
++
++### 2.1 `demo/task`：依赖干净，可迁
++
++`DemoTaskController` / `DemoTaskQuery` / `DemoTask` / `DemoTaskMapper` / `DemoTaskService` / `DemoTaskServiceImpl` 的全部项目内 import 只有：
++
++- `com.lotus.bixi.common.core.util.R`
++- `com.lotus.bixi.common.log.annotation.SysLog`
++- `com.lotus.bixi.common.mybatis.base.BaseEntity`
++- `com.lotus.bixi.common.security.annotation.HasPermission`
++
++不引用 UPMS 契约、不引用 UPMS 服务、不引用 `upms*` bean。也就是说 `demo/task` 唯一缺的不是依赖，而是**装配宿主**。
++
++### 2.2 `demo/leave`：直接依赖 `bixi-upms-biz` 主源码
++
++| 引用位置 | 被引用类型 | 归属 |
++| --- | --- | --- |
++| `demo/leave/service/LeaveRequestService.java:18` | `com.lotus.bixi.upms.service.SysUserService` | `bixi-upms-biz` 主源码 |
++| `demo/leave/config/LeaveReliableConfiguration.java:20` | `com.lotus.bixi.upms.mq.PublishedNoticeNotifier` | `bixi-upms-biz` 主源码 |
++| `demo/leave/config/LeaveReliableConfiguration.java:21` | `com.lotus.bixi.upms.service.SysNoticeService` | `bixi-upms-biz` 主源码 |
++| `demo/leave/config/LeaveReliableConfiguration.java:22` | `com.lotus.bixi.upms.service.SysUserRoleService` | `bixi-upms-biz` 主源码 |
++| `demo/leave/config/LeaveReliableConfiguration.java:23` | `com.lotus.bixi.upms.workflow.WorkflowTaskNotificationHandler` | `bixi-upms-biz` 主源码 |
++| `demo/leave/controller/LeaveRecoveryController.java:6` | `com.lotus.bixi.upms.service.UpmsRecoveryService` | `bixi-upms-biz` 主源码 |
++| `src/test/.../LeaveRequestIntegrationTest.java:13` | `SysUserService` | 测试作用域，同样在 `bixi-upms-biz` |
++
++另有 5 组 owner bean 限定符把 `leave` 绑死到 UPMS 的可靠投递装配上（`grep -rho '@Qualifier("upms[A-Za-z]*")' .../demo | sort | uniq -c`）：
++
++```
++   2 @Qualifier("upmsInboxExecutor")
++   1 @Qualifier("upmsInboxStore")
++   4 @Qualifier("upmsOutboxStore")
++   1 @Qualifier("upmsQuarantineStore")
++   1 @Qualifier("upmsTransport")
++   1 @Qualifier("upmsWorkflowTaskNotificationCodec")
++```
++
++这些 bean 全部由 `bixi-upms-biz` 自己的配置类定义（`LeaveReliableConfiguration` 与 UPMS 恢复相关配置）。`leave` 本质是 **UPMS 作为流程 owner 的可靠投递样例**，不是通用示例；它和 `demo/task` 是两类东西。
++
++### 2.3 反向引用
++
++| 方向 | 位置 | 影响 |
++| --- | --- | --- |
++| 扫描 | `BixiUPMSApplication:29` `@ComponentScan("com.lotus.bixi.upms")`；`:30-34` `@MapperScan` 显式列出 `com.lotus.bixi.upms.demo.mapper`、`com.lotus.bixi.upms.demo.leave.mapper` | 迁出后必须改为对 `com.lotus.bixi.demo` 的显式扫描，否则 controller/mapper 全部不装配（运行期 404，编译期不报错） |
++| 测试 | `bixi-module/bixi-workflow-biz/src/test/.../WorkflowUpmsAutomaticTaskIntegrationTest.java:9-25,243` 与 `...RabbitIntegrationTest.java:19-25,622` 引用 `demo.leave.*` 并为 `@MapperScan("com.lotus.bixi.upms.demo.leave.mapper")` | 迁出后要给 workflow-biz 增加对 demo 模块的 **test 作用域**依赖（门禁允许），并改扫描串 |
++| 装配 | `bixi-single` 只用 `@SpringBootApplication`，靠包前缀 `com.lotus.bixi` 宽扫描 | 迁到 `com.lotus.bixi.demo` 仍会被扫到，single 侧依赖需要新增一条 |
++
++## 3. 三种落地方案
++
++| 方案 | 依赖方向 | 门禁结果 | 改动面 | 运行验证成本 | 结论 |
++| --- | --- | --- | --- | --- | --- |
++| A 保留现状（`demo` 留在 `bixi-upms-biz`） | 不变 | 通过 | 0 | 0 | **本次采用** |
++| B 新建 `bixi-module/bixi-demo-biz` + 部署入口 `bixi-demo` | 入口→biz、single→biz | 通过 | 12 处（§4） | 需起 docker 全栈，新增一个服务 | 可行，但等于给示例域加一个微服务 |
++| C 新建 `bixi-module/bixi-demo-biz`，由 `bixi-upms-biz` 装配 | upms-biz→demo-biz（compile） | **`biz-to-biz` 失败** | 2 处 | 无法通过门禁 | 禁止 |
++
++### 3.1 方案 A：保留（本次采用）
++
++`demo` 是"参考实现"，不是产品域。它必须同时出现在 cloud 与 single 两种形态里、且不引入额外进程；留在 `bixi-upms-biz` 恰好满足这个要求。代价是示例代码随产品模块发布（`bixi-upms-biz` 打包内含 4 个示例端点、4 张示例表、13 行示例菜单），这个代价目前可接受，因为项目未上线且示例是新人第一个阅读对象。
++
++### 3.2 方案 B：新服务（可行，但需要完整一轮运行级验收）
++
++`bixi-demo-biz` 只放 `demo/task`（依赖干净），`demo/leave` 要么留在 upms，要么先按 §5 解耦。装配必须新增部署入口 `bixi-demo`，因为 cloud 下没有任何"非业务入口"可以装配业务 jar。
++
++### 3.3 方案 C：被门禁拒绝（实测反例）
++
++把 `bixi-workflow-biz` 对 `bixi-upms-biz` 的 `<scope>test</scope>` 临时去掉（模拟方案 C 的 compile 依赖），执行 `sh scripts/verify-architecture.sh`（用桩 `mvn` 跳过 reactor 校验）：
++
++```
++P1 architecture checks: 1 violation(s), 0 allowlisted.
++  violation [biz-to-biz] bixi-module/bixi-workflow-biz/pom.xml
++    细节：main-scope dependency on bixi-upms-biz (scope=compile)
++Architecture violation: 新增检查未通过，见上方清单。
++exit=1
++```
++
++还原后脚本回到 `0 violation(s)`。同理，`bixi-upms-biz` 若新增对 `bixi-demo-biz` 的 compile 依赖，也会被同一条规则拦住。这条门禁是 P1 阶段刚建立的，S4 不应为了迁示例而给自己开例外。
++
++## 4. 若确定要走方案 B：执行清单
++
++前置：`demo/leave` 必须先解决（留 upms，或按 §5 解耦），否则 `bixi-demo-biz` 无法只依赖 `bixi-common-*` + `bixi-*-api`。
++
++| # | 改动 | 位置 | 风险 |
++| --- | --- | --- | --- |
++| 1 | 新建业务模块 | `bixi-module/bixi-demo-biz/pom.xml`（依赖 `bixi-common-{core,mybatis,security,log}`） | 低 |
++| 2 | 加入 reactor | `bixi-module/pom.xml:16-26` | 低 |
++| 3 | 移动代码与改包名 | `com.lotus.bixi.upms.demo.*` → `com.lotus.bixi.demo.*`（`task` 与 `leave` 需分开处置） | 中，编译期即可发现 |
++| 4 | 新建部署入口 | `bixi-demo/pom.xml`、`DemoApplication`、`application*.yml`；根 `pom.xml` 的 `<modules>` | 中 |
++| 5 | single 装配 | `bixi-single/pom.xml` 增加依赖（宽扫描已覆盖包） | 低 |
++| 6 | 容器编排 | `compose.yaml` 新增 `demo` 服务（`MODULE: bixi-module/bixi-demo-biz`）+ `depends_on` + 健康检查 | 中 |
++| 7 | 网关路由 | `deploy/nacos/bixi-gateway-dev.yml` 需在 `/admin/**` 之前加 `Path=/admin/demo/**` 并复用同一 StripPrefix 语义 | **高**：顺序错会让 `/admin/demo/**` 仍打到 upms（404）或抢走 upms 的 `/admin/**` |
++| 8 | Nacos 配置 | 新增 `deploy/nacos/bixi-demo-dev.yml` 与 `deploy/native/nacos/bixi-demo-prod.yml` | 中 |
++| 9 | 启动脚本 | `scripts/bixi.sh:695`（build 列表）、`:700`（up 列表）、健康检查、`stop` | 中 |
++| 10 | 安全边界 | `bixi-demo` 需 `@EnableBixiResourceServer` + 权限来源（cloud 走 Feign 契约） | 中 |
++| 11 | Flyway | 只有 `bixi-upms` 执行迁移；`bixi-demo` 必须关闭 Flyway 并依赖 upms 先迁移 | 中，顺序错会 500 |
++| 12 | 文档与技能 | `AGENTS.md:42`、`docs/1_ARCHITECTURE.md` 模块表/图、`skills/bixi-*`、`scripts/validate-skills*.mjs` | 低 |
++
++验收：`make start-cloud-acceptance && make verify-cloud`、`make start-single-acceptance && make verify-single`，并新增「`/admin/demo/**` 必须打到 `bixi-demo`」的断言（当前 acceptance 只断言 200，不区分宿主，切换服务后可能静默仍走 upms）。
++
++## 5. 建议的替代动作（按收益排序）
++
++| 优先级 | 动作 | 收益 | 风险 |
++| --- | --- | --- | --- |
++| P0 | 在 `docs/1_ARCHITECTURE.md` 记录「demo 暂不拆」及其原因（本轮已做） | 防止后续 AI/人重复提议、重复踩门禁 | 无 |
++| P1 | 清理 `bixi-common-seata`（0 消费者、不在 BOM，见 common 模块提案） | 真正减少一个"看着有、实际不可用"的模块 | 低，纯删除 + 文档同步 |
++| P2 | 把 `demo/leave` 从 `demo` 语义里分离（改名为 UPMS owner 工作流样例，如 `com.lotus.bixi.upms.workflow.sample`），`demo` 只保留 `task` | 让"参考实现"只剩一个干净样例，为方案 B 扫清一半障碍 | 中，纯机械改名但影响 workflow-biz 两个测试、`@MapperScan` 串与文档，需一次编译验证 |
++| P3 | 评估给示例域加 `bixi.demo.enabled` 开关（默认 `true`，生产可关） | 不改模块图就能让示例不出现在生产运行态 | 中，需与 acceptance 联动，且用户已要求"不改变 demo 行为"，默认值必须为 `true` |
++
++不建议的做法：把 `demo` 复制一份到 `examples/` 并移出 reactor。两份代码必然漂移，且 `validate-skills.mjs` 等 6 处引用会指向死代码。
++
++## 6. 未验证项与限制
++
++| 项 | 原因 |
++| --- | --- |
++| `mvn -Pcloud/-Psingle validate\|compile` | 环境无 `java` / `mvn`（`verify-architecture.sh` 的 reactor 部分用桩 `mvn` 跳过，其余门禁全部真实执行） |
++| docker 起全栈、`make verify-cloud` / `verify-single` | 环境无 `docker` / `mysql` / `redis` |
++| 方案 B 的实际可行性（路由顺序、Flyway 顺序、权限解析） | 未执行，属于**待验证**；本文只给出改动清单与风险点，不宣称可行 |
++| `bixi-ui` 前端测试 | 无 `bixi-ui/node_modules`，4 个既有测试在基线即失败 |
++
++## 7. 一句话交接
++
++> S4 不迁 `demo`。想迁，先做两件事：把 `demo/leave` 从 `demo` 里摘出去（它是 UPMS owner 样例），再决定是否为示例域新增一个 `bixi-demo` 微服务。前者可以小步做，后者必须先有能跑 docker 全栈的环境。
+diff --git a/docs/evidence/20261228-s4-structure/README.md b/docs/evidence/20261228-s4-structure/README.md
+new file mode 100644
+index 0000000..311929a
+--- /dev/null
++++ b/docs/evidence/20261228-s4-structure/README.md
+@@ -0,0 +1,99 @@
++# S4 — 结构优化（demo 迁出评估 + common 模块合并提案）
++
++## 1. 基线
++
++- 分支：`ai/s4-structure`（从 `ai/p1-acceptance` 的 `d36b0c0` 切出）
++- 工作树：开始前干净
++- 范围：评估把 `bixi-upms-biz` 的 `demo` 包迁出为独立示例模块是否可行；评估低频 `bixi-common-*` 的保留/合并；**不执行**迁出、**不执行**合并
++- 明确不做：不改任何 Java / pom / SQL / 前端代码；不新增模块；不动 `.env`、构建产物、`docs/.chiwen.state.json`
++
++## 2. 结论
++
++| 任务项 | 结论 |
++| --- | --- |
++| demo 迁出为 `bixi-module/bixi-demo-biz` | **本轮不迁**。`demo/leave` 编译期依赖 `bixi-upms-biz` 主源码 6 个类 + 5 组 `upms*` owner bean，拆出即 `biz→biz`；cloud 下没有除 `bixi-upms-biz` 之外的合法装配入口，只能新建微服务 `bixi-demo` |
++| 低频 common 模块合并 | 提案已出：`bixi-common-seata` 删（0 消费者、不在 BOM）；`bixi-common-ai` / `bixi-common-workflow` 保留并设观察期；其余保持 |
++| 分支 / trailer / patch | 已按约定提交，未推远端 |
++
++依据用户 S4 第 4 条："如果 demo 迁出导致循环依赖或构建不可验证，停下来给方案，不要硬迁"。两条都成立：`biz-to-biz` 门禁会拒绝（§3.2 反例），且本环境无 `java`/`mvn`/`docker`，模块图与扫描变更无法验证。
++
++## 3. 关键证据
++
++### 3.1 依赖边界
++
++| 事实 | 证据 |
++| --- | --- |
++| `demo/task` 只依赖 `bixi-common-{core,log,mybatis,security}` | `DemoTaskController`/`DemoTaskServiceImpl`/`DemoTask`/`DemoTaskMapper` 的全部项目内 import |
++| `demo/leave` 引用 `bixi-upms-biz` 主源码 | `LeaveRequestService:18`、`LeaveReliableConfiguration:20-23`、`LeaveRecoveryController:6`（详见审计文档 §2.2） |
++| 5 组 owner bean 限定符 | `@Qualifier("upms{InboxExecutor,InboxStore,OutboxStore,QuarantineStore,Transport}")`、`upmsWorkflowTaskNotificationCodec`，共 10 处 |
++| 迁出后装配会静默失效 | `BixiUPMSApplication:29` 的 `@ComponentScan("com.lotus.bixi.upms")` 与 `:30-34` 的三条 `@MapperScan` |
++| 反向引用 | `bixi-workflow-biz` 两个集成测试 import `demo.leave.*` 并 `@MapperScan` 该包（test 作用域，门禁允许） |
++
++### 3.2 门禁反例（证明方案 C 被拦住）
++
++把 `bixi-module/bixi-workflow-biz/pom.xml` 里 `bixi-upms-biz` 的 `<scope>test</scope>` 临时删除，模拟"业务模块 compile 依赖业务模块"，执行：
++
++```
++$ PATH=/tmp/fakebin:$PATH sh scripts/verify-architecture.sh
++P1 architecture checks: 1 violation(s), 0 allowlisted.
++  violation [biz-to-biz] bixi-module/bixi-workflow-biz/pom.xml
++    细节：main-scope dependency on bixi-upms-biz (scope=compile)
++Architecture violation: 新增检查未通过，见上方清单。
++exit=1
++```
++
++还原 pom 后重新执行为 `0 violation(s), 0 allowlisted`，`git status` 干净。
++
++## 4. 命令与退出码
++
++工具链：`node v22.23.4`、`bash`、`git`、`python3`；**无 `make` / `java` / `mvn` / `docker` / `mysql`**。
++
++| 命令 | 退出码 | 结果 |
++| --- | --- | --- |
++| `node scripts/check-permission-consistency.mjs` | 0 | 种子权限 139 行、dev 种子 15 行（12 个被引用）、后端引用 384 处、前端 109 处，全部可授予 |
++| `node scripts/check-menu-pages.mjs` | 0 | 183 条有效菜单（43 条带 path）全部落地 |
++| `node scripts/check-schema-docs.mjs` | 0 | 13 条文档断言一致（99/67/32/80/27/85/139） |
++| `PATH=/tmp/fakebin:$PATH sh scripts/verify-architecture.sh` | 0 | 0 violation、0 allowlisted；reactor 校验使用桩 `mvn` 跳过 |
++| 同上（故意制造 `biz→biz`） | 1 | 见 §3.2，还原后恢复 0 |
++| `node scripts/acceptance-controller-contract.test.mjs` | 0 | pass 4 / fail 0 |
++| `node scripts/acceptance-menu-contract.test.mjs` | 0 | pass 4 / fail 0 |
++| `node scripts/acceptance-isolation.test.mjs` | 0 | pass 6 / fail 0 / skipped 1（未设 `BIXI_ACCEPTANCE_PROBE_ORIGIN`） |
++| `node scripts/validate-skills.mjs` | 0 | Skill package validation passed（含 6 处 demo 路径引用仍然存在） |
++| `git diff --check` | 0 | 无空白错误 |
++
++## 5. 交付物
++
++| 文件 | 内容 |
++| --- | --- |
++| `docs/audits/2026-12-28-s4-demo-extraction.md` | demo 迁出可行性审计：盘点、依赖实测、A/B/C 三方案对比、方案 B 的 12 步执行清单与风险、替代动作优先级 |
++| `docs/plans/2026-12-28-common-module-consolidation.md` | common 模块一页提案：14 个模块（含 bom）的规模/消费者/BOM 归属实测表、seata 删除依据、两个单消费者模块的观察期结论、明确"不要合并"的组合 |
++| `docs/1_ARCHITECTURE.md:124` | 在 §4 增加一段：demo 暂不拆分及其原因，指向审计文档，避免后续重复提议 |
++| `docs/plans/2026-12-28-s4-structure.patch` | 本轮主改动补丁 |
++
++## 6. 通过项与未执行项
++
++### 6.1 通过项
++
++- `demo` 迁出可行性的判定有可复现证据：依赖实测（§3.1）+ 门禁反例（§3.2），不是主观判断。
++- 三个防漂移脚本与三个 acceptance 契约测试在同一基线下全部为 0，本轮未改动代码，因此不存在回归面。
++- `bixi-common-seata` 的"0 消费者 + 不在 BOM + 自动配置永不加载"三点均可用命令复核（提案 §6）。
++- 文档无新增漂移：`check-schema-docs.mjs` 13 条断言仍一致，`validate-skills.mjs` 的 6 处 demo 路径引用仍然有效。
++
++### 6.2 未执行项
++
++| 项 | 原因 |
++| --- | --- |
++| demo 包迁移（任何代码移动） | 见 §2，按 S4 第 4 条停在方案 |
++| `bixi-common-seata` 删除 | 用户明确要求"评估…不执行合并"；本提案只给依据与动作清单 |
++| `mvn -Pcloud/-Psingle validate\|compile`、`make backend-*-ci` | 环境无 `java` / `mvn` |
++| docker 全栈、`make verify-cloud` / `verify-single` | 环境无 `docker` / `mysql` / `redis` |
++| `make architecture-check` / `make guardrails` | 环境无 `make`；已逐条执行其组成命令（§4） |
++| `codegraph sync .` | 环境无 `codegraph` CLI |
++| `bixi-ui` 前端测试 | 无 `bixi-ui/node_modules`（4 个既有测试在基线即失败） |
++
++## 7. 剩余风险与未完成项
++
++1. **方案 B 未被验证**：审计里的 12 步是改动清单，不是已验证步骤。网关 `Path=/admin/demo/**` 的路由顺序、`bixi-demo` 关闭 Flyway 后的迁移顺序、cloud 下的权限来源，都需要能起 docker 全栈的环境才能确认。
++2. **`demo/leave` 是长期耦合债**：它把"UPMS owner 的可靠投递样例"放在 `demo` 命名空间下，让 `demo` 看起来可以整体迁出。建议的下一步（审计 §5 P2）是把它改名/移出 `demo`，但那是纯机械改名 + workflow-biz 两个测试的改动，必须有一次编译验证，本环境做不到。
++3. **`bixi-common-seata` 仍然存在**：本轮不删，`README.md:143`、`docs/1_ARCHITECTURE.md:61,99`、`docs/modules/bixi-common/**` 仍把它描述成可用的分布式事务配置，与实际（0 消费者、不在 BOM、自动配置永不加载）不符。这是**确认的文档失真**，建议在下一个任务单里一并修。
++4. **示例域没有生产开关**：`demo` 的 4 组端点、4 张表、13 行菜单在任何环境都会装配。是否加 `bixi.demo.enabled`（默认 `true`）是产品决策，本轮未做。
+diff --git a/docs/plans/2026-12-28-common-module-consolidation.md b/docs/plans/2026-12-28-common-module-consolidation.md
+new file mode 100644
+index 0000000..858f7cc
+--- /dev/null
++++ b/docs/plans/2026-12-28-common-module-consolidation.md
+@@ -0,0 +1,86 @@
++# 提案：低频 `bixi-common-*` 模块的保留 / 合并 / 删除
++
++- 目的：给"14 个 common 模块是不是太多"一个可执行的答案，而不是感觉
++- 范围：只评估，**本轮不执行任何合并或删除**
++- 数据口径：`bixi-common/*/src/main` 的主源码文件数与行数；"消费者"指 `pom.xml` 里 `<artifactId>` 直接引用该模块的模块，**已排除 `bixi-common-bom` 的版本管理条目**
++
++## 1. 实测
++
++| 模块 | 主源码文件 | 行数 | 直接消费者 | 在 BOM 中 | 自动配置 | 结论 |
++| --- | --- | --- | --- | --- | --- | --- |
++| `bixi-common-core` | 40 | 2990 | 15 | 是 | 无 | 保留 |
++| `bixi-common-security` | 36 | 2460 | 7 | 是 | 是 | 保留 |
++| `bixi-common-mq` | 25 | 2497 | 2（upms-biz、workflow-biz） | 是 | 是 | 保留 |
++| `bixi-common-mybatis` | 17 | 1432 | 5 | 是 | 是 | 保留 |
++| `bixi-common-xss` | 16 | 1046 | 2（upms-biz、generator） | 是 | 是 | 保留 |
++| `bixi-common-feign` | 12 | 1013 | 6 | 是 | 是 | 保留 |
++| `bixi-common-oss` | 10 | 866 | 1（upms-biz） | 是 | 是 | 保留 |
++| `bixi-common-log` | 11 | 803 | 6 | 是 | 是 | 保留 |
++| `bixi-common-workflow` | 6 | 523 | 1（workflow-biz） | 是 | 是 | 保留（观察） |
++| `bixi-common-datasource` | 9 | 451 | 5 | 是 | 是 | 保留 |
++| `bixi-common-swagger` | 5 | 278 | 6 | 是 | 是 | 保留 |
++| `bixi-common-ai` | 5 | 236 | 1（ai-biz） | 是 | 是 | 保留（观察） |
++| `bixi-common-seata` | 1 | 18 | **0** | **否** | 是（永不被加载） | **删除候选（P0）** |
++| `bixi-common-bom` | 0 | 0 | 1（根 pom import） | — | — | 保留 |
++
++## 2. 唯一的确定性结论：`bixi-common-seata` 应当删除
++
++证据：
++
++- **零消费者**：全仓 `grep -rn '<artifactId>bixi-common-seata</artifactId>' --include=pom.xml` 只命中它自己的 `pom.xml` 与 `bixi-common/pom.xml` 的 `<modules>`。
++- **不在 BOM 里**：`bixi-common/bixi-common-bom/pom.xml` 的 `dependencyManagement` 列出 core/datasource/log/mybatis/oss/security/feign/swagger/xss/mq/ai/workflow，**没有 seata**。也就是说任何模块想用它都必须自己写死版本，实际上等于不可用。
++- **自动配置永远不会生效**：`bixi-common-seata/src/main/resources/META-INF/spring/...AutoConfiguration.imports` 声明了 `SeataAutoConfiguration`，但没有人依赖这个 jar，`spring.factories` 机制不会加载它。
++- **18 行代码 + 1 份 `seata-config.yml`（内含 `bixi-seata:8091` 地址与 `bixi_tx_group`）**：既不参与运行，也不参与构建产物，纯粹是"文档里看着有分布式事务"的装饰。
++- 它把 `spring-cloud-starter-alibaba-seata` 留在 reactor 里参与依赖解析，增加构建面但不提供服务。
++
++删除需要同步的位置（4 处文档 + 2 处 pom）：
++
++| 位置 | 说明 |
++| --- | --- |
++| `bixi-common/pom.xml:25` | `<module>bixi-common-seata</module>` |
++| `bixi-common/bixi-common-seata/` | 整个目录（含 `seata-config.yml`） |
++| `README.md:143` | 模块树里标注"Seata 公共配置（可选）" |
++| `docs/1_ARCHITECTURE.md:61` | 分层图 |
++| `docs/1_ARCHITECTURE.md:99` | 模块职责映射表 |
++| `docs/modules/bixi-common/README.md:19`、`docs/modules/bixi-common/bixi-common-seata/README.md` | 模块文档 |
++
++替代建议：若将来真的需要分布式事务，按当时的 Seata 版本与 Spring Boot 3.4 的兼容性重建，并**先在 BOM 里登记版本**；不要保留一个不可用的半成品。
++
++## 3. 两个"只有 1 个消费者"的模块：建议保留，设观察期
++
++`bixi-common-ai`（236 行）与 `bixi-common-workflow`（523 行）都只有一个消费者，看起来是典型的合并候选。不建议现在合并，理由：
++
++1. 它们的作用是**依赖隔离层**：`bixi-common-ai` 承担 Spring AI Alibaba 的版本与自动配置，`bixi-common-workflow` 承担 Flowable 的 `BaseExecutionListener`/`BaseTaskListener`/`WorkflowUtils`。合并进 `bixi-ai-biz` / `bixi-workflow-biz` 后，这两个能力以后想给第二个模块用（例如让 upms 直接使用工作流工具类，当前只通过 `bixi-workflow-api` 的 `@ConditionalOnWorkflowEnabled`），就要再做一次拆分。
++2. 两者都带 `AutoConfigurationImportFilter`，属于"可选能力开关"的实现载体；搬进 biz 后自动配置的装配顺序与过滤时机都会变，需要运行级验证，收益（-2 个 jar、-759 行）与风险不成比例。
++3. 判断标准写在《编码与文档规范》里：简单、正确、可维护。这两个模块现在**不增加认知负担**（各自职责单一、名字即职责）。
++
++再评估条件：如果 6 个月内 `bixi-common-ai` 与 `bixi-common-workflow` 的消费者仍为 1 个，且期间没有新增使用方，则合并进对应 `*-biz`，同时把 Flowable / Spring AI 依赖下沉到 biz 的 pom 并重新跑双模验收。
++
++## 4. 明确"不要合并"的几个组合
++
++| 组合 | 为什么不做 |
++| --- | --- |
++| `mq` → `core` | `core` 有 15 个消费者，把 AMQP/可靠投递带进 `core` 等于让 gateway、api、generator 全部传递依赖消息队列 |
++| `datasource` → `mybatis` | 两者消费者的集合不同（`datasource` 含 upms-biz/quartz，`mybatis` 含三个 api 模块）；合并会让 `*-api` 传递依赖 Druid |
++| `swagger` → `core` | `swagger` 只有 278 行，但 `core` 被 `bixi-gateway` 依赖；合并会把 SpringDoc 带进网关 |
++| `log` → `security` | 日志切面与权限模型无关，`auth` 同时依赖两者但依赖方向不同 |
++| `oss` → `upms-biz` | `oss` 有独立的 Nacos 配置（`deploy/nacos/bixi-common-oss-dev.yml`、`deploy/native/nacos/bixi-common-oss-prod.yml`）与 S3 兼容语义，未来文件能力可能被其他模块复用 |
++
++## 5. 建议执行顺序
++
++1. **P0**：删除 `bixi-common-seata`（+ 同步 6 处文档/pom），`make architecture-check` 与 `make backend-cloud-ci` / `backend-single-ci` 复验。
++2. **P1**：`bixi-common-ai` / `bixi-common-workflow` 设 6 个月观察期，写进 `docs/3_ROADMAP.md`，到期按消费者数量决定合并。
++3. **不做**：其余 11 个模块维持现状。模块数量不是问题，**"有模块但没人用、也没在 BOM 里"才是问题**，当前只有 seata 属于这一类。
++
++## 6. 复现命令
++
++```bash
++# 每个模块的规模与消费者（消费者已排除 bom）
++for d in bixi-common/*/; do m=$(basename "$d"); \
++  loc=$(find "$d/src/main" -name '*.java' | xargs wc -l | tail -1 | awk '{print $1}'); \
++  users=$(grep -rl "<artifactId>$m</artifactId>" --include=pom.xml . | grep -v "^./$d" | grep -v bixi-common-bom | wc -l); \
++  printf '%-24s loc=%-6s consumers=%s\n' "$m" "$loc" "$users"; done
++
++# 确认 seata 不在 BOM
++grep -c 'bixi-common-seata' bixi-common/bixi-common-bom/pom.xml   # 期望 0
++```
+-- 
+2.47.3
+
