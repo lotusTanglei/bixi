@@ -28,8 +28,8 @@ class RabbitBrokerRestartIntegrationTest extends MysqlInboxTestSupport {
     @BeforeEach
     void prepareQuarantine() {
         Path schema = Path.of(System.getProperty("outbox.test.schema",
-                "../../sql/migrations/20260921_reliable_outbox.sql"));
-        new ResourceDatabasePopulator(new FileSystemResource(schema.resolveSibling("20260921_reliable_quarantine.sql")))
+                "../../sql/migrations/V1__schema.sql"));
+        new ResourceDatabasePopulator(new FileSystemResource(schema))
                 .execute(dataSource);
         jdbc.execute("TRUNCATE TABLE reliable_quarantine");
         jdbc.update("DELETE FROM reliable_inbox WHERE event_id=?", EVENT_ID);

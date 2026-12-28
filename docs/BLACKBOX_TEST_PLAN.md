@@ -44,7 +44,7 @@ cloud 和 single 必须使用同一套业务断言。下一阶段可以补充权
 | BB-10 | 两租户：分页、详情、修改、删除、导出和导入不能跨租户读写 | cloud/single | PASS | `BIXI_MODE=<mode> node scripts/tenant-isolation-acceptance.mjs`，本地 Compose L1 |
 | BB-11 | 导入空文件、非 Excel、超过 5 MB、超过 1000 行、行级校验失败及回滚 | cloud/single | PASS | `make verify-negative-cloud` / `make verify-negative-single`，本地 Compose L1 |
 | BB-12 | 重复 `type`/`key`、并发更新和删除后详情不可读 | cloud/single | PASS | 负向/唯一键验收脚本与迁移证据，本地 Compose L1 |
-| BB-13 | 新库按 `01_schema.sql`、`02_data.sql` 初始化后菜单、授权和业务入口可用 | cloud/single | PASS | 新库安装回归记录 |
+| BB-13 | 新库由 Flyway 的 `V1`–`V4` 初始化后菜单、授权和业务入口可用 | cloud/single | PASS | 新库安装回归记录 |
 | BB-14 | 存量菜单迁移首次执行、重复执行、展示字段保留、ID/身份冲突拒绝且原子 | `BB-MIGRATION` | PASS | `20261005_acceptance_menus.sql` 回归 |
 | BB-15 | 前端真实操作：筛选、分页、表单校验、权限按钮、加载/错误/空状态、导入导出 | cloud/single | PLANNED | 浏览器记录，固定视口和账号 |
 | BB-16 | 前端网络失败、重复点击、切页后旧响应不覆盖当前数据 | cloud/single | PLANNED | L0 合同：`node --test bixi-ui/tests/table-request-order.test.mjs`、`node --test scripts/test-workflow-ui.mjs` 已通过；固定视口网络控制/HAR 仍待补 |

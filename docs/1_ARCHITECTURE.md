@@ -101,7 +101,7 @@
 | 基础设施层 | `bixi-common/bixi-common-workflow/` | Flowable 工作流公共配置和工具类 |
 | 基础设施层 | `bixi-common/bixi-common-bom/` | Maven BOM，统一管理所有第三方依赖版本 |
 | 单体部署 | `bixi-single/` | 单体模式聚合模块，通过 `-Psingle` Profile 激活；聚合 Auth、UPMS、Generator、Quartz 及默认关闭的 Workflow，无需网关和注册中心 |
-| 数据库脚本 | `sql/` | 初始化脚本、数据字典、增量迁移与生成器菜单脚本 |
+| 数据库脚本 | `sql/` | Flyway 基线 `migrations/V1–V4`（结构、种子、约束、索引）、数据字典与生成器菜单脚本 |
 
 ## 4. 双模边界与依赖规则
 

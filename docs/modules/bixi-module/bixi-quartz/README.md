@@ -45,7 +45,7 @@ allowlist 会绕过地址范围拒绝，只应填写经过审查的固定主机�
 
 ## 数据库升级
 
-新建数据库使用 `sql/01_schema.sql` 和 `04_indexes.sql`。既有数据库先执行 `20260925_quartz_tenant_scope.sql`，再在停止调度节点和任务管理写入的维护窗口执行 `20260926_quartz_retry_history.sql`。增量脚本会拒绝不兼容的同名列或索引，不会覆盖自定义结构。
+新建数据库的 Quartz 表由 Flyway 的 `V1__schema.sql` 创建，索引在 `V4__indexes.sql`，约束在 `V3__constraints.sql`；结构与种子统一由 `V1`–`V4` 承担，不再有增量迁移文件。存量库的结构变更以新的 `V*` 版本前滚，迁移会拒绝不兼容的同名列或索引，不会覆盖自定义结构。
 
 旧执行记录保留为空的 `executionId`，并标记为一次 `LEGACY` 尝试；新记录才具备完整的触发和恢复证据。应用回退时可以保留新增列与索引，但旧版本不会写入这些字段。
 
@@ -53,7 +53,7 @@ allowlist 会绕过地址范围拒绝，只应填写经过审查的固定主机�
 
 - `POST /sys-job/shutdown-jobs` 与 `/start-jobs` 只处理**当前租户**的任务：先按状态查询当前租户任务，再逐 job 调用 `scheduler.pauseJob` / `resumeJob`（缺失触发器时按运行态重新注册），最后只按本次选中的 id 写回状态。不再调用 `pauseAll()` / `resumeAll()`，因此不会影响其它租户；调度器失败时抛错且不落库。
 - `POST /sys-job/run-job/{id}` 使用一次性触发器立即执行，暂停中的任务同样会真正触发，且不改变数据库状态。
-- 旧版本调用 `pauseAll()` 会在 `QRTZ_PAUSED_TRIGGER_GRPS` 留下 `_ALL_GROUPS_PAUSED_` 标记；该标记存在时新注册触发器（含 `run-job` 的一次性触发器）出生即暂停。既有库执行 `sql/migrations/20261227_quartz_clear_global_pause.sql` 清除标记（不改触发器状态，运维有意暂停的任务保持暂停），再按需逐 job「启动」恢复被旧版全局暂停停掉的任务。
+- 旧版本调用 `pauseAll()` 会在 `QRTZ_PAUSED_TRIGGER_GRPS` 留下 `_ALL_GROUPS_PAUSED_` 标记；该标记存在时新注册触发器（含 `run-job` 的一次性触发器）出生即暂停。存量库需人工清除该标记（不改触发器状态，运维有意暂停的任务保持暂停），再按需逐 job「启动」恢复被旧版全局暂停停掉的任务。
 
 ## 验证
 

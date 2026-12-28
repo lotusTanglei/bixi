@@ -12,9 +12,9 @@ const validatorPath = fileURLToPath(validatorUrl);
 const skillNames = ['context', 'feature', 'debug', 'architecture', 'verify'].map(name => `bixi-${name}`);
 const projectFiles = [
   'AGENTS.md', 'docs/1_ARCHITECTURE.md', 'docs/5_AI_DEVELOPMENT.md',
-  'bixi-ui/src/api/demo/task.ts', 'sql/01_schema.sql',
-  'sql/02_data.sql', 'sql/03_constraints.sql',
-  'sql/04_indexes.sql',
+  'bixi-ui/src/api/demo/task.ts', 'sql/migrations/V1__schema.sql',
+  'sql/migrations/V2__seed.sql', 'sql/migrations/V3__constraints.sql',
+  'sql/migrations/V4__indexes.sql',
   'scripts/acceptance.mjs',
 ];
 const projectDirectories = [

@@ -40,7 +40,7 @@
 
 ### 2.2 数据所有权及表
 
-所有表写入 `sql/01_schema.sql`，查询索引写入 `04_indexes.sql`；已有库的增量脚本放 `sql/migrations/20260921_workflow_stage2_*.sql`。新的可靠性表不继承 `BaseEntity`，不用逻辑删除，也不自动清除去重记录。UUID 使用 ASCII binary 排序规则，hash 固定 CHAR(64)，时间使用 UTC `DATETIME(6)`；现有业务展示时间维持项目约定，在事件边界显式转换。
+所有表写入 `sql/migrations/V1__schema.sql`，查询索引写入 `V4__indexes.sql`；结构与种子统一由 Flyway 的 `V1`–`V4` 承担，不再有增量迁移文件。新的可靠性表不继承 `BaseEntity`，不用逻辑删除，也不自动清除去重记录。UUID 使用 ASCII binary 排序规则，hash 固定 CHAR(64)，时间使用 UTC `DATETIME(6)`；现有业务展示时间维持项目约定，在事件边界显式转换。
 
 | 表 / 所有者 | 核心列 | 唯一性、状态及约束 |
 | --- | --- | --- |
@@ -247,9 +247,9 @@ Workflow 完成事件增加明确 outcome（APPROVED/REJECTED/CANCELED/EXECUTION
 - `bixi-module/bixi-workflow-biz/src/main/java/com/lotus/bixi/workflow/controller/WorkflowCommandController.java`
 - `bixi-module/bixi-workflow-biz/src/main/java/com/lotus/bixi/workflow/controller/WorkflowCommandExceptionAdvice.java`
 - `bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/command/WorkflowRequestHasherTest.java`
-- `sql/migrations/20260921_workflow_stage2_2a.sql`
+- `sql/migrations/V1__schema.sql`（本批表与唯一约束，Flyway 基线的一部分）
 
-**修改文件**：API 下 `dto/ProcessStartDTO.java`、`TaskCompleteDTO.java`、`TaskRejectDTO.java`、`TaskTransferDTO.java`、`TaskResolveDTO.java`、`TaskCommentDTO.java` 继承 WorkflowRequestDTO；`entity/WfProcessInstance.java` 增加请求及业务归属字段；API `service/WorkflowService.java`、`feign/RemoteWorkflowService.java` 增只读 `getCommand(requestId)`；`01_schema.sql`、`04_indexes.sql` 加表/约束。保持接口参数验证只在父契约声明，避免实现覆盖重定义约束。
+**修改文件**：API 下 `dto/ProcessStartDTO.java`、`TaskCompleteDTO.java`、`TaskRejectDTO.java`、`TaskTransferDTO.java`、`TaskResolveDTO.java`、`TaskCommentDTO.java` 继承 WorkflowRequestDTO；`entity/WfProcessInstance.java` 增加请求及业务归属字段；API `service/WorkflowService.java`、`feign/RemoteWorkflowService.java` 增只读 `getCommand(requestId)`；`V1__schema.sql` 加表与唯一约束、`V4__indexes.sql` 加索引。保持接口参数验证只在父契约声明，避免实现覆盖重定义约束。
 
 - [x] 先写规范化测试，精确覆盖键排序/嵌套对象、数组顺序、JSON 数字、表单字符串内容、Unicode、拒绝不可序列化值，以及 operation/actor/round 变化导致 hash 变化。
 - [x] 给请求基类实现以下字段；其他字段继续使用现有 DTO 命名，首次请求缺少 requestId 返回明确参数错误，不悄悄生成随机 ID：
@@ -367,7 +367,7 @@ make backend-single-ci
 - [ ] 实现 API 事件、UPMS/Workflow handler、各 owner 配置与 local transport，consumer 事务包含 inbox。`WorkflowStartCommandHandler` 使用 REQUIRED 的 2A 命令执行器，与 inbox 共享 engine 事务。
 - [ ] 将 `startOnce` 末尾通过公开 `getById` 拼装返回值的做法拆成纯 `toProcessVO(instance)`；内部 handler 使用显式 actor 和已核验的实体构建结果，不触发依赖当前 SecurityContext 的公开查询。公开 details/command 查询仍执行原权限和数据可见性检查。
 - [ ] 按第 3 节可信边界切换公共/内部 start：公共入口拒绝所有业务绑定字段、变量内同义关联和保留模型，可信 handler 只用服务端持久命令与 actor 快照。不增加仅靠 `FROM=Y` 可伪装的内部启动 HTTP 端点，不再依赖请求 bearer token 跨异步队列。
-- [ ] 新增 `sql/migrations/20260921_workflow_stage2_2c.sql`，在停写、封闭公共关联、对账旧记录后加业务唯一键；legacy 关联只从业务表已确认的 `LeaveRequest.processInstanceId` 加完整身份一致性核验回填 owner，不能反过来用 Workflow 自称的 businessId 寻找归属。未绑定 SUBMITTING 或其他无可信 owner 的记录保留核查，不猜测归属。真实 MySQL 测两个可信 commandId 竞争同 `(owner,table,id,round)` 只一实例，第二轮独立。
+- [ ] 以新的 `V*` 版本加业务唯一键（结构与种子统一由 Flyway 的 `V1`–`V4` 承担，不再有增量迁移文件），在停写、封闭公共关联、对账旧记录后执行；legacy 关联只从业务表已确认的 `LeaveRequest.processInstanceId` 加完整身份一致性核验回填 owner，不能反过来用 Workflow 自称的 businessId 寻找归属。未绑定 SUBMITTING 或其他无可信 owner 的记录保留核查，不猜测归属。真实 MySQL 测两个可信 commandId 竞争同 `(owner,table,id,round)` 只一实例，第二轮独立。
 - [ ] 实际 HTTP 和 single 本地适配测试：攻击者提交另一个人的 leave id/round、伪造 owner、把关联藏到 variables、直接调用保留请假模型均拒绝；随后真实申请人提交成功且唯一轮次未被占用。Rabbit 非 UPMS 账户不能写命令 exchange，伪造 envelope 不能通过接收验证。
 - [ ] 补 Started/Completed 乱序、重复、未知未来轮次、旧轮次、不同实例、同 eventId 不同 payload 测试，所有消息都有明确 PROCESSED/IGNORED/FAILED 证据。
 - [ ] 移除新链路对 `RemoteWorkflowResultReceiver`、`LocalWorkflowResultReceiver`、`LeaveWorkflowResultController` 和旧 notifier 的依赖，更新装配测试。旧版本在途实例可以由 recorder 终态事件加对账补足；无 commandId 的旧数据只允许管理员核查绑定，不能自动信任早到事件。

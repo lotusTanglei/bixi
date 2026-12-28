@@ -39,9 +39,9 @@ make verify-single
 
 ## 4. 升级与回滚
 
-**全新环境**：Compose 按 `01_schema -> 02_data -> 03_constraints -> 04_indexes -> 05_runtime_secrets` 自动初始化。
+**全新环境**：Flyway 在 `bixi-upms`（cloud）或 `bixi-single`（single）启动时执行 `V1`–`V4`，运行期密钥随后由 `deploy/mysql/05_runtime_secrets.sh` 在执行者健康后注入。
 
-**已有环境**：升级前备份 MySQL 和对象存储；对比 `sql` 后增量执行新增表、菜单、角色关联与索引。初始化脚本含 `DROP TABLE`，禁止直接对已有数据库整体重放。
+**已有环境**：升级前备份 MySQL 和对象存储；对比 `sql/migrations` 后以新的 `V*` 版本前滚新增表、菜单、角色关联与索引。`baseline-on-migrate=false`，非空且没有 `flyway_schema_history` 的库会直接失败，禁止整体重放基线。
 
 **回滚**：
 
@@ -57,5 +57,5 @@ make verify-single
 - 单体聚合 Auth、UPMS、Generator 和 Quartz，另包含默认关闭的 Workflow；`bixi-ai-biz` 在 cloud 中独立运行，在 single 中复用同一业务实现，并由默认值为 `false` 的 `AI_ENABLED` 控制。Monitor 仍是独立应用。工作流基础审批及四组启停已通过阶段一验收，可靠协作尚未完成，见 [工作流清单](workflow/PROGRESS.md)。
 - Compose 默认闭环不启动 MinIO、AI、Workflow 和 Quartz；cloud profile 会启动独立 Monitor，第一阶段验收只覆盖认证、菜单、权限、UPMS 与示例任务。
 - Nacos 在从 cloud 切换到 single 后可能继续运行，但 single 不依赖其服务发现或配置中心。
-- 初始化 SQL 不是增量迁移工具；正式版本升级机制属于第二阶段工作。
+- Flyway 的 `V1`–`V4` 只覆盖全新空库；已有数据库的升级靠新增 `V*` 版本，不再有独立的增量迁移文件。
 - GitLab 双模验收需要支持 privileged Docker-in-Docker 的 Runner。

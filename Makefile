@@ -5,7 +5,7 @@ JAVA_17_HOME ?= $(shell if [ -x /usr/libexec/java_home ]; then /usr/libexec/java
 JAVA_ENV := $(if $(JAVA_17_HOME),JAVA_HOME="$(JAVA_17_HOME)",)
 MVN := $(JAVA_ENV) mvn
 
-.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci generator-migration-test quartz-migration-test quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test workflow-schema-migrate phase2-schema-migrate phase2-migration-list reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test release-package-static-test native-backup-static-test stage3-observability-static-test stage3-decision-static-test
+.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test release-package-static-test native-backup-static-test stage3-observability-static-test stage3-decision-static-test
 
 init-env:
 	./scripts/bixi.sh init-env
@@ -148,19 +148,10 @@ workflow-cluster-static-test:
 	node --test scripts/workflow-cluster-failover.test.mjs scripts/workflow-performance-metrics.test.mjs scripts/test-workflow-business-occurrence-schema.mjs
 	node --check scripts/workflow-cluster-failover.mjs
 	node --check scripts/workflow-performance-metrics.mjs
-	bash -n scripts/test-workflow-cluster-failover.sh scripts/migrate-workflow-schema.sh
+	bash -n scripts/test-workflow-cluster-failover.sh
 
 workflow-cluster-failover-test: workflow-cluster-static-test
 	bash scripts/test-workflow-cluster-failover.sh
-
-workflow-schema-migrate:
-	bash scripts/migrate-workflow-schema.sh
-
-phase2-migration-list:
-	bash scripts/migrate-workflow-schema.sh --list --scope phase2
-
-phase2-schema-migrate:
-	BIXI_MIGRATION_SCOPE=phase2 bash scripts/migrate-workflow-schema.sh --scope phase2
 
 .PHONY: workflow-mysql-test
 workflow-mysql-test:
@@ -185,14 +176,12 @@ frontend-ci: frontend-deps
 	node --test scripts/test-notice-ui.mjs
 	node --test scripts/test-quartz-ui.mjs
 	node --test scripts/test-quartz-schema.mjs
-	node --test scripts/test-quartz-migration.test.mjs
 	node --test bixi-ui/tests/*.mjs
 	cd $(FRONTEND_DIR) && npm run lint:eslint && npm run build:prod
 
 generator-ci: frontend-deps
 	./scripts/generator-ci-makefile.test.sh
 	$(MVN) -pl bixi-module/bixi-generator -am test
-	node --test scripts/test-generator-migration.test.mjs
 	node --test scripts/test-generator-parent-child-ui.test.mjs
 	node --test scripts/test-generated-parent-child-frontend.test.mjs
 	node --test scripts/test-generated-import-export-frontend.test.mjs
@@ -200,12 +189,6 @@ generator-ci: frontend-deps
 	node --test scripts/test-generator-output.mjs
 	node --test scripts/generator-acceptance-ownership.test.mjs
 	node --test scripts/generator-acceptance-support.test.mjs
-
-generator-migration-test:
-	python3 scripts/test-generator-migration.py
-
-quartz-migration-test:
-	python3 scripts/test-quartz-migration.py
 
 quartz-cloud-runtime-config-test:
 	bash scripts/quartz-cloud-runtime-config.test.sh

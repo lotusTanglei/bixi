@@ -47,9 +47,7 @@ class RabbitAckCrashIntegrationTest {
                 System.getenv("MYSQL_ROOT_PASSWORD"));
         manager = new DataSourceTransactionManager(dataSource);
         jdbc = new JdbcTemplate(dataSource);
-        new ResourceDatabasePopulator(new FileSystemResource(schemaPath("20260921_reliable_inbox.sql")))
-                .execute(dataSource);
-        new ResourceDatabasePopulator(new FileSystemResource(schemaPath("20260921_reliable_quarantine.sql")))
+        new ResourceDatabasePopulator(new FileSystemResource(schemaPath("V1__schema.sql")))
                 .execute(dataSource);
         jdbc.execute("CREATE TABLE IF NOT EXISTS ack_crash_business "
                 + "(event_id CHAR(36) PRIMARY KEY, value INT NOT NULL) ENGINE=InnoDB");

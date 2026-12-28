@@ -18,10 +18,10 @@ const projectReferences = [
   ['bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo', 'directory'],
   ['bixi-ui/src/views/demo/task', 'directory'],
   ['bixi-ui/src/api/demo/task.ts', 'file'],
-  ['sql/01_schema.sql', 'file'],
-  ['sql/02_data.sql', 'file'],
-  ['sql/03_constraints.sql', 'file'],
-  ['sql/04_indexes.sql', 'file'],
+  ['sql/migrations/V1__schema.sql', 'file'],
+  ['sql/migrations/V2__seed.sql', 'file'],
+  ['sql/migrations/V3__constraints.sql', 'file'],
+  ['sql/migrations/V4__indexes.sql', 'file'],
   ['scripts/acceptance.mjs', 'file'],
 ];
 const requiredTargets = [

@@ -1,3 +1,7 @@
+-- Bixi Flyway 基线 V2：种子数据
+-- 来源：迁移前的 sql/02_data.sql，以及 Flowable 7.1.0 运行时默认属性（原 20260922_flowable_runtime_properties.sql）。
+-- 运行期密钥不进入本文件，由部署侧注入（见 sql/migrations/README.md）。
+
 -- ----------------------------
 -- Bixi 初始化基础数据 (02_data.sql)
 -- 包含核心模块基础字典、菜单、角色及代码生成器配置等
@@ -213,7 +217,7 @@ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visi
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9005, '数据源管理', 'datasource', NULL, '/gen/datasource/index', 9000, 'ele-Coin', '1', 0, '0', NULL, '0', NULL, NULL, '2019-08-12 09:42:11', '2023-07-05 10:26:56', '0', '0', '0', NULL, NULL);
 -- FRONTEND-02: the retired codegen form-design entry (path /gen/design/index, former menu id 9006) is
 -- intentionally not seeded; its backend endpoints never existed. See bixi-ui/src/views/gen/design/README.md
--- and bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql for existing databases.
+-- for the retirement note; the one-off cleanup migration was folded into this Flyway baseline.
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9007, '生成页面', 'generation', NULL, '/gen/gener/index', 9000, 'iconfont icon-tongzhi4', '0', 0, '0', '0', '0', NULL, NULL, '2023-02-20 09:58:23', '2023-07-05 10:27:06', '0', '0', '0', NULL, NULL);
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9050, '元数据管理', 'metadata', NULL, '/gen/metadata', 9000, 'iconfont icon--chaifenhang', '1', 9, '0', '0', '0', NULL, NULL, '2018-07-27 01:13:21', '2023-07-05 10:27:13', '0', '0', '0', NULL, NULL);
 INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9051, '模板管理', 'template', NULL, '/gen/template/index', 9050, 'iconfont icon--chaifenhang', '1', 5, '0', '0', '0', NULL, NULL, '2023-02-21 11:22:54', '2023-07-05 10:27:18', '0', '0', '0', NULL, NULL);
@@ -741,3 +745,27 @@ WITH RECURSIVE dept_closure AS (
        AND c.depth < 32
 )
 SELECT DISTINCT ancestor, descendant FROM dept_closure;
+
+-- =====================================================
+-- Flowable 7.1.0 运行时默认属性
+-- =====================================================
+
+-- Flowable 7.1.0 validates these settings after the engine is built even when
+-- schema updates are disabled. Seed the pinned defaults during the maintenance
+-- window so concurrent replicas do not race to insert the same property rows.
+
+INSERT INTO ACT_GE_PROPERTY (NAME_, VALUE_, REV_)
+SELECT 'cfg.execution-related-entities-count', 'true', 1
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM ACT_GE_PROPERTY
+    WHERE NAME_ = 'cfg.execution-related-entities-count'
+);
+
+INSERT INTO ACT_GE_PROPERTY (NAME_, VALUE_, REV_)
+SELECT 'cfg.task-related-entities-count', 'true', 1
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM ACT_GE_PROPERTY
+    WHERE NAME_ = 'cfg.task-related-entities-count'
+);

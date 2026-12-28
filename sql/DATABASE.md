@@ -5,18 +5,21 @@
 **数据库类型**: MySQL 8.0+
 **字符集**: utf8mb4
 **排序规则**: utf8mb4_unicode_ci
-**总表数**: 50 个
+**总表数**: 99 个（67 个项目表 + 32 个 Flowable 7.1.0 引擎表）
 
 ### 表分布
 
-| 模块 | 表前缀 | 表数量 | 说明 |
-|------|--------|--------|------|
-| 核心系统 | `sys_*` | 16 | 用户、角色、菜单、权限、字典、日志等 |
-| 工作流 | `wf_*` | 4 | 流程定义、实例、审批等 |
-| 表单管理 | `wf_form`, `sys_form_permission` 等 | 5 | 动态表单、表单版本、表单权限等 |
-| AI 模块 | `ai_*` | 5 | 会话、消息、文档、向量等 |
-| 代码生成 | `gen_*` | 5 | 数据源、字段配置、模板等 |
-| 定时任务 | `sys_job*`, `QRTZ_*` | 13 | 系统任务表和 Quartz 原生表 |
+| 模块 | 表前缀 | 说明 |
+|------|--------|------|
+| 核心系统 | `sys_*` | 用户、角色、菜单、权限、字典、日志等 |
+| 工作流 | `wf_*` | 流程定义、实例、审批等 |
+| 表单管理 | `wf_form`, `sys_form_permission` 等 | 动态表单、表单版本、表单权限等 |
+| AI 模块 | `ai_*` | 会话、消息、文档、向量等 |
+| 代码生成 | `gen_*` | 数据源、字段配置、模板等 |
+| 定时任务 | `sys_job*`, `QRTZ_*` | 系统任务表和 Quartz 原生表 |
+| 工作流引擎 | `ACT_*`, `FLW_*` | Flowable 7.1.0 引擎表，上游建表脚本原样保留 |
+
+表数量会随迁移增长，本文不手写分模块数字；以 `grep -c '^CREATE TABLE' sql/migrations/V1__schema.sql`（项目表 67）与 `grep -ciE '^create table (act_|flw_)' sql/migrations/V1__schema.sql`（引擎表 32）复查。
 
 ---
 
@@ -274,7 +277,7 @@ ai_document (文档)
 - 避免回表查询，提升性能
 - 示例：`idx_user_login_cover(username, password, status, del_flag)`
 
-**优化脚本**：详见 [04_indexes.sql](04_indexes.sql)
+**优化脚本**：详见 [V4__indexes.sql](migrations/V4__indexes.sql)
 
 ### 查询优化
 
@@ -470,10 +473,10 @@ bixi-gateway/src/main/resources/db/migration/
 
 - [README.md](README.md) - 数据库概览和快速开始
 - [DATA_DICTIONARY.md](DATA_DICTIONARY.md) - 详细的数据字典
-- [01_schema.sql](01_schema.sql) - 完整初始化脚本
-- [02_data.sql](02_data.sql) - 初始数据脚本
-- [03_constraints.sql](03_constraints.sql) - 约束优化脚本
-- [04_indexes.sql](04_indexes.sql) - 索引优化脚本
+- [V1__schema.sql](migrations/V1__schema.sql) - 完整初始化脚本
+- [V2__seed.sql](migrations/V2__seed.sql) - 初始数据脚本
+- [V3__constraints.sql](migrations/V3__constraints.sql) - 约束优化脚本
+- [V4__indexes.sql](migrations/V4__indexes.sql) - 索引优化脚本
 
 ---
 

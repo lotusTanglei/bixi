@@ -41,74 +41,7 @@ class AiSchemaContractTest {
 
     @Test
     void canonicalAiSchemasContainEveryBaseEntityColumn() throws IOException {
-        assertSchema(Path.of("sql", "01_schema.sql"));
-        assertSchema(Path.of("sql", "bixi_ai.sql"));
-    }
-
-    @Test
-    void existingDatabaseMigrationAddsTheSameInheritedColumnsIdempotently() throws IOException {
-        String migration = Files.readString(locate(Path.of("sql", "migrations",
-                "20260926_ai_base_entity_columns.sql")));
-        assertThat(migration)
-                .contains("DROP PROCEDURE IF EXISTS")
-                .contains("CALL bixi_migrate_ai_base_entity_columns_20260926()")
-                .contains("information_schema.columns");
-        assertThat(migration)
-                .contains("ALTER TABLE ai_session ADD COLUMN data_status")
-                .contains("ALTER TABLE ai_session ADD COLUMN remark")
-                .contains("ALTER TABLE ai_message ADD COLUMN status")
-                .contains("ALTER TABLE ai_message ADD COLUMN data_status")
-                .contains("ALTER TABLE ai_message ADD COLUMN remark")
-                .contains("ALTER TABLE ai_conversation ADD COLUMN status")
-                .contains("ALTER TABLE ai_conversation ADD COLUMN data_status")
-                .contains("ALTER TABLE ai_conversation ADD COLUMN remark")
-                .contains("ALTER TABLE ai_document ADD COLUMN status")
-                .contains("ALTER TABLE ai_document ADD COLUMN data_status")
-                .contains("ALTER TABLE ai_document ADD COLUMN remark")
-                .contains("ALTER TABLE ai_embedding ADD COLUMN status")
-                .contains("ALTER TABLE ai_embedding ADD COLUMN data_status")
-                .contains("ALTER TABLE ai_embedding ADD COLUMN remark");
-
-        String ingestionMigration = Files.readString(locate(Path.of("sql", "migrations",
-                "20260926_ai_rag_ingestion.sql")));
-        assertThat(ingestionMigration)
-                .contains("ALTER TABLE ai_embedding ADD COLUMN embedding")
-                .contains("ALTER TABLE ai_embedding ADD COLUMN chunk_content")
-                .contains("DROP PROCEDURE IF EXISTS")
-                .contains("CALL bixi_migrate_ai_rag_ingestion_20260926()");
-
-        String modelConfigMigration = Files.readString(locate(Path.of("sql", "migrations",
-                "20260928_ai_model_config.sql")));
-        assertThat(modelConfigMigration)
-                .contains("CREATE TABLE ai_model_config")
-                .contains("uk_ai_model_config_tenant")
-                .contains("tenant_id")
-                .contains("DROP PROCEDURE IF EXISTS")
-                .contains("CALL bixi_migrate_ai_model_config_20260928()");
-    }
-
-    @Test
-    void modelConfigMigrationProtectsTenantAndBaseEntityContract() throws IOException {
-        String migration = Files.readString(locate(Path.of("sql", "migrations",
-                "20260928_ai_model_config.sql")));
-
-        // A nullable or differently typed tenant key would let rows escape the
-        // tenant interceptor, so an existing table must be checked before it is
-        // accepted by the application.
-        assertThat(migration)
-                .contains("column_name = 'tenant_id' AND data_type = 'bigint'")
-                .contains("column_name = 'tenant_id' AND is_nullable = 'NO'")
-                .contains("MODIFY COLUMN tenant_id BIGINT NOT NULL")
-                .contains("duplicate_count")
-                .contains("information_schema.statistics");
-
-        for (String column : List.of("create_by", "update_by", "create_time", "update_time",
-                "del_flag", "status", "data_status", "remark")) {
-            assertThat(migration)
-                    .as("existing-table migration must account for BaseEntity.%s", column)
-                    .contains("column_name = '" + column + "'")
-                    .contains("ADD COLUMN " + column);
-        }
+        assertSchema(Path.of("sql", "migrations", "V1__schema.sql"));
     }
 
     private static void assertSchema(Path relativePath) throws IOException {

@@ -43,9 +43,10 @@
 
 **数据库**
 
-- 表结构写入 `01_schema.sql`。
-- 基础菜单、按钮权限、角色关联和必要示例数据写入 `02_data.sql`。
-- 常用过滤、排序字段索引写入 `04_indexes.sql`。
+- 表结构写入 `sql/migrations/V1__schema.sql`。
+- 基础菜单、按钮权限、角色关联和必要示例数据写入 `sql/migrations/V2__seed.sql`。
+- 外键与 CHECK 写入 `sql/migrations/V3__constraints.sql`；常用过滤、排序字段索引写入 `sql/migrations/V4__indexes.sql`。
+- 之后的变更新增 `V5__...`，序号连续递增，不改已执行文件（Flyway checksum）。
 - SQL 不写库名、个人路径、明文运行密码或环境地址。
 
 ## 4. 常用命令

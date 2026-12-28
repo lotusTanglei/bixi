@@ -5,7 +5,7 @@
 **数据库类型**: MySQL 8.0.16+（必须执行 `CHECK` 约束）
 **字符集**: utf8mb4
 **排序规则**: utf8mb4_unicode_ci
-**总表数**: 64 个
+**总表数**: 99 个（67 个项目表 + 32 个 Flowable 7.1.0 引擎表）
 
 ### 表分布
 
@@ -17,19 +17,22 @@
 | AI 模块 | `ai_*` | 会话、消息、文档、向量等 |
 | 代码生成 | `gen_*` | 数据源、字段配置、模板等 |
 | 定时任务 | `sys_job*`, `QRTZ_*` | 系统任务表和 Quartz 原生表 |
+| 工作流引擎 | `ACT_*`, `FLW_*` | Flowable 7.1.0 引擎表，上游建表脚本原样保留 |
 
-当前完整建表脚本 `01_schema.sql` 包含 64 张表，其中包含系统基础表、代码生成表、表单表、工作流表、AI 表、定时任务表以及 Quartz 原生表。
+表结构在 `migrations/V1__schema.sql`，`grep -c '^CREATE TABLE' sql/migrations/V1__schema.sql` 可复查项目表数。
 
-`01` 至 `04` 是**全新空库**的一次性初始化顺序，不是可重放的迁移。`01_schema.sql` 包含 `DROP TABLE`，严禁对已有数据或部分导入的数据库执行。
+`V1` → `V4` 由 Flyway 在应用启动时按版本顺序执行，只对**全新空库**生效。`baseline-on-migrate` 保持 `false`：非空且没有 `flyway_schema_history` 的库会直接失败，不会重放基线。
 
 ---
 
 ## 快速开始
 
-- Docker Compose：按[项目快速开始](../../README.md#快速开始)创建并验收新环境。
-- Ubuntu 原生部署：按[原生发行指南](../../deploy/native/README.md#fresh-database-only)创建空库，再用发行包内的 `ops/init-db.sh` 初始化。脚本会在导入任何 SQL 之前拒绝非空库。
+- Docker Compose：按[项目快速开始](../../README.md#快速开始)创建并验收新环境；表结构由 `bixi-upms`（cloud）或 `bixi-single`（single）启动时的 Flyway 创建。
+- Ubuntu 原生部署：按[原生发行指南](../../deploy/native/README.md#fresh-database-only)创建空库并先启动一次应用，再用发行包内的 `ops/init-db.sh` 注入运行期密钥。
 
-不要手工重放 `01` 至 `04`，也不要把初始化脚本当作已有数据库的升级路径。Compose 仅在 `05_runtime_secrets.sh` 成功后将 MySQL 标记为健康；首次导入失败后，即使 MySQL 自动重启也不会继续启动应用。先查明原因；只有确认 `mysql-data` 是可丢弃的新卷时，才能执行 `make stop`、`docker volume rm bixi_mysql-data`，然后重试对应的 `make start-cloud` 或 `make start-single`。原生部署使用独立的空库检查和初始化脚本，部分导入后只能重建可丢弃的新库，不能重放初始化 SQL。
+运行期密钥（管理员密码哈希、OAuth client secret）不进入任何 `V*.sql`，由 `deploy/mysql/05_runtime_secrets.sh` 在迁移执行者健康后注入，语句幂等可重复执行。
+
+不要手工重放 `V1`–`V4`，也不要把它们当作已有数据库的升级路径。迁移失败时先看 `flyway_schema_history` 与执行者日志；只有确认 `mysql-data` 是可丢弃的新卷时，才能执行 `make stop`、`docker volume rm bixi_mysql-data`，然后重试对应的 `make start-cloud` 或 `make start-single`。
 
 ---
 
@@ -37,22 +40,19 @@
 
 ```
 sql/
-├── README.md                      # 本文件（数据库概览和初始化指南）
+├── README.md                      # 本文件（数据库概览与 Flyway 说明）
 ├── DATABASE.md                    # 数据库设计文档
 ├── DATA_DICTIONARY.md             # 数据字典
-├── 01_schema.sql                 # 完整初始化脚本（表结构）
-├── 02_data.sql                   # ⭐ 初始数据（必须执行！）
-├── 03_constraints.sql            # 约束
-├── 04_indexes.sql                # 索引
-├── bixi.sql                      # 核心系统模块（16 个表）
-├── bixi_ai.sql                   # AI 模块（5 个表）
-├── bixi_workflow.sql             # 工作流模块（4 个表）
-├── bixi_form.sql                 # 表单模块（5 个表）
-├── bixi_gen.sql                  # 代码生成器（5 个表）
-└── bixi_job.sql                  # 定时任务（系统任务表和 Quartz 表）
+├── generated/                     # 生成器输出的菜单 SQL
+└── migrations/                    # Flyway 唯一手写目录
+    ├── README.md                  # 迁移规则与执行者约定
+    ├── V1__schema.sql             # 表结构与表内主键/唯一键（含 Flowable 引擎表）
+    ├── V2__seed.sql               # 种子数据（菜单、字典、角色授权、OAuth 客户端）
+    ├── V3__constraints.sql        # 外键、CHECK、额外唯一约束
+    └── V4__indexes.sql            # 性能索引
 ```
 
-Compose 的运行时密钥由 `deploy/mysql/05_runtime_secrets.sh` 写入；Ubuntu 原生首装使用发行包内的 `ops/init-db.sh`。
+Compose 的运行时密钥由 `scripts/bixi.sh` 在迁移执行者（`bixi-upms` 或 `bixi-single`）健康后调用 `deploy/mysql/05_runtime_secrets.sh` 写入；Ubuntu 原生部署在应用首次启动完成迁移后运行发行包内的 `ops/init-db.sh` 注入。
 
 ---
 
@@ -225,7 +225,7 @@ spring:
 
 ## 🔍 索引优化
 
-**基础索引已包含在初始化脚本中**，更多性能优化请查看：[04_indexes.sql](04_indexes.sql)
+**基础索引已包含在初始化脚本中**，更多性能优化请查看：[V4__indexes.sql](migrations/V4__indexes.sql)
 
 **常用查询索引**：
 ```sql
@@ -244,19 +244,19 @@ CREATE INDEX idx_msg_session_time ON ai_message(session_id, create_time DESC);
 
 ## 🔒 约束说明
 
-**唯一约束**（新库初始化必须执行 [03_constraints.sql](03_constraints.sql)）：
+**唯一约束**（新库初始化必须执行 [V3__constraints.sql](migrations/V3__constraints.sql)）：
 ```sql
 -- 用户表按租户唯一；phone 和 email 为 NULL 时可有多条记录
 ALTER TABLE sys_user ADD CONSTRAINT uk_user_tenant_username UNIQUE (tenant_id, username);
 ALTER TABLE sys_user ADD CONSTRAINT uk_user_tenant_phone UNIQUE (tenant_id, phone);
 ALTER TABLE sys_user ADD CONSTRAINT uk_user_tenant_email UNIQUE (tenant_id, email);
 
--- 未删除的字典类型按租户唯一；active_type 为 01_schema.sql 中的生成列
+-- 未删除的字典类型按租户唯一；active_type 为 V1__schema.sql 中的生成列
 ALTER TABLE sys_dict ADD CONSTRAINT uk_dict_tenant_active_type UNIQUE (tenant_id, active_type);
 ```
 
 **外键约束**：
-- `03_constraints.sql` 同时创建外键和检查约束，按初始化顺序完整执行。
+- `V3__constraints.sql` 同时创建外键和检查约束，按初始化顺序完整执行。
 
 ---
 

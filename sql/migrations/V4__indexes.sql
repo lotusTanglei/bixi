@@ -1,3 +1,6 @@
+-- Bixi Flyway 基线 V4：性能索引
+-- 来源：迁移前的 sql/04_indexes.sql，以及原 20260928_notice_receipts.sql 的通知回执索引。
+
 -- =====================================================
 -- 数据库索引优化脚本
 -- 版本: 1.0.0
@@ -240,3 +243,6 @@ CREATE INDEX idx_dict_item_tenant_type ON sys_dict_item(tenant_id, dict_type, de
 CREATE INDEX idx_notice_tenant_receiver ON sys_notice(tenant_id, create_time, del_flag);
 CREATE INDEX idx_sensitive_word_tenant_status ON sys_sensitive_word(tenant_id, status, del_flag);
 CREATE INDEX idx_dept_relation_descendant ON sys_dept_relation(descendant, ancestor);
+
+-- 通知回执状态过滤（原 20260928_notice_receipts.sql）
+CREATE INDEX idx_sys_user_notice_receipt ON sys_user_notice(notice_id, delivery_receipt_status, del_flag);

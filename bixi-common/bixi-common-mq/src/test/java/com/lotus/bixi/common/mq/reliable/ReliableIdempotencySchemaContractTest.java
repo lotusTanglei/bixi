@@ -33,27 +33,20 @@ class ReliableIdempotencySchemaContractTest {
             "UPDATED_AT DATETIME(6) NOT NULL");
 
     @Test
-    void canonicalSchemaAndMigrationDefineTheSameIdempotencyTable() throws IOException {
+    void canonicalSchemaDefinesTheIdempotencyTable() throws IOException {
         Path root = repositoryRoot();
-        String schema = Files.readString(root.resolve("sql/01_schema.sql"), StandardCharsets.UTF_8);
-        String migration = Files.readString(
-                root.resolve("sql/migrations/20260921_idempotency.sql"), StandardCharsets.UTF_8);
+        String schema = Files.readString(root.resolve("sql/migrations/V1__schema.sql"), StandardCharsets.UTF_8);
 
         assertThat(schema).contains("DROP TABLE IF EXISTS `" + TABLE + "`;");
         List<String> schemaColumns = columnDefinitions(createTableBody(schema), "schema");
-        List<String> migrationColumns = columnDefinitions(createTableBody(migration), "migration");
 
         assertThat(schemaColumns).isEqualTo(EXPECTED_COLUMNS);
-        assertThat(migrationColumns).isEqualTo(EXPECTED_COLUMNS);
-        assertThat(schemaColumns).containsExactlyElementsOf(migrationColumns);
 
-        for (String ddl : List.of(createTableBody(schema), createTableBody(migration))) {
-            String normalized = ddl.replace("`", "");
-            assertThat(normalized).contains("PRIMARY KEY (tenant_id, scope, idempotency_key)");
-            assertThat(normalized).contains("KEY idx_reliable_idempotency_expiry (status, expires_at)");
-            assertThat(normalized).contains("DEFAULT CHARSET=utf8mb4");
-            assertThat(normalized).contains("COMMENT='通用请求幂等状态'");
-        }
+        String normalized = createTableBody(schema).replace("`", "");
+        assertThat(normalized).contains("PRIMARY KEY (tenant_id, scope, idempotency_key)");
+        assertThat(normalized).contains("KEY idx_reliable_idempotency_expiry (status, expires_at)");
+        assertThat(normalized).contains("DEFAULT CHARSET=utf8mb4");
+        assertThat(normalized).contains("COMMENT='通用请求幂等状态'");
     }
 
     private static String createTableBody(String sql) {
@@ -92,10 +85,10 @@ class ReliableIdempotencySchemaContractTest {
     private static Path repositoryRoot() {
         Path current = Path.of("").toAbsolutePath();
         for (int depth = 0; current != null && depth < 8; depth++, current = current.getParent()) {
-            if (Files.isRegularFile(current.resolve("sql/01_schema.sql"))) {
+            if (Files.isRegularFile(current.resolve("sql/migrations/V1__schema.sql"))) {
                 return current;
             }
         }
-        throw new IllegalStateException("Cannot locate sql/01_schema.sql from " + Path.of("").toAbsolutePath());
+        throw new IllegalStateException("Cannot locate sql/migrations/V1__schema.sql from " + Path.of("").toAbsolutePath());
     }
 }

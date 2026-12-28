@@ -6,8 +6,8 @@ const script = await readFile(new URL('./workflow-cluster-failover.mjs', import.
 const harness = await readFile(new URL('./test-workflow-cluster-failover.sh', import.meta.url), 'utf8');
 const runtimeVerifier = await readFile(new URL('./verify-runtime-config.sh', import.meta.url), 'utf8');
 const makefile = await readFile(new URL('../Makefile', import.meta.url), 'utf8');
-const flowableRuntimePropertiesMigration = await readFile(
-	new URL('../sql/migrations/20260922_flowable_runtime_properties.sql', import.meta.url),
+const flowableRuntimePropertiesSeed = await readFile(
+	new URL('../sql/migrations/V2__seed.sql', import.meta.url),
 	'utf8'
 ).catch(() => '');
 
@@ -41,7 +41,7 @@ test('Makefile provides a static cluster gate before the Docker failover target'
 	assert.match(staticTarget, /node --test scripts\/workflow-cluster-failover\.test\.mjs scripts\/workflow-performance-metrics\.test\.mjs/);
 	assert.match(staticTarget, /node --check scripts\/workflow-cluster-failover\.mjs/);
 	assert.match(staticTarget, /node --check scripts\/workflow-performance-metrics\.mjs/);
-	assert.match(staticTarget, /bash -n scripts\/test-workflow-cluster-failover\.sh scripts\/migrate-workflow-schema\.sh/);
+	assert.match(staticTarget, /bash -n scripts\/test-workflow-cluster-failover\.sh/);
 	assert.match(makefile, /workflow-cluster-failover-test:\s+workflow-cluster-static-test/);
 
 	const runtimeTarget = makefile.match(/runtime-config-check:\n([\s\S]*?)(?=\n[^\t\n][^\n]*:|$)/)?.[1] || '';
@@ -326,98 +326,47 @@ test('graceful drain is bound to v3 and preserves the historical top-level repor
 	assert.match(graceful, /drain:\s*\{/);
 });
 
-test('fault harness prepares one genuinely unapplied additive migration', () => {
-	assert.match(harness, /DROP TABLE IF EXISTS wf_recovery_audit/, 'the disposable database must emulate the pre-audit schema');
+test('Flyway seed initializes Flowable relationship settings', () => {
 	assert.match(
-		harness,
-		/DELETE FROM bixi_schema_migration WHERE migration_id='20260922_workflow_recovery_audit\.sql'/,
-		'the deferred migration must be absent from the persistent migration ledger'
-	);
-	assert.match(
-		harness,
-		/BIXI_FAULT_DEFERRED_MIGRATION=.*20260922_workflow_recovery_audit\.sql/,
-		'the runtime driver must receive the exact deferred migration path'
-	);
-});
-
-test('controlled schema migration initializes Flowable relationship settings before replicas start', () => {
-	assert.match(
-		flowableRuntimePropertiesMigration,
+		flowableRuntimePropertiesSeed,
 		/cfg\.execution-related-entities-count[\s\S]*?'true'/i,
-		'the controlled schema must initialize the default execution relationship-count setting'
+		'the seed must initialize the default execution relationship-count setting'
 	);
 	assert.match(
-		flowableRuntimePropertiesMigration,
+		flowableRuntimePropertiesSeed,
 		/cfg\.task-related-entities-count[\s\S]*?'true'/i,
-		'the controlled schema must initialize the default task relationship-count setting'
+		'the seed must initialize the default task relationship-count setting'
 	);
 	assert.equal(
-		(flowableRuntimePropertiesMigration.match(/where\s+not\s+exists/gi) || []).length,
+		(flowableRuntimePropertiesSeed.match(/where\s+not\s+exists/gi) || []).length,
 		2,
-		'the two Flowable settings must be safe to migrate after an earlier single-replica startup'
+		'the two Flowable settings must be safe to re-apply'
 	);
-
-	const migration = harness.indexOf('bash "${ROOT}/scripts/migrate-workflow-schema.sh"');
-	const verification = harness.indexOf('\nverify_flowable_runtime_properties\n', migration);
-	const replicaStartup = harness.indexOf("echo 'Building and starting the two fault-test Workflow replicas.'");
-	assert.ok(
-		migration >= 0 && verification > migration && replicaStartup > verification,
-		'the harness must verify both stored settings after migration and before concurrent replica startup'
-	);
-	assert.match(harness, /cfg\.execution-related-entities-count/);
-	assert.match(harness, /cfg\.task-related-entities-count/);
 });
 
 test('maintenance window preserves and completes a running v2 instance before v3 traffic', () => {
 	const deployV2 = script.indexOf("await api('/admin/workflow/definition/deploy-demo'");
 	const createOldInstance = script.indexOf('reason: `stage3-migration-${project}`');
-	const rejectWhileRunning = script.indexOf('await expectControlledMigrationRejected()', createOldInstance);
-	const stopFirstOwner = script.indexOf("await stopOwner('workflow-a')", rejectWhileRunning);
+	const stopFirstOwner = script.indexOf("await stopOwner('workflow-a')", createOldInstance);
 	const stopSecondOwner = script.indexOf("await stopOwner('workflow-b')", stopFirstOwner);
-	const migrate = script.indexOf('await runControlledMigration()', stopSecondOwner);
-	const restart = script.indexOf('await restartOwners()', migrate);
+	const restart = script.indexOf('await restartOwners()', stopSecondOwner);
 	const deployV3 = script.indexOf("await api('/admin/workflow/definition/deploy-demo/v3'", restart);
 	const completeOldInstance = script.indexOf('stage3 v2 migration completion', deployV3);
 
 	for (const [label, position] of Object.entries({
-		deployV2, createOldInstance, rejectWhileRunning, stopFirstOwner, stopSecondOwner,
-		migrate, restart, deployV3, completeOldInstance,
+		deployV2, createOldInstance, stopFirstOwner, stopSecondOwner,
+		restart, deployV3, completeOldInstance,
 	})) assert.notEqual(position, -1, `${label} step is missing`);
 	assert.ok(
 		deployV2 < createOldInstance
-			&& createOldInstance < rejectWhileRunning
-			&& rejectWhileRunning < stopFirstOwner
+			&& createOldInstance < stopFirstOwner
 			&& stopFirstOwner < stopSecondOwner
-			&& stopSecondOwner < migrate
-			&& migrate < restart
+			&& stopSecondOwner < restart
 			&& restart < deployV3
 			&& deployV3 < completeOldInstance,
-		'the maintenance exercise must cross a stopped-cluster migration before the old v2 instance completes'
+		'the maintenance exercise must restart the cluster before the old v2 instance completes'
 	);
 	assert.match(script, /report\.checks\.maintenanceMigration =/, 'the maintenance evidence must be persisted');
-});
-
-test('rejected controlled migration proves the deferred schema remains unapplied', () => {
-	const schemaState = script.match(
-		/async function deferredMigrationSchemaState\(\) \{([\s\S]*?)\n\}/
-	)?.[1] || '';
-	const rejection = script.match(
-		/async function expectControlledMigrationRejected\(\) \{([\s\S]*?)\n\}/
-	)?.[1] || '';
-	const before = rejection.indexOf('const schemaBefore = await deferredMigrationSchemaState()');
-	const command = rejection.indexOf('await controlledMigrationCommand()');
-	const after = rejection.indexOf('const schemaAfter = await deferredMigrationSchemaState()');
-
-	assert.match(schemaState, /bixi_schema_migration/, 'schema state must query the migration ledger');
-	assert.match(schemaState, /wf_recovery_audit/, 'schema state must query the deferred table');
-	assert.ok(before >= 0 && before < command && command < after,
-		'the rejected command must be bracketed by deferred schema snapshots');
-	assert.match(rejection, /assertDeferredMigrationSchemaState\(schemaBefore, 0/,
-		'the pre-command ledger and table counts must both be zero');
-	assert.match(rejection, /assertDeferredMigrationSchemaState\(schemaAfter, 0/,
-		'the post-command ledger and table counts must both be zero');
-	assert.match(rejection, /schemaBefore,[\s\S]*schemaAfter,/,
-		'both rejected-command schema snapshots must be persisted');
 });
 
 test('graceful owner stop rejects forced SIGKILL exit codes', () => {

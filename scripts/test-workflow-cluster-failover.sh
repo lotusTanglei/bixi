@@ -195,16 +195,9 @@ for attempt in $(seq 1 60); do
   sleep 1
 done
 
-echo 'Applying Flowable 7.1.0 and reliable Workflow migrations in the isolated database.'
-BIXI_ENV_FILE="${env_file}" bash "${ROOT}/scripts/migrate-workflow-schema.sh"
+echo 'Starting UPMS so Flyway applies the V1-V4 baseline in the isolated database.'
+compose --profile cloud --profile workflow-cluster up -d --build --wait upms
 verify_flowable_runtime_properties
-
-echo 'Deferring the recovery-audit migration for the controlled maintenance-window exercise.'
-compose exec -T mysql sh -c \
-  'exec mysql --protocol=TCP -uroot -p"$MYSQL_ROOT_PASSWORD" "$MYSQL_DATABASE"' <<'SQL'
-DROP TABLE IF EXISTS wf_recovery_audit;
-DELETE FROM bixi_schema_migration WHERE migration_id='20260922_workflow_recovery_audit.sql';
-SQL
 
 echo 'Building and starting the two fault-test Workflow replicas.'
 compose --profile cloud --profile workflow-cluster up -d --build --wait upms auth gateway workflow-a workflow-b
@@ -219,7 +212,6 @@ BIXI_FAULT_ENV_FILE="${env_file}" \
 BIXI_FAULT_PROJECT="${project}" \
 BIXI_FAULT_REPORT_FILE="${report_dir}/report.json" \
 BIXI_FAULT_GATEWAY_PORT="${gateway_port}" \
-BIXI_FAULT_DEFERRED_MIGRATION=sql/migrations/20260922_workflow_recovery_audit.sql \
 NACOS_NAMESPACE="${NACOS_NAMESPACE}" \
 node "${ROOT}/scripts/workflow-cluster-failover.mjs"
 

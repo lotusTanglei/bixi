@@ -16,6 +16,6 @@ HTTP 结果入口仅在 cloud 注册，使用现有 `@Inner` 校验并依赖网�
 
 阶段 2 尚未实现：持久化 outbox/inbox、自动重试、结果投递恢复、异常提交的按业务键定位、自动对账与重提轮次。启动请求超时等结果不明时保留 `SUBMITTING`，禁止盲目重试；无确认绑定的申请需要人工核查。此阶段不能视为生产可靠投递保证。
 
-新数据库使用规范初始化 SQL。已有数据库执行增量迁移 `sql/migrations/20260921_demo_leave_request.sql`；迁移只新增表及索引，不删除已有数据。
+新数据库的表与种子由 Flyway 的 `V1`–`V4` 提供，请假申请相关表在 `V1__schema.sql`、索引在 `V4__indexes.sql`；结构与种子统一由 `V1`–`V4` 承担，不再有增量迁移文件。
 
 验证：`LeaveRequestIntegrationTest` 使用实际服务、MyBatis、事务和规范 SQL 建立的 H2 数据库，仅工作流和用户外部契约使用替身。覆盖 CRUD、分页、可信身份、审批人过滤、提交竞争、事务边界、结果冲突与回调时序，以及实际 Controller 的校验、权限及日志切面。`LeaveAdapterConfigurationTest` 检查开关和模式装配；`WorkflowResultContractTest` 经真实测试 HTTP 连接验证结果 DTO 与内部请求头。双模运行验收由统一验收脚本执行；本页不以单模块测试代替运行验收。

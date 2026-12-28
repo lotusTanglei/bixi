@@ -113,9 +113,7 @@ class WorkflowUpmsAutomaticTaskRabbitIntegrationTest {
         WorkflowTestSchema.create(jdbc, "wf_command", "wf_process_instance", "wf_approval_record",
                 "wf_form_data", "wf_process_definition", "demo_leave_request", "demo_leave_command",
                 "demo_leave_booking");
-        applyReliableSchema("20260921_reliable_outbox.sql");
-        applyReliableSchema("20260921_reliable_inbox.sql");
-        applyReliableSchema("20260921_reliable_quarantine.sql");
+        applyReliableSchema();
         jdbc.update("TRUNCATE TABLE reliable_outbox");
         jdbc.update("TRUNCATE TABLE reliable_inbox");
         jdbc.update("TRUNCATE TABLE reliable_quarantine");
@@ -593,10 +591,10 @@ class WorkflowUpmsAutomaticTaskRabbitIntegrationTest {
                 true, true, true, true, List.of());
     }
 
-    private void applyReliableSchema(String file) {
-        Path base = Path.of(System.getProperty("outbox.test.schema",
-                "../../sql/migrations/20260921_reliable_outbox.sql"));
-        new ResourceDatabasePopulator(new FileSystemResource(base.resolveSibling(file))).execute(source);
+    private void applyReliableSchema() {
+        Path schema = Path.of(System.getProperty("outbox.test.schema",
+                "../../sql/migrations/V1__schema.sql"));
+        new ResourceDatabasePopulator(new FileSystemResource(schema)).execute(source);
     }
 
     private static Topology topology(String suffix) {

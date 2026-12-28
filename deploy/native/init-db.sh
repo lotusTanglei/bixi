@@ -12,10 +12,7 @@ done
 [[ "$OAUTH_BROWSER_CLIENT_SECRET" =~ ^[0-9a-fA-F]{48}$ ]] \
     || fail 'OAUTH_BROWSER_CLIENT_SECRET must be 48 hexadecimal characters'
 sql_dir="${BIXI_SQL_DIR:-$(CDPATH= cd -- "$(dirname -- "$0")/../sql" && pwd)}"
-for number in 01 02 03 04; do
-    files=("$sql_dir"/"$number"_*.sql)
-    [[ -f "${files[0]}" ]] || fail "missing $number SQL file in $sql_dir"
-done
+[[ -d "$sql_dir/migrations" ]] || fail "missing Flyway migrations directory in $sql_dir"
 admin_hash="$(printf '%s' "$ADMIN_PASSWORD_BCRYPT_B64" | base64 -d)" \
     || fail 'ADMIN_PASSWORD_BCRYPT_B64 is invalid base64'
 [[ "$admin_hash" =~ ^\$2[aby]\$[0-9]{2}\$[A-Za-z0-9./]{53}$ ]] \
@@ -41,14 +38,14 @@ object_count="$(db -e "SELECT
     (SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema='${MYSQL_DATABASE}') +
     (SELECT COUNT(*) FROM information_schema.events WHERE event_schema='${MYSQL_DATABASE}') +
     (SELECT COUNT(*) FROM information_schema.triggers WHERE trigger_schema='${MYSQL_DATABASE}')")"
-[[ "$object_count" == 0 ]] || fail "target database $MYSQL_DATABASE is not empty; no SQL was applied"
-
-for number in 01 02 03 04; do
-    for file in "$sql_dir"/"$number"_*.sql; do
-        db "$MYSQL_DATABASE" < "$file"
-        echo "Imported $(basename "$file")"
-    done
-done
+if [[ "$object_count" == 0 ]]; then
+    echo 'Target database is empty.'
+    echo 'Schema creation is owned by Flyway: start bixi-single once, wait for /actuator/health, then re-run this script to inject runtime secrets.'
+    exit 0
+fi
+sys_user_count="$(db -e "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${MYSQL_DATABASE}' AND table_name='sys_user'")"
+[[ "$sys_user_count" == 1 ]] \
+    || fail "database $MYSQL_DATABASE is not empty and has no sys_user table; refusing to touch an unknown schema"
 
 hex() { printf '%s' "$1" | od -An -tx1 | tr -d ' \n'; }
 admin_hex="$(hex "$admin_hash")"

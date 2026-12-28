@@ -98,11 +98,11 @@ Evidence: [EVIDENCE-STAGE2.md](EVIDENCE-STAGE2.md#task-6-fixed-source-template-u
 ### Task 7: Clean-Database And Four-Mode Acceptance
 
 **Files:**
-- Modify: `sql/02_data.sql` and migrations only for stable catalog metadata/permissions.
+- Modify: `sql/migrations/V1__schema.sql` and `V2__seed.sql` only for stable catalog metadata/permissions.
 - Modify: `scripts/acceptance.mjs`.
 - Create: `scripts/generator-acceptance.mjs` and `docs/generator/EVIDENCE-STAGE2.md`.
 
-- [ ] Initialize an empty MySQL database with ordered SQL and assert the built-in catalog is usable without manual reseeding.
+- [ ] Initialize an empty MySQL database by starting the migration owner once (Flyway applies `V1`–`V4`) and assert the built-in catalog is usable without manual reseeding.
 - [ ] Generate one table and one parent-child pair into a temporary worktree, compile cloud/single, build the shared frontend, and run CRUD/permission/audit/import/export assertions.
 - [ ] Verify enabled and disabled behavior in single/cloud; disabled mode must expose no stale route, menu, task, or dependency.
 - [ ] Run `make architecture-check`, `make runtime-config-check`, backend cloud/single CI, frontend CI, cloud/single verification, `codegraph sync .`, and `git diff --check`.

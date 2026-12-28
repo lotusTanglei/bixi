@@ -11,7 +11,7 @@
 | A3 审计与权限 | 已实现未验收 | **有证据**：`.../NoticeDeliveryLedgerTransition.java:11-29` 为不可变转换行；`.../NoticeDeliveryReconciliationController.java:31-63` 使用 `sys_notice_view`/`sys_notice_send`；`.../NoticeDeliveryReconciliationServiceImpl.java:28-106` 重复执行租户检查 | 完整 cloud/single HTTP、生产 RBAC 配置仍未执行 |
 | cloud/single 复用 | 已验证 | **有证据**：`PublishedNoticeNotifier`、`NoticeDeliveryLedgerServiceImpl`、`NoticeDeliveryReconciliationServiceImpl` 位于 upms-biz；A3 双模定向测试各 11/11 | 真实进程装配和网络路径未执行 |
 | A2 HMAC/event ID | 已验证 | **有证据**：`docs/notification/PROVIDER_CONTRACT.md` A2 章节；`WebhookSigningTest`、`examples/webhook-receiver/receiver.test.mjs` | 真实供应商回执和密钥轮换不在范围 |
-| 迁移首次/重复/回滚 | 已验证（隔离库） | **有证据**：`sql/migrations/20261113_notice_delivery_ledger.sql`、`.../migrations/README.md`；A3 隔离 MySQL 记录 | 真实业务库禁止连接；归档/恢复操作仍需 A4 演练 |
+| 迁移首次/重复/回滚 | 已验证（隔离库） | **有证据**：台账表结构在 `sql/migrations/V1__schema.sql`、约束在 `V3__constraints.sql`、索引在 `V4__indexes.sql`，规则见 `.../migrations/README.md`；A3 隔离 MySQL 记录 | 真实业务库禁止连接；归档/恢复操作仍需 A4 演练 |
 | 运营批次查询 | 已实现未验收 | **有证据**：`NoticeDeliveryReconciliationServiceImpl` 提供 tenant-context、时间窗、状态/渠道、分页和 provider-neutral 摘要；Controller 暴露 `/page`、`/metrics` | 完整 cloud/single HTTP 和生产 RBAC 仍未执行 |
 | 回执分类 | 已实现未验收 | **有证据**：`NoticeReceiptClassification`、`NoticeReceiptService` 将回执归一为成功/失败/未知；重复回执沿用 CAS | 真实供应商签名回执适配仍待外部契约；A2 receiver 不是回执证据 |
 | 保留/归档/恢复 | 已实现未验收 | **有证据**：`scripts/notice-delivery-archive.mjs` 及 5 项归档测试覆盖摘要 manifest、行数/文件完整性、敏感字段、哨兵、重复恢复和冲突拒绝；本轮独立运行 `node --test scripts/notice-delivery-archive.test.mjs` 通过 | 真实 MySQL 归档、锁表和恢复仍未执行 |

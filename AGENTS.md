@@ -27,7 +27,7 @@ Both modes must share the same Controller, Service, Mapper, entity, SQL contract
 | `bixi-gateway` | Cloud-only routing, filtering, and rate limiting. |
 | `bixi-single` | Single-process composition root. No copied business implementation. |
 | `bixi-ui` | Shared Vue 3 frontend; backend menus provide dynamic routes. |
-| `sql` | Ordered schema, data, constraint, and index initialization. |
+| `sql` | Flyway baseline `V1`–`V4` (schema, seed, constraints, indexes), data dictionary, generated menu SQL. |
 
 ## Dependency Rules
 
@@ -45,7 +45,7 @@ A complete CRUD change includes:
 
 - Entity validation, Mapper, Service, Controller, pagination, and details.
 - `@HasPermission` on reads and writes; `@SysLog` on every write.
-- Table definition in `01_schema.sql`, menu/role data in `02_data.sql`, and query indexes in `04_indexes.sql`.
+- Table definition in `sql/migrations/V1__schema.sql`, menu/role data in `V2__seed.sql`, constraints in `V3__constraints.sql`, and query indexes in `V4__indexes.sql`. Flyway applies `V1`–`V4` at startup; add `V5__…` for new changes and never edit an applied file.
 - Frontend API, page, form validation, button permissions, loading/error/empty states, and responsive layout.
 - Focused backend tests plus the shared runtime flow in `scripts/acceptance.mjs` when behavior changes.
 

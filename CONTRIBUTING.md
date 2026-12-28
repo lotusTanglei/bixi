@@ -2,7 +2,7 @@
 
 > 人读入口。机器契约见 [AGENTS.md](AGENTS.md)；完整规范见 [《bixi 编码与文档留存规范（最终版）》](docs/plans/2026-12-28-coding-and-documentation-standards-draft.md)。
 >
-> 文档树已统一为 [`docs/`](docs/)（`adr / plans / audits / evidence` 等），SQL 已上提到根 [`sql/`](sql/)。Flyway 接管与 `V1–V4` 基线转换在规范第 5 节 S2 完成，当前仍用 `01–04` + `migrations/` 的既有 runner。
+> 文档树已统一为 [`docs/`](docs/)（`adr / plans / audits / evidence` 等），SQL 已上提到根 [`sql/`](sql/)。Flyway 接管与 `V1–V4` 基线转换已随 S2 落地（见[迁移说明](sql/migrations/README.md)）。
 
 ## 1. 先读什么
 
@@ -44,7 +44,7 @@
 
 ### SQL / Flyway
 
-> 现状：SQL 已在根 `sql/`，Flyway 尚未接入；以下条款在 S2 落地后生效，落地前严禁对已有数据的库重放 `01_schema.sql`。
+> 现状：Flyway 已接管数据库变更，基线为 `sql/migrations/V1__schema.sql`–`V4__indexes.sql`；结构与种子统一由 V1–V4 承担，不再有增量迁移文件。
 
 - 唯一手写目录 `sql/migrations/`，命名 `V<n>__<snake_case>.sql`，序号连续不复用（2.6.1–2.6.2）。
 - 只前滚，不改已执行版本；回滚靠备份或新增修复版本（2.6.3）。

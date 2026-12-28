@@ -2,10 +2,10 @@
 
 ## Verified Inputs
 
-- `sql/01_schema.sql`
-- `sql/03_constraints.sql`
-- `sql/04_indexes.sql`
-- `sql/02_data.sql`
+- `sql/migrations/V1__schema.sql`
+- `sql/migrations/V3__constraints.sql`
+- `sql/migrations/V4__indexes.sql`
+- `sql/migrations/V2__seed.sql`
 - `sql/README.md`
 - `sql/DATABASE.md`
 - `sql/DATA_DICTIONARY.md`

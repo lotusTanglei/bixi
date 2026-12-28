@@ -113,9 +113,9 @@
                 <filtering>true</filtering>
             </testResource>
             <testResource>
-                <directory>${project.basedir}/../../sql</directory>
-                <targetPath>sql</targetPath>
-                <includes><include>01_schema.sql</include></includes>
+                <directory>${project.basedir}/../../sql/migrations</directory>
+                <targetPath>sql/migrations</targetPath>
+                <includes><include>V1__schema.sql</include></includes>
             </testResource>
         </testResources>
         <resources>

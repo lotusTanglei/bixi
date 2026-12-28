@@ -464,6 +464,12 @@ compose() {
     docker compose --env-file "${ENV_FILE}" -f "${COMPOSE_FILE}" "$@"
 }
 
+# 表结构与种子由 Flyway 在迁移执行者启动时创建，MySQL 不再有 initdb 脚本，
+# 所以运行期密钥改为在执行者健康后注入；语句本身幂等，可重复调用。
+apply_runtime_secrets() {
+    compose exec -T mysql sh /opt/bixi/runtime-secrets.sh
+}
+
 stop_https_services() {
     BIXI_TLS_DIR=/tmp BIXI_HTTPS_PORT=443 docker compose --env-file "${ENV_FILE}" \
         -f "${COMPOSE_FILE}" -f "${ROOT}/compose.https.yaml" \
@@ -565,10 +571,10 @@ doctor() {
     check_ports "${mode}"
 
     for file in \
-        sql/01_schema.sql \
-        sql/02_data.sql \
-        sql/03_constraints.sql \
-        sql/04_indexes.sql; do
+        sql/migrations/V1__schema.sql \
+        sql/migrations/V2__seed.sql \
+        sql/migrations/V3__constraints.sql \
+        sql/migrations/V4__indexes.sql; do
         [ -s "${ROOT}/${file}" ] || fail "missing database asset: ${file}"
     done
 
@@ -672,6 +678,7 @@ start_cloud() {
     wait_for_url monitor "http://localhost:${MONITOR_PORT:-5001}/actuator/health"
     wait_for_url auth "http://localhost:${GATEWAY_PORT}/auth/actuator/health"
     wait_for_url upms "http://localhost:${GATEWAY_PORT}/admin/actuator/health"
+    apply_runtime_secrets
     wait_for_url generator "http://localhost:${GATEWAY_PORT}/gen/actuator/health"
     wait_for_url quartz "http://localhost:${GATEWAY_PORT}/job/actuator/health"
     if [ -n "${ai_services}" ]; then
@@ -713,6 +720,7 @@ start_single() {
     fi
     compose --profile single up --detach --no-build mysql redis single frontend-single
     wait_for_url single "http://localhost:${SINGLE_PORT}/admin/actuator/health"
+    apply_runtime_secrets
     compose --profile single exec -T frontend-single nginx -s reload
     wait_for_url frontend "http://localhost:${BIXI_HTTP_PORT}/healthz"
     if [ "${BIXI_HTTPS_ENABLED:-false}" = 'true' ]; then

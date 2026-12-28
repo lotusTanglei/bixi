@@ -2,6 +2,9 @@ server:
   port: 9999
 
 spring:
+  flyway:
+    # 迁移只由唯一的执行者运行，本服务不得改动数据库结构。
+    enabled: false
   application:
     name: @artifactId@
   cloud:

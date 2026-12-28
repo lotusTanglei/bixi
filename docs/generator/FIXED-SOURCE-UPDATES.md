@@ -59,6 +59,6 @@ generator:
 
 服务端先下载并校验完整候选包，再在一个事务中写入模板组、模板和关联。任一下载、解析、校验或数据库写入失败都会回滚，现有模板组保持不变。并发安装同一 revision 由 `uk_gen_group_active_name` 收敛为一个组，竞争请求返回“版本已存在”。
 
-已有数据库先暂停模板组写入，备份 `gen_group`、`gen_template` 和 `gen_template_group`，再执行 `sql/migrations/20260924_generator_template_group_uniqueness.sql`。迁移检测到重复未删除组名或同名不兼容列/索引时会停止，不会自动挑选或删除数据。完成后再启用固定来源更新。
+已有数据库先暂停模板组写入，备份 `gen_group`、`gen_template` 和 `gen_template_group`。`uk_gen_group_active_name` 这类唯一约束写在 `V3__constraints.sql`，新库随 `V1`–`V4` 基线一起创建；存量库的结构变更以新的 `V*` 版本前滚，不再有独立增量迁移文件。迁移检测到重复未删除组名或同名不兼容列/索引时会失败，不会自动挑选或删除数据。完成后再启用固定来源更新。
 
 回退应用版本时保留新增生成列和唯一索引；它们只约束未删除组名，不改变模板内容。若一次更新失败，修复来源或配置后重试同一 POST，不要手工补写部分模板行。

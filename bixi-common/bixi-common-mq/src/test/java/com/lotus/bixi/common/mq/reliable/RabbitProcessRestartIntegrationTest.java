@@ -37,10 +37,8 @@ class RabbitProcessRestartIntegrationTest {
                 System.getenv("MYSQL_ROOT_PASSWORD"));
         manager = new DataSourceTransactionManager(dataSource);
         jdbc = new JdbcTemplate(dataSource);
-        Path base = schemaPath("20260921_reliable_outbox.sql");
+        Path base = schemaPath("V1__schema.sql");
         new ResourceDatabasePopulator(new FileSystemResource(base)).execute(dataSource);
-        new ResourceDatabasePopulator(new FileSystemResource(schemaPath("20260921_reliable_inbox.sql")))
-                .execute(dataSource);
         jdbc.execute("CREATE TABLE IF NOT EXISTS process_restart_business "
                 + "(event_id CHAR(36) PRIMARY KEY, value INT NOT NULL) ENGINE=InnoDB");
         jdbc.execute("CREATE TABLE IF NOT EXISTS process_restart_marker "

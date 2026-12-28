@@ -87,7 +87,7 @@ Bixi 容器时只终止本次测试，不会停止或清理已有容器。外部
 
 使用 Java 17。Makefile 在 macOS 自动选取 Java 17，直接调用 Maven 时需自行设置 JAVA_HOME。
 
-开发库启用：在忽略的 `.env` 设置 `WORKFLOW_ENABLED=true`、`BIXI_RELIABLE_ENABLED=true`；cloud 另设 `BIXI_RELIABLE_RABBIT_ENABLED=true`，single 设为 `false`。新建可丢弃数据库可设置 `WORKFLOW_SCHEMA_UPDATE=true`，已有库必须先执行受控增量迁移。随后运行相应 `make start-single` / `make start-cloud` 和 `make verify-single` / `make verify-cloud`。相同验收脚本按开关选择完整请假审批或关闭检查；启用场景始终等待事件驱动的流程绑定并核对恢复视图。关闭改回 `WORKFLOW_ENABLED=false` 并重启相应应用；数据保留，菜单和接口消失。`make start-single` 会停止同项目的 cloud 应用及 Nacos。
+开发库启用：在忽略的 `.env` 设置 `WORKFLOW_ENABLED=true`、`BIXI_RELIABLE_ENABLED=true`；cloud 另设 `BIXI_RELIABLE_RABBIT_ENABLED=true`，single 设为 `false`。表结构由 Flyway 在应用启动时迁移，`WORKFLOW_SCHEMA_UPDATE` 保持 `false`。随后运行相应 `make start-single` / `make start-cloud` 和 `make verify-single` / `make verify-cloud`。相同验收脚本按开关选择完整请假审批或关闭检查；启用场景始终等待事件驱动的流程绑定并核对恢复视图。关闭改回 `WORKFLOW_ENABLED=false` 并重启相应应用；数据保留，菜单和接口消失。`make start-single` 会停止同项目的 cloud 应用及 Nacos。
 
 请假菜单用于保存草稿和提交；审批人在“我的待办”查看申请、通过或拒绝结束。委派任务由受托人处理后交回原办理人。流程定义页支持上传不超过 1 MiB 的 BPMN，服务端在部署前校验 XML、可执行流程、候选身份、危险脚本/类表达式和已发布表单绑定；Flowable 生成的定义版本是最终版本来源。提交超时应使用浏览器保存的同一 `requestId` 重试；`SUBMITTING` 且尚未绑定流程时不得换新请求标识盲目重提。命令达到 `STARTED` 或 `REJECTED` 后，相同请求会返回已保存的终态。
 
@@ -105,9 +105,9 @@ make verify-single
 
 ## 数据库和流程升级
 
-`WORKFLOW_SCHEMA_UPDATE=false` 为安全默认值。仅对可丢弃的开发库可显式改为 true 让 Flowable 初始化表；生产应使用与 Flowable 7.1.0 对应的受控迁移，先完成数据库变更再启用副本。`scripts/migrate-workflow-schema.sh` 负责停机确认、顺序执行和迁移登记；跨旧版本升级兼容、自动回滚和完整生产演练仍未完成，不能据此宣称第二阶段退出条件已满足。
+`WORKFLOW_SCHEMA_UPDATE=false` 是安全默认值。引擎表已由 `V1__schema.sql` 创建，表结构统一由 Flyway 在应用启动时迁移，两种模式都不再需要开启自动建表；生产变更以新的 `V*` 版本前滚，先完成数据库变更再启用副本。跨旧版本升级兼容、自动回滚和完整生产演练仍未完成，不能据此宣称第二阶段退出条件已满足。
 
-关闭开关不会删除 ACT_* 或工作流扩展表。仓库初始化 SQL 含破坏性重建操作，已有库禁止整体重放。扩展表继承字段的升级使用[独立增量迁移](../../sql/migrations/README.md)。旧 BPMN 的抽象监听器引用已修正；新增 `demo_leave_approval` 可在启用后的类路径自动部署中加载。重复部署及审批基础的证据见 [1B 记录](EVIDENCE-1B.md)，四组实际运行结果见 [阶段一报告](EVIDENCE-STAGE1.md)。
+关闭开关不会删除 ACT_* 或工作流扩展表。结构与种子统一由 Flyway 的 `V1`–`V4` 承担，不再有增量迁移文件，已有库禁止重放基线。扩展表继承字段的升级规则见[迁移说明](../../sql/migrations/README.md)。旧 BPMN 的抽象监听器引用已修正；新增 `demo_leave_approval` 可在启用后的类路径自动部署中加载。重复部署及审批基础的证据见 [1B 记录](EVIDENCE-1B.md)，四组实际运行结果见 [阶段一报告](EVIDENCE-STAGE1.md)。
 
 ## 模式迁移与恢复边界
 

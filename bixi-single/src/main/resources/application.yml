@@ -1,4 +1,13 @@
 spring:
+  flyway:
+    # Flyway 是本服务唯一的数据库迁移执行者：single 由 bixi-single 执行迁移。
+    enabled: true
+    locations: classpath:db/migration
+    table: flyway_schema_history
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    clean-disabled: true
+    out-of-order: false
   application:
     name: @project.artifactId@  # 服务名称，取 pom.xml 中的 artifactId
   autoconfigure:

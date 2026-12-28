@@ -18,7 +18,7 @@
 - `application.yml` 关闭 Nacos config/discovery，并排除 Spring Boot 的 RabbitMQ 自动配置；标准 single Compose 只启动 MySQL、Redis、single 和 single 前端。
 - 应用进程监听 `9999`，上下文路径为 `/admin`。Compose 默认将宿主机 `${SINGLE_PORT:-9998}` 映射到容器 `9999`；健康检查地址为 `/admin/actuator/health`。
 - Workflow 启用后必须同时设置 `BIXI_RELIABLE_ENABLED=true`；single 的可靠投递使用本地持久化适配，`BIXI_RELIABLE_RABBIT_ENABLED` 可保持关闭。
-- `WORKFLOW_SCHEMA_UPDATE=true` 只适用于可丢弃的新库；存量数据库按 SQL 增量迁移说明执行。
+- `WORKFLOW_SCHEMA_UPDATE` 保持 `false`；引擎表已由 `V1__schema.sql` 创建，表结构由 Flyway 在 `bixi-single` 启动时迁移。
 - 开发配置将 S3 兼容对象存储设为可选外部服务（`file.oss.enable=true`）。Compose 不创建 MinIO，需通过 `MINIO_ENDPOINT`、`MINIO_ACCESS_KEY` 和 `MINIO_SECRET_KEY` 提供服务连接信息。
 
 ## 使用方式

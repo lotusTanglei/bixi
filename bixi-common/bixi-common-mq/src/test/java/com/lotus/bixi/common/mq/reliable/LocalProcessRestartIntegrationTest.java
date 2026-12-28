@@ -47,9 +47,7 @@ class LocalProcessRestartIntegrationTest {
         manager = new DataSourceTransactionManager(dataSource);
         transaction = new TransactionTemplate(manager);
         jdbc = new JdbcTemplate(dataSource);
-        new ResourceDatabasePopulator(new FileSystemResource(schemaPath("20260921_reliable_outbox.sql")))
-                .execute(dataSource);
-        new ResourceDatabasePopulator(new FileSystemResource(schemaPath("20260921_reliable_inbox.sql")))
+        new ResourceDatabasePopulator(new FileSystemResource(schemaPath("V1__schema.sql")))
                 .execute(dataSource);
         jdbc.execute("CREATE TABLE IF NOT EXISTS local_process_restart_business "
                 + "(event_id CHAR(36) PRIMARY KEY, value INT NOT NULL) ENGINE=InnoDB");

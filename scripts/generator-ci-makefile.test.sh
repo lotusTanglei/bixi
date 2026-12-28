@@ -57,7 +57,6 @@ import_export_line="$(printf '%s\n' "${generator_definition}" | awk '/node --tes
 generator_ui_line="$(printf '%s\n' "${generator_definition}" | awk '/node --test scripts\/test-generator-ui\.mjs/ { print NR; exit }')"
 single_output_line="$(printf '%s\n' "${generator_definition}" | awk '/node --test scripts\/test-generator-output\.mjs/ { print NR; exit }')"
 acceptance_support_line="$(printf '%s\n' "${generator_definition}" | awk '/node --test scripts\/generator-acceptance-support\.test\.mjs/ { print NR; exit }')"
-migration_contract_line="$(printf '%s\n' "${generator_definition}" | awk '/node --test scripts\/test-generator-migration\.test\.mjs/ { print NR; exit }')"
 
 [ -n "${maven_line}" ] || fail 'generator-ci must run the full generator Maven test suite'
 [ -n "${ui_line}" ] || fail 'generator-ci must run the generator UI behavior tests'
@@ -66,7 +65,6 @@ migration_contract_line="$(printf '%s\n' "${generator_definition}" | awk '/node 
 [ -n "${generator_ui_line}" ] || fail 'generator-ci must validate generator mutation and fixed-source UI contracts'
 [ -n "${single_output_line}" ] || fail 'generator-ci must validate generated single-table frontend output'
 [ -n "${acceptance_support_line}" ] || fail 'generator-ci must validate bounded Generator acceptance helpers'
-[ -n "${migration_contract_line}" ] || fail 'generator-ci must validate the generator migration harness contract'
 [ "${maven_line}" -lt "${ui_line}" ] || fail 'Maven tests must run before generator UI tests'
 [ "${maven_line}" -lt "${syntax_line}" ] || fail 'Maven tests must produce fixtures before syntax validation'
 [ "${maven_line}" -lt "${import_export_line}" ] || fail 'Maven tests must produce import/export fixtures before frontend validation'

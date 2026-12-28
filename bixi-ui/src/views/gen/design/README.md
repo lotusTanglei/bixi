@@ -9,7 +9,7 @@
 
 当前处理：
 
-- 菜单 9006（`/gen/design/index`，父菜单 9000）及角色授权已下线：全新库不再播种（`sql/02_data.sql` 已移除对应两行），既有库执行 `sql/migrations/20261227_remove_gen_design_menu.sql`（可重复执行；菜单 ID 被改作他用或仍有子菜单时停止）。原始补丁与背景说明保留在 `.audit/sql-patches/remove_gen_design_menu.sql` / `.md`。
+- 菜单 9006（`/gen/design/index`，父菜单 9000）及角色授权已下线：全新库不再播种（Flyway 的 `sql/migrations/V2__seed.sql` 不含对应两行）。原针对存量库的增量脚本 `remove_gen_design_menu.sql` 已并入 Flyway 基线，不再单独存在；菜单 ID 被改作他用或仍有子菜单的旧库需要人工清理。恢复条件与背景见本目录的 FRONTEND-02 记录。
 - 已删除仅被设计器使用的 API 封装（`useGeneratorVFormApi`、`useGeneratorVFormSfcApi`、`useFormConfSaveApi`、`fetchFormList`、`fetchFormById`、`delFormObj`）以及 `form.vue`。
 - `index.vue` 保留为纯静态下线提示页：旧库尚未清菜单缓存时访问旧路由不会报空白/404，也不发起任何网络请求。
 - 归入 `bixi-ui/tests/gen-design-removed.test.mjs` 的合同测试，禁止前端再引用这些缺失接口或设计器。

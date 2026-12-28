@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const dataSql = await readFile(new URL('../sql/02_data.sql', import.meta.url), 'utf8');
+const dataSql = await readFile(new URL('../sql/migrations/V2__seed.sql', import.meta.url), 'utf8');
 const dictMenuSql = await readFile(new URL('../sql/generated/acceptance_dictAggregate_menu.sql', import.meta.url), 'utf8');
 const paramMenuSql = await readFile(new URL('../sql/generated/acceptance_publicParam_menu.sql', import.meta.url), 'utf8');
-const migrationSql = await readFile(new URL('../sql/migrations/20261005_acceptance_menus.sql', import.meta.url), 'utf8');
 
 const dictMenus = [
 	[7200, null, '/acceptance/dictAggregate/index'],
@@ -52,14 +51,4 @@ test('generated Acceptance menu scripts use the same stable identity contract', 
 		if (path) assert.match(paramMenuSql, new RegExp(`'${path}'`));
 	}
 	assert.doesNotMatch(`${dictMenuSql}\n${paramMenuSql}`, /UUID_SHORT\(\)/);
-});
-
-test('existing database migration is guarded, repeatable, and binds the administrator role', () => {
-	assert.match(migrationSql, /CREATE PROCEDURE bixi_migrate_acceptance_menus_20261005/);
-	assert.match(migrationSql, /DROP PROCEDURE IF EXISTS bixi_migrate_acceptance_menus_20261005/);
-	assert.match(migrationSql, /SIGNAL SQLSTATE '45000'/);
-	assert.match(migrationSql, /sys_role_menu/);
-	for (const [id] of [...dictMenus, ...paramMenus]) {
-		assert.match(migrationSql, new RegExp(`\\b${id}\\b`), `migration is missing menu ${id}`);
-	}
 });
