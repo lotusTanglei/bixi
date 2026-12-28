@@ -121,6 +121,8 @@
 
 当前 UPMS 已固化六个传输无关契约：用户查询、客户端查询、字典查询、公共参数查询、操作日志和 Token 管理。`bixi-auth`、安全组件、日志组件及 UPMS Controller 均通过这些契约协作。
 
+示例域 `demo` 目前仍在 `bixi-upms-biz` 内，**不单独拆分为业务模块**：其中 `demo/leave` 编译期依赖 UPMS owner 的 6 个主源码类与 5 组 `upms*` bean，拆出即触发 `biz-to-biz`；且 cloud 下没有除 `bixi-upms-biz` 之外的合法装配入口。评估证据、三种方案对比与前置条件见 [S4 审计](audits/2026-12-28-s4-demo-extraction.md)。
+
 ### 4.1 架构门禁（`scripts/verify-architecture.sh`）
 
 `make architecture-check` 除校验依赖方向外，还检查以下四条边界，违规直接失败：
