@@ -5,7 +5,8 @@
 1. If `.codegraph/` exists, run `codegraph explore "<question or symbols>"` before text search or broad file reads.
 2. Read `docs/1_ARCHITECTURE.md` before changing module boundaries.
 3. Read `docs/5_AI_DEVELOPMENT.md` for task templates and the definition of done.
-4. Do not edit `docs/.chiwen.state.json`; it is user-maintained generated state.
+4. Read `docs/control/CHANGE-POLICY.md` before changing anything: it defines branch naming, commit trailers, the four-part change package, when to stop and ask, and how to mark unverified work. The feature ledger and evidence index live next to it.
+5. Do not edit `docs/.chiwen.state.json`; it is user-maintained generated state.
 
 ## Project Shape
 

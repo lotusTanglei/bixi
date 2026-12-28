@@ -10,6 +10,7 @@
 | `plans/` | 计划、设计、规范草案；`plans/archive/` 存历史 spec 与实施计划 | 人工 |
 | `audits/` | 审计报告，含文件行号与证据 | 人工 |
 | `evidence/` | 验收证据，`<YYYYMMDD>-<scope>/README.md` | 执行者 |
+| `control/` | 掌控机制：功能台账（生成）、证据索引、变更政策 | 台账由 `scripts/generate-feature-inventory.mjs` 生成；其余人工 |
 | `modules/`、`workflow/`、`security/`、`generator/`、`quartz/`、`notification/` | 各领域设计、进度与运维文档 | 人工 |
 | `0_INDEX.md`、`1_ARCHITECTURE.md`、`2_CAPABILITIES.md`、`5_CHANGELOG.md`、`.chiwen.state.json` | 工具生成的索引与架构快照 | 生成物，不手改；后续按规范清理 |
 | `users/` | 个人空间 | 个人维护，不入库内容见 `.gitignore` |

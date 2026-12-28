@@ -12,7 +12,7 @@
 | 任务项 | 结论 |
 | --- | --- |
 | demo 迁出为 `bixi-module/bixi-demo-biz` | **本轮不迁**。`demo/leave` 编译期依赖 `bixi-upms-biz` 主源码 6 个类 + 5 组 `upms*` owner bean，拆出即 `biz→biz`；cloud 下没有除 `bixi-upms-biz` 之外的合法装配入口，只能新建微服务 `bixi-demo` |
-| 低频 common 模块合并 | 提案已出：`bixi-common-seata` 删（0 消费者、不在 BOM）；`bixi-common-ai` / `bixi-common-workflow` 保留并设观察期；其余保持 |
+| 低频 common 模块合并 | 提案已出：`bixi-common-seata` **保留为能力就绪模块、默认不接入**（2026-12-28 用户决策，替换了初稿的"删除候选"）；`bixi-common-ai` / `bixi-common-workflow` 保留并设观察期；其余保持 |
 | 分支 / trailer / patch | 已按约定提交，未推远端 |
 
 依据用户 S4 第 4 条："如果 demo 迁出导致循环依赖或构建不可验证，停下来给方案，不要硬迁"。两条都成立：`biz-to-biz` 门禁会拒绝（§3.2 反例），且本环境无 `java`/`mvn`/`docker`，模块图与扫描变更无法验证。
@@ -66,7 +66,7 @@ exit=1
 | 文件 | 内容 |
 | --- | --- |
 | `docs/audits/2026-12-28-s4-demo-extraction.md` | demo 迁出可行性审计：盘点、依赖实测、A/B/C 三方案对比、方案 B 的 12 步执行清单与风险、替代动作优先级 |
-| `docs/plans/2026-12-28-common-module-consolidation.md` | common 模块一页提案：14 个模块（含 bom）的规模/消费者/BOM 归属实测表、seata 删除依据、两个单消费者模块的观察期结论、明确"不要合并"的组合 |
+| `docs/plans/2026-12-28-common-module-consolidation.md` | common 模块一页提案：14 个模块（含 bom）的规模/消费者/BOM 归属实测表、seata 的"保留 + 就绪条件"结论、两个单消费者模块的观察期结论、明确"不要合并"的组合 |
 | `docs/1_ARCHITECTURE.md:124` | 在 §4 增加一段：demo 暂不拆分及其原因，指向审计文档，避免后续重复提议 |
 | `docs/plans/2026-12-28-s4-structure.patch` | 本轮主改动补丁 |
 
@@ -84,7 +84,7 @@ exit=1
 | 项 | 原因 |
 | --- | --- |
 | demo 包迁移（任何代码移动） | 见 §2，按 S4 第 4 条停在方案 |
-| `bixi-common-seata` 删除 | 用户明确要求"评估…不执行合并"；本提案只给依据与动作清单 |
+| `bixi-common-seata` 删除 | 用户明确要求"评估…不执行合并"；且 2026-12-28 决策改为**保留为能力就绪模块**，本提案只给就绪条件与维护约定，不删 |
 | `mvn -Pcloud/-Psingle validate\|compile`、`make backend-*-ci` | 环境无 `java` / `mvn` |
 | docker 全栈、`make verify-cloud` / `verify-single` | 环境无 `docker` / `mysql` / `redis` |
 | `make architecture-check` / `make guardrails` | 环境无 `make`；已逐条执行其组成命令（§4） |
@@ -95,5 +95,5 @@ exit=1
 
 1. **方案 B 未被验证**：审计里的 12 步是改动清单，不是已验证步骤。网关 `Path=/admin/demo/**` 的路由顺序、`bixi-demo` 关闭 Flyway 后的迁移顺序、cloud 下的权限来源，都需要能起 docker 全栈的环境才能确认。
 2. **`demo/leave` 是长期耦合债**：它把"UPMS owner 的可靠投递样例"放在 `demo` 命名空间下，让 `demo` 看起来可以整体迁出。建议的下一步（审计 §5 P2）是把它改名/移出 `demo`，但那是纯机械改名 + workflow-biz 两个测试的改动，必须有一次编译验证，本环境做不到。
-3. **`bixi-common-seata` 仍然存在**：本轮不删，`README.md:143`、`docs/1_ARCHITECTURE.md:61,99`、`docs/modules/bixi-common/**` 仍把它描述成可用的分布式事务配置，与实际（0 消费者、不在 BOM、自动配置永不加载）不符。这是**确认的文档失真**，建议在下一个任务单里一并修。
+3. **`bixi-common-seata` 的表述原先失真**：S4 当时 `README.md:143`、`docs/1_ARCHITECTURE.md:61,99`、`docs/modules/bixi-common/**` 把它描述成"可用的分布式事务配置"，与实际（0 消费者、不在 BOM、自动配置不会加载）不符。2026-12-28 决策为**保留 + 默认不接入**，`1_ARCHITECTURE.md` 已标注「能力就绪」，就绪条件与登记位置见 `docs/control/FEATURE-INVENTORY.md` §3 与提案 §2.2；`docs/modules/bixi-common/**` 的旧描述仍待同步（未完成项）。
 4. **示例域没有生产开关**：`demo` 的 4 组端点、4 张表、13 行菜单在任何环境都会装配。是否加 `bixi.demo.enabled`（默认 `true`）是产品决策，本轮未做。

@@ -133,7 +133,7 @@ exit=1
 | 优先级 | 动作 | 收益 | 风险 |
 | --- | --- | --- | --- |
 | P0 | 在 `docs/1_ARCHITECTURE.md` 记录「demo 暂不拆」及其原因（本轮已做） | 防止后续 AI/人重复提议、重复踩门禁 | 无 |
-| P1 | 清理 `bixi-common-seata`（0 消费者、不在 BOM，见 common 模块提案） | 真正减少一个"看着有、实际不可用"的模块 | 低，纯删除 + 文档同步 |
+| P1 | 补齐 `bixi-common-seata` 的"能力就绪"条件（BOM 登记 + 默认关闭 + 条件装配），**不删除**（2026-12-28 用户决策，见 common 模块提案 §2.2） | 消除"看着有、其实是死代码"的误解，同时保住能力资产 | 低，纯 pom/注解 + 文档同步 |
 | P2 | 把 `demo/leave` 从 `demo` 语义里分离（改名为 UPMS owner 工作流样例，如 `com.lotus.bixi.upms.workflow.sample`），`demo` 只保留 `task` | 让"参考实现"只剩一个干净样例，为方案 B 扫清一半障碍 | 中，纯机械改名但影响 workflow-biz 两个测试、`@MapperScan` 串与文档，需一次编译验证 |
 | P3 | 评估给示例域加 `bixi.demo.enabled` 开关（默认 `true`，生产可关） | 不改模块图就能让示例不出现在生产运行态 | 中，需与 acceptance 联动，且用户已要求"不改变 demo 行为"，默认值必须为 `true` |
 

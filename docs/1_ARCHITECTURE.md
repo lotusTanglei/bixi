@@ -58,7 +58,7 @@
 │  ├─ bixi-common-oss        (对象存储)                 │
 │  ├─ bixi-common-mq         (消息队列)                 │
 │  ├─ bixi-common-xss        (XSS 防护)                │
-│  ├─ bixi-common-seata      (分布式事务)               │
+│  ├─ bixi-common-seata      (分布式事务·能力就绪)       │
 │  ├─ bixi-common-ai         (AI 公共配置)              │
 │  ├─ bixi-common-workflow   (工作流公共配置)            │
 │  └─ bixi-common-bom        (依赖版本管理)             │
@@ -96,7 +96,7 @@
 | 基础设施层 | `bixi-common/bixi-common-oss/` | 对象存储（兼容 AWS S3 协议）封装 |
 | 基础设施层 | `bixi-common/bixi-common-mq/` | 消息队列公共配置 |
 | 基础设施层 | `bixi-common/bixi-common-xss/` | XSS 防护过滤器和 JSON 反序列化清洗 |
-| 基础设施层 | `bixi-common/bixi-common-seata/` | Seata 分布式事务配置 |
+| 基础设施层 | `bixi-common/bixi-common-seata/` | Seata 分布式事务配置；**能力就绪模块，默认不接入**（无消费者，接入前须满足 `docs/control/FEATURE-INVENTORY.md` §3 的就绪条件） |
 | 基础设施层 | `bixi-common/bixi-common-ai/` | Spring AI Alibaba 公共配置 |
 | 基础设施层 | `bixi-common/bixi-common-workflow/` | Flowable 工作流公共配置和工具类 |
 | 基础设施层 | `bixi-common/bixi-common-bom/` | Maven BOM，统一管理所有第三方依赖版本 |

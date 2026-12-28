@@ -33,6 +33,7 @@ guardrails:
     - node scripts/check-permission-consistency.mjs
     - node scripts/check-menu-pages.mjs
     - node scripts/check-schema-docs.mjs
+    - node scripts/generate-feature-inventory.mjs --check
 
 test_backend_cloud:
   stage: test

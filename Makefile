@@ -106,6 +106,7 @@ guardrails:
 	node ./scripts/check-permission-consistency.mjs
 	node ./scripts/check-menu-pages.mjs
 	node ./scripts/check-schema-docs.mjs
+	node ./scripts/generate-feature-inventory.mjs --check
 	node --test scripts/acceptance-controller-contract.test.mjs scripts/acceptance-menu-contract.test.mjs scripts/acceptance-isolation.test.mjs
 
 local-test-preflight-static-test:

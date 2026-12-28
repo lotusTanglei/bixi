@@ -20,31 +20,38 @@
 | `bixi-common-datasource` | 9 | 451 | 5 | 是 | 是 | 保留 |
 | `bixi-common-swagger` | 5 | 278 | 6 | 是 | 是 | 保留 |
 | `bixi-common-ai` | 5 | 236 | 1（ai-biz） | 是 | 是 | 保留（观察） |
-| `bixi-common-seata` | 1 | 18 | **0** | **否** | 是（永不被加载） | **删除候选（P0）** |
+| `bixi-common-seata` | 1 | 18 | **0** | **否** | 是（未接入，永不加载） | **保留（能力就绪，默认关闭）** |
 | `bixi-common-bom` | 0 | 0 | 1（根 pom import） | — | — | 保留 |
 
-## 2. 唯一的确定性结论：`bixi-common-seata` 应当删除
+## 2. `bixi-common-seata`：保留为能力就绪模块，默认关闭
 
-证据：
+**决策（用户 2026-12-28 拍板）**：不删除。它被保留为"分布式事务能力已就绪、产品默认不接入"的模块，按本文 §2.2 的就绪条件维护。
 
-- **零消费者**：全仓 `grep -rn '<artifactId>bixi-common-seata</artifactId>' --include=pom.xml` 只命中它自己的 `pom.xml` 与 `bixi-common/pom.xml` 的 `<modules>`。
-- **不在 BOM 里**：`bixi-common/bixi-common-bom/pom.xml` 的 `dependencyManagement` 列出 core/datasource/log/mybatis/oss/security/feign/swagger/xss/mq/ai/workflow，**没有 seata**。也就是说任何模块想用它都必须自己写死版本，实际上等于不可用。
-- **自动配置永远不会生效**：`bixi-common-seata/src/main/resources/META-INF/spring/...AutoConfiguration.imports` 声明了 `SeataAutoConfiguration`，但没有人依赖这个 jar，`spring.factories` 机制不会加载它。
-- **18 行代码 + 1 份 `seata-config.yml`（内含 `bixi-seata:8091` 地址与 `bixi_tx_group`）**：既不参与运行，也不参与构建产物，纯粹是"文档里看着有分布式事务"的装饰。
-- 它把 `spring-cloud-starter-alibaba-seata` 留在 reactor 里参与依赖解析，增加构建面但不提供服务。
+### 2.1 当前事实（保留的前提，必须如实记录）
 
-删除需要同步的位置（4 处文档 + 2 处 pom）：
+- **零消费者**：全仓 `grep -rn '<artifactId>bixi-common-seata</artifactId>' --include=pom.xml` 只命中它自己的 `pom.xml` 与 `bixi-common/pom.xml` 的 `<modules>`。因此**当前等价于默认关闭**：没有任何应用类路径上有这个 jar。
+- **不在 BOM 里**：`bixi-common/bixi-common-bom/pom.xml` 的 `dependencyManagement` 没有 seata 条目。这是就绪条件之一（见 §2.2 第 ①）。
+- **自动配置只在该 jar 进入类路径时生效**：`SeataAutoConfiguration` 通过 `AutoConfiguration.imports` 注册，当前不会被加载；`seata-config.yml` 里 `seata.enabled: true` 也只在模块被依赖时才起作用——这正是 §2.2 第 ② 要修的隐患。
+- **`spring-cloud-starter-alibaba-seata` 仍参与 reactor 构建**：只增加构建面，不影响任何应用运行。
 
-| 位置 | 说明 |
-| --- | --- |
-| `bixi-common/pom.xml:25` | `<module>bixi-common-seata</module>` |
-| `bixi-common/bixi-common-seata/` | 整个目录（含 `seata-config.yml`） |
-| `README.md:143` | 模块树里标注"Seata 公共配置（可选）" |
-| `docs/1_ARCHITECTURE.md:61` | 分层图 |
-| `docs/1_ARCHITECTURE.md:99` | 模块职责映射表 |
-| `docs/modules/bixi-common/README.md:19`、`docs/modules/bixi-common/bixi-common-seata/README.md` | 模块文档 |
+### 2.2 就绪条件（满足后才允许接入产品）
 
-替代建议：若将来真的需要分布式事务，按当时的 Seata 版本与 Spring Boot 3.4 的兼容性重建，并**先在 BOM 里登记版本**；不要保留一个不可用的半成品。
+| # | 条件 | 现状 | 验收方式 |
+| --- | --- | --- | --- |
+| ① | 在 `bixi-common-bom` 登记 `bixi-common-seata` 与 `seata.version` | 未登记（`seata.version` 有，模块条目没有） | `grep bixi-common-seata bixi-common/bixi-common-bom/pom.xml` 有命中 |
+| ② | 默认关闭：`seata.enabled` 改为 `false`，并给 `SeataAutoConfiguration` 加 `@ConditionalOnProperty(prefix="seata", name="enabled", havingValue="true")` | 当前 `seata.enabled: true`，自动配置无条件 | 引入依赖后启动，日志无 Seata 客户端、`/actuator/health` 不受影响 |
+| ③ | 与当前 Spring Boot 3.4 / Spring Cloud 2024 的客户端兼容性实测 | 未验证 | 按官方兼容矩阵升级客户端并留启动日志 |
+| ④ | 至少一个跨服务事务用例（cloud 双服务 + TC）通过并留证据 | 无 | `docs/evidence/<scope>/README.md` + `docs/control/EVIDENCE-INDEX.md` 索引行 |
+
+在上表全部打勾之前：**不接入任何部署入口、不在 `bixi-common-bom` 之外引用、不在文档里宣称"支持分布式事务"**。
+
+### 2.3 为什么保留而不是删除
+
+1. 用户的判断优先：Seata 是既有能力资产，删掉等于放弃"分布式事务"这条路，重建成本高于保留成本。
+2. 保留成本可控：它不进入任何应用类路径，不改变启动时间、依赖树与体检结果；构建期只多一次 jar 打包。
+3. 台账可见：`docs/control/FEATURE-INVENTORY.md` §3「能力就绪模块」已登记它的状态、默认行为与就绪条件，避免"看着有、其实是死代码"的误解。
+
+维护动作：任何关于 Seata 的改动（升级、接入、开关）都必须先更新 §2.2 表格与本条台账，再动代码。
 
 ## 3. 两个"只有 1 个消费者"的模块：建议保留，设观察期
 
@@ -68,9 +75,9 @@
 
 ## 5. 建议执行顺序
 
-1. **P0**：删除 `bixi-common-seata`（+ 同步 6 处文档/pom），`make architecture-check` 与 `make backend-cloud-ci` / `backend-single-ci` 复验。
+1. **P0（已决策，待落地）**：`bixi-common-seata` 保留，但按 §2.2 补齐"能力就绪"条件——先在 BOM 登记、再把默认值改为关闭并加条件装配。**不做删除**。
 2. **P1**：`bixi-common-ai` / `bixi-common-workflow` 设 6 个月观察期，写进 `docs/3_ROADMAP.md`，到期按消费者数量决定合并。
-3. **不做**：其余 11 个模块维持现状。模块数量不是问题，**"有模块但没人用、也没在 BOM 里"才是问题**，当前只有 seata 属于这一类。
+3. **不做**：其余 11 个模块维持现状。模块数量不是问题；问题只有两类——**"有模块但没人用、也没在 BOM 里"**（seata，按 §2 处理）与**"单消费者但承担依赖隔离"**（ai/workflow，观察期处理）。
 
 ## 6. 复现命令
 
@@ -81,6 +88,6 @@ for d in bixi-common/*/; do m=$(basename "$d"); \
   users=$(grep -rl "<artifactId>$m</artifactId>" --include=pom.xml . | grep -v "^./$d" | grep -v bixi-common-bom | wc -l); \
   printf '%-24s loc=%-6s consumers=%s\n' "$m" "$loc" "$users"; done
 
-# 确认 seata 不在 BOM
-grep -c 'bixi-common-seata' bixi-common/bixi-common-bom/pom.xml   # 期望 0
+# 确认 seata 仍未登记到 BOM（就绪条件 ① 未满足时为 0）
+grep -c 'bixi-common-seata' bixi-common/bixi-common-bom/pom.xml
 ```
