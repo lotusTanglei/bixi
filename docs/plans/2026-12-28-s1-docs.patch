@@ -1,0 +1,1840 @@
+From aeb94125fc1862a602470e00a0e25213580def31 Mon Sep 17 00:00:00 2001
+From: traeagent <traeagent@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 17:53:15 +0800
+Subject: [PATCH] docs(structure): move docs tree to docs/ (S1 partial)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+Why: 规范 S1 的文档部分落地，统一文档根为 docs/，旧 .docs/ 与 bixi-project-documents/ 文档部分消失。
+Scope: .docs/** -> docs/**（原结构）；plans/validation/tools/superpowers 搬迁；docs/{adr,audits,evidence} 占位；README/AGENTS/CONTRIBUTING/CLAUDE/.gitignore/.gitattributes/.dockerignore 与 12 个脚本路径前缀修正。
+Not moved: bixi-project-documents/sql 保持原位（被生成器配置、pom 与 17 个测试引用），按计划单独一轮迁移；未改生成器、pom、Java 测试。
+Verify: validate-skills 0；stage3 decision/observability 0；workflow-process-restart 7/7；validate-skills.test 21/21；test-generator-ui 6/6；旧路径 grep 仅存于 archive 与历史 patch。
+Not run: make doctor / runtime-config-check / 双模构建，环境无 make、JDK、Maven、Docker。
+
+AI-Assisted: true
+Reviewed-By: pending
+Evidence: docs/evidence/20261228-s1-docs/
+---
+ .dockerignore                                 |  2 +-
+ .gitattributes                                |  4 +-
+ .gitignore                                    |  4 +-
+ AGENTS.md                                     |  6 +--
+ CLAUDE.md                                     |  2 +-
+ CONTRIBUTING.md                               |  6 ++-
+ README.md                                     | 20 ++++----
+ bixi-project-documents/README.md              | 18 -------
+ .../sql/migrations/README.md                  |  2 +-
+ {.docs => docs}/.chiwen.state.json            |  8 ++--
+ {.docs => docs}/0_INDEX.md                    |  0
+ {.docs => docs}/1_ARCHITECTURE.md             |  0
+ {.docs => docs}/2_CAPABILITIES.md             |  0
+ {.docs => docs}/3_ROADMAP.md                  |  0
+ {.docs => docs}/4_DECISIONS.md                |  0
+ {.docs => docs}/5_AI_DEVELOPMENT.md           |  0
+ {.docs => docs}/5_CHANGELOG.md                |  0
+ {.docs => docs}/6_RELEASE_BASELINE.md         |  0
+ {.docs => docs}/7_MAIN_INTEGRATION.md         |  0
+ {.docs => docs}/BLACKBOX_TEST_PLAN.md         |  0
+ {.docs => docs}/COMPATIBILITY_MATRIX.md       |  0
+ {.docs => docs}/EXTENSION_DECISION_GATE.md    |  0
+ {.docs => docs}/PHASE_1B_DESIGN.md            |  0
+ {.docs => docs}/PROJECT_STATUS.md             |  2 +-
+ docs/README.md                                | 27 +++++++++++
+ {.docs => docs}/RELEASE_1_0_0_LEDGER.md       |  0
+ docs/adr/README.md                            | 43 +++++++++++++++++
+ .../audits}/completion-report.md              |  0
+ .../audits}/database-contract-audit.md        |  0
+ docs/evidence/20261228-s1-docs/README.md      | 47 +++++++++++++++++++
+ docs/evidence/README.md                       | 19 ++++++++
+ .../generator/EVIDENCE-DISABLED-RUNTIME.md    |  0
+ {.docs => docs}/generator/EVIDENCE-STAGE2.md  |  2 +-
+ .../generator/FIXED-SOURCE-UPDATES.md         |  0
+ {.docs => docs}/generator/PLAN-STAGE2.md      |  2 +-
+ .../generator/TEMPLATE_CONTRIBUTIONS.md       |  0
+ .../template-update-manifest.json.template    |  0
+ {.docs => docs}/modules/bixi-auth/README.md   |  0
+ {.docs => docs}/modules/bixi-common/README.md |  0
+ .../bixi-common/bixi-common-ai/README.md      |  0
+ .../bixi-common/bixi-common-bom/README.md     |  0
+ .../bixi-common/bixi-common-core/README.md    |  0
+ .../bixi-common-datasource/README.md          |  0
+ .../bixi-common/bixi-common-feign/README.md   |  0
+ .../bixi-common/bixi-common-log/README.md     |  0
+ .../bixi-common/bixi-common-mq/README.md      |  0
+ .../bixi-common/bixi-common-mybatis/README.md |  0
+ .../bixi-common/bixi-common-oss/README.md     |  0
+ .../bixi-common/bixi-common-seata/README.md   |  0
+ .../bixi-common-security/README.md            |  0
+ .../bixi-common/bixi-common-swagger/README.md |  0
+ .../bixi-common-workflow/README.md            |  0
+ .../bixi-common/bixi-common-xss/README.md     |  0
+ .../modules/bixi-gateway/README.md            |  0
+ {.docs => docs}/modules/bixi-module/README.md |  0
+ .../modules/bixi-module/bixi-ai-api/README.md |  0
+ .../modules/bixi-module/bixi-ai-biz/README.md |  0
+ .../bixi-module/bixi-generator/README.md      |  0
+ .../bixi-module/bixi-monitor/README.md        |  0
+ .../modules/bixi-module/bixi-quartz/README.md |  0
+ .../bixi-module/bixi-upms-api/README.md       |  0
+ .../bixi-module/bixi-upms-biz/README.md       |  2 +-
+ .../bixi-module/bixi-workflow-api/README.md   |  0
+ .../bixi-module/bixi-workflow-biz/README.md   |  0
+ .../modules/bixi-project-documents/README.md  |  0
+ .../bixi-project-documents/sql/README.md      |  0
+ {.docs => docs}/modules/bixi-single/README.md |  0
+ {.docs => docs}/modules/bixi-ui/README.md     |  0
+ .../modules/bixi-ui/public/README.md          |  0
+ {.docs => docs}/modules/bixi-ui/src/README.md |  0
+ .../modules/bixi-ui/src/assets/README.md      |  0
+ .../modules/bixi-ui/src/components/README.md  |  0
+ .../modules/bixi-ui/src/directive/README.md   |  0
+ .../modules/bixi-ui/src/hooks/README.md       |  0
+ .../modules/bixi-ui/src/i18n/README.md        |  0
+ .../modules/bixi-ui/src/layout/README.md      |  0
+ .../modules/bixi-ui/src/router/README.md      |  0
+ .../modules/bixi-ui/src/stores/README.md      |  0
+ .../modules/bixi-ui/src/theme/README.md       |  0
+ .../modules/bixi-ui/src/types/README.md       |  0
+ .../modules/bixi-ui/src/utils/README.md       |  0
+ .../notification/A4-RECEIPT-ARCHIVE.md        |  0
+ {.docs => docs}/notification/A4-evidence.json |  0
+ {.docs => docs}/notification/A4-gap-ledger.md |  4 +-
+ .../notification/PROVIDER_CONTRACT.md         |  0
+ .../2026-07-03-bixi-completion-validation.md  | 14 +++---
+ ...oding-and-documentation-standards-draft.md | 34 +++++++-------
+ .../plans/2026-12-28-s0-cleanup.patch         |  0
+ .../plans/2026-12-28-snippet-templates.md     |  0
+ .../2026-07-30-dynamictp-implementation.md    |  0
+ .../2026-08-16-bixi-favicon-exploration.md    |  0
+ .../2026-09-21-bixi-skills-implementation.md  |  0
+ .../plans/2026-09-21-main-integration.md      |  0
+ .../specs/2026-07-30-dynamictp-design.md      |  0
+ .../specs/2026-08-14-bixi-favicon-design.md   |  0
+ .../specs/2026-08-16-readme-refresh-design.md |  0
+ .../specs/2026-09-21-bixi-skills-design.md    |  0
+ .../specs/2026-10-14-stable-release-design.md |  0
+ {.docs => docs}/quartz/EVIDENCE-STAGE2.md     |  0
+ .../BROWSER_AUTH_SECRET_2026-10-14.md         |  0
+ {.docs => docs}/security/PROGRESS.md          |  2 +-
+ {.docs => docs}/security/SESSION_PLAN.md      |  2 +-
+ .../users/@\345\224\220\347\243\212/cache.md" |  0
+ .../workflow/CONTINUATION-PROMPT.md           |  4 +-
+ {.docs => docs}/workflow/DESIGN.md            |  0
+ {.docs => docs}/workflow/EVIDENCE-1A.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-1B.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-1C.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-2A.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-2B.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-2C.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-2E.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-2F.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-2G.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-3A.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-3B.md       |  0
+ {.docs => docs}/workflow/EVIDENCE-4F.md       |  0
+ ...ENCE-C-AI-EMBEDDING-PROVIDER-20260927.json |  0
+ .../EVIDENCE-C-AI-PROVIDER-20260927.json      |  0
+ .../workflow/EVIDENCE-C-BLACKBOX.md           |  0
+ ...VIDENCE-C-SSE-MULTI-INSTANCE-20260927.json |  0
+ .../workflow/EVIDENCE-CLOUD-AI-HTTP.json      |  0
+ ...CE-CLOUD-AI-TENANT-ISOLATION-20260927.json |  0
+ .../workflow/EVIDENCE-CLOUD-NOTICE-SSE.json   |  0
+ .../EVIDENCE-CLOUD-RESTART-20260927.json      |  0
+ ...DENCE-CLOUD-TENANT-ISOLATION-20260927.json |  0
+ .../workflow/EVIDENCE-NOTICE-DELIVERY.md      |  0
+ .../EVIDENCE-PHASE2-MIGRATION-20260927.md     |  0
+ ...INGLE-GENERATOR-PARENT-CHILD-20260927.json |  0
+ {.docs => docs}/workflow/EVIDENCE-STAGE1.md   |  0
+ {.docs => docs}/workflow/LEAVE_STAGE1.md      |  0
+ {.docs => docs}/workflow/OPERATIONS.md        |  2 +-
+ {.docs => docs}/workflow/PLAN-1A.md           |  0
+ {.docs => docs}/workflow/PLAN-1B-1D.md        |  0
+ {.docs => docs}/workflow/PLAN-1C-1F.md        |  2 +-
+ {.docs => docs}/workflow/PLAN-CUTOVER.md      |  0
+ {.docs => docs}/workflow/PLAN-INBOX.md        |  0
+ .../workflow/PLAN-RABBIT-RECEIVER.md          |  0
+ {.docs => docs}/workflow/PLAN-STAGE2.md       |  6 +--
+ {.docs => docs}/workflow/PLAN-STAGE3.md       |  0
+ {.docs => docs}/workflow/PLAN-STAGE4.md       |  0
+ {.docs => docs}/workflow/PROGRESS.md          |  2 +-
+ {.docs => docs}/workflow/REQUEST.md           |  0
+ .../tools => scripts}/start-tools.sh          |  0
+ scripts/test-generator-ui.mjs                 |  4 +-
+ scripts/test-stage3-decision-contract.sh      |  4 +-
+ scripts/test-stage3-observability-contract.sh |  4 +-
+ .../test-workflow-process-restart.test.mjs    |  2 +-
+ scripts/validate-skills.mjs                   |  4 +-
+ scripts/validate-skills.test.mjs              |  4 +-
+ scripts/verify-runtime-config.sh              | 10 ++--
+ skills/README.md                              |  2 +-
+ skills/bixi-architecture/SKILL.md             |  8 ++--
+ skills/bixi-context/SKILL.md                  |  8 ++--
+ skills/bixi-debug/SKILL.md                    |  8 ++--
+ skills/bixi-feature/SKILL.md                  |  8 ++--
+ skills/bixi-verify/SKILL.md                   | 10 ++--
+ skills/evals/README.md                        |  2 +-
+ test-evidence/maintenance-20261111/README.md  |  2 +-
+ test-evidence/s0-cleanup-20261228/README.md   |  8 ++--
+ 160 files changed, 248 insertions(+), 128 deletions(-)
+ delete mode 100644 bixi-project-documents/README.md
+ rename {.docs => docs}/.chiwen.state.json (82%)
+ rename {.docs => docs}/0_INDEX.md (100%)
+ rename {.docs => docs}/1_ARCHITECTURE.md (100%)
+ rename {.docs => docs}/2_CAPABILITIES.md (100%)
+ rename {.docs => docs}/3_ROADMAP.md (100%)
+ rename {.docs => docs}/4_DECISIONS.md (100%)
+ rename {.docs => docs}/5_AI_DEVELOPMENT.md (100%)
+ rename {.docs => docs}/5_CHANGELOG.md (100%)
+ rename {.docs => docs}/6_RELEASE_BASELINE.md (100%)
+ rename {.docs => docs}/7_MAIN_INTEGRATION.md (100%)
+ rename {.docs => docs}/BLACKBOX_TEST_PLAN.md (100%)
+ rename {.docs => docs}/COMPATIBILITY_MATRIX.md (100%)
+ rename {.docs => docs}/EXTENSION_DECISION_GATE.md (100%)
+ rename {.docs => docs}/PHASE_1B_DESIGN.md (100%)
+ rename {.docs => docs}/PROJECT_STATUS.md (99%)
+ create mode 100644 docs/README.md
+ rename {.docs => docs}/RELEASE_1_0_0_LEDGER.md (100%)
+ create mode 100644 docs/adr/README.md
+ rename {bixi-project-documents/validation => docs/audits}/completion-report.md (100%)
+ rename {bixi-project-documents/validation => docs/audits}/database-contract-audit.md (100%)
+ create mode 100644 docs/evidence/20261228-s1-docs/README.md
+ create mode 100644 docs/evidence/README.md
+ rename {.docs => docs}/generator/EVIDENCE-DISABLED-RUNTIME.md (100%)
+ rename {.docs => docs}/generator/EVIDENCE-STAGE2.md (99%)
+ rename {.docs => docs}/generator/FIXED-SOURCE-UPDATES.md (100%)
+ rename {.docs => docs}/generator/PLAN-STAGE2.md (98%)
+ rename {.docs => docs}/generator/TEMPLATE_CONTRIBUTIONS.md (100%)
+ rename {.docs => docs}/generator/examples/template-update-manifest.json.template (100%)
+ rename {.docs => docs}/modules/bixi-auth/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-ai/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-bom/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-core/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-datasource/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-feign/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-log/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-mq/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-mybatis/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-oss/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-seata/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-security/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-swagger/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-workflow/README.md (100%)
+ rename {.docs => docs}/modules/bixi-common/bixi-common-xss/README.md (100%)
+ rename {.docs => docs}/modules/bixi-gateway/README.md (100%)
+ rename {.docs => docs}/modules/bixi-module/README.md (100%)
+ rename {.docs => docs}/modules/bixi-module/bixi-ai-api/README.md (100%)
+ rename {.docs => docs}/modules/bixi-module/bixi-ai-biz/README.md (100%)
+ rename {.docs => docs}/modules/bixi-module/bixi-generator/README.md (100%)
+ rename {.docs => docs}/modules/bixi-module/bixi-monitor/README.md (100%)
+ rename {.docs => docs}/modules/bixi-module/bixi-quartz/README.md (100%)
+ rename {.docs => docs}/modules/bixi-module/bixi-upms-api/README.md (100%)
+ rename {.docs => docs}/modules/bixi-module/bixi-upms-biz/README.md (98%)
+ rename {.docs => docs}/modules/bixi-module/bixi-workflow-api/README.md (100%)
+ rename {.docs => docs}/modules/bixi-module/bixi-workflow-biz/README.md (100%)
+ rename {.docs => docs}/modules/bixi-project-documents/README.md (100%)
+ rename {.docs => docs}/modules/bixi-project-documents/sql/README.md (100%)
+ rename {.docs => docs}/modules/bixi-single/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/public/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/assets/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/components/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/directive/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/hooks/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/i18n/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/layout/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/router/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/stores/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/theme/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/types/README.md (100%)
+ rename {.docs => docs}/modules/bixi-ui/src/utils/README.md (100%)
+ rename {.docs => docs}/notification/A4-RECEIPT-ARCHIVE.md (100%)
+ rename {.docs => docs}/notification/A4-evidence.json (100%)
+ rename {.docs => docs}/notification/A4-gap-ledger.md (96%)
+ rename {.docs => docs}/notification/PROVIDER_CONTRACT.md (100%)
+ rename {bixi-project-documents => docs}/plans/2026-07-03-bixi-completion-validation.md (97%)
+ rename {bixi-project-documents => docs}/plans/2026-12-28-coding-and-documentation-standards-draft.md (91%)
+ rename {bixi-project-documents => docs}/plans/2026-12-28-s0-cleanup.patch (100%)
+ rename {bixi-project-documents => docs}/plans/2026-12-28-snippet-templates.md (100%)
+ rename docs/{superpowers => plans/archive}/plans/2026-07-30-dynamictp-implementation.md (100%)
+ rename docs/{superpowers => plans/archive}/plans/2026-08-16-bixi-favicon-exploration.md (100%)
+ rename docs/{superpowers => plans/archive}/plans/2026-09-21-bixi-skills-implementation.md (100%)
+ rename docs/{superpowers => plans/archive}/plans/2026-09-21-main-integration.md (100%)
+ rename docs/{superpowers => plans/archive}/specs/2026-07-30-dynamictp-design.md (100%)
+ rename docs/{superpowers => plans/archive}/specs/2026-08-14-bixi-favicon-design.md (100%)
+ rename docs/{superpowers => plans/archive}/specs/2026-08-16-readme-refresh-design.md (100%)
+ rename docs/{superpowers => plans/archive}/specs/2026-09-21-bixi-skills-design.md (100%)
+ rename docs/{superpowers => plans/archive}/specs/2026-10-14-stable-release-design.md (100%)
+ rename {.docs => docs}/quartz/EVIDENCE-STAGE2.md (100%)
+ rename {.docs => docs}/security/BROWSER_AUTH_SECRET_2026-10-14.md (100%)
+ rename {.docs => docs}/security/PROGRESS.md (99%)
+ rename {.docs => docs}/security/SESSION_PLAN.md (99%)
+ rename ".docs/users/@\345\224\220\347\243\212/cache.md" => "docs/users/@\345\224\220\347\243\212/cache.md" (100%)
+ rename {.docs => docs}/workflow/CONTINUATION-PROMPT.md (99%)
+ rename {.docs => docs}/workflow/DESIGN.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-1A.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-1B.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-1C.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-2A.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-2B.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-2C.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-2E.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-2F.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-2G.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-3A.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-3B.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-4F.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-C-AI-EMBEDDING-PROVIDER-20260927.json (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-C-AI-PROVIDER-20260927.json (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-C-BLACKBOX.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-C-SSE-MULTI-INSTANCE-20260927.json (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-CLOUD-AI-HTTP.json (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-CLOUD-AI-TENANT-ISOLATION-20260927.json (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-CLOUD-NOTICE-SSE.json (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-CLOUD-RESTART-20260927.json (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-CLOUD-TENANT-ISOLATION-20260927.json (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-NOTICE-DELIVERY.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-PHASE2-MIGRATION-20260927.md (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-SINGLE-GENERATOR-PARENT-CHILD-20260927.json (100%)
+ rename {.docs => docs}/workflow/EVIDENCE-STAGE1.md (100%)
+ rename {.docs => docs}/workflow/LEAVE_STAGE1.md (100%)
+ rename {.docs => docs}/workflow/OPERATIONS.md (99%)
+ rename {.docs => docs}/workflow/PLAN-1A.md (100%)
+ rename {.docs => docs}/workflow/PLAN-1B-1D.md (100%)
+ rename {.docs => docs}/workflow/PLAN-1C-1F.md (99%)
+ rename {.docs => docs}/workflow/PLAN-CUTOVER.md (100%)
+ rename {.docs => docs}/workflow/PLAN-INBOX.md (100%)
+ rename {.docs => docs}/workflow/PLAN-RABBIT-RECEIVER.md (100%)
+ rename {.docs => docs}/workflow/PLAN-STAGE2.md (99%)
+ rename {.docs => docs}/workflow/PLAN-STAGE3.md (100%)
+ rename {.docs => docs}/workflow/PLAN-STAGE4.md (100%)
+ rename {.docs => docs}/workflow/PROGRESS.md (99%)
+ rename {.docs => docs}/workflow/REQUEST.md (100%)
+ rename {bixi-project-documents/tools => scripts}/start-tools.sh (100%)
+
+diff --git a/.dockerignore b/.dockerignore
+index 8021036..86087a8 100644
+--- a/.dockerignore
++++ b/.dockerignore
+@@ -1,7 +1,7 @@
+ .git
+ .codegraph
+ .idea
+-.docs/.chiwen.state.json
++docs/.chiwen.state.json
+ **/target
+ bixi-ui/node_modules
+ bixi-ui/dist
+diff --git a/.gitattributes b/.gitattributes
+index b8ee895..5f018dd 100644
+--- a/.gitattributes
++++ b/.gitattributes
+@@ -1,2 +1,2 @@
+-.docs/2_CAPABILITIES.md merge=union
+-.docs/5_CHANGELOG.md merge=union
++docs/2_CAPABILITIES.md merge=union
++docs/5_CHANGELOG.md merge=union
+diff --git a/.gitignore b/.gitignore
+index 9948ebd..cab2b35 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -131,8 +131,8 @@ help.md
+ .trae/
+ .tmp/
+ .claude/
+-docs/
+-.docs/users/*/notepad.md
++# docs/ 是仓库文档根，必须被跟踪；只忽略个人笔记
++docs/users/*/notepad.md
+ 
+ # Python verification helpers
+ __pycache__/
+diff --git a/AGENTS.md b/AGENTS.md
+index d0a6bfb..102e3c5 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -3,9 +3,9 @@
+ ## Start Here
+ 
+ 1. If `.codegraph/` exists, run `codegraph explore "<question or symbols>"` before text search or broad file reads.
+-2. Read `.docs/1_ARCHITECTURE.md` before changing module boundaries.
+-3. Read `.docs/5_AI_DEVELOPMENT.md` for task templates and the definition of done.
+-4. Do not edit `.docs/.chiwen.state.json`; it is user-maintained generated state.
++2. Read `docs/1_ARCHITECTURE.md` before changing module boundaries.
++3. Read `docs/5_AI_DEVELOPMENT.md` for task templates and the definition of done.
++4. Do not edit `docs/.chiwen.state.json`; it is user-maintained generated state.
+ 
+ ## Project Shape
+ 
+diff --git a/CLAUDE.md b/CLAUDE.md
+index 676caca..7bed481 100644
+--- a/CLAUDE.md
++++ b/CLAUDE.md
+@@ -22,4 +22,4 @@ make verify-cloud
+ make verify-single
+ ```
+ 
+-Use `codegraph explore` first when `.codegraph/` exists. Never edit `.docs/.chiwen.state.json` or commit `.env` and generated credentials.
++Use `codegraph explore` first when `.codegraph/` exists. Never edit `docs/.chiwen.state.json` or commit `.env` and generated credentials.
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index e0ade3e..8a821d8 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -1,8 +1,8 @@
+ # 贡献指南（CONTRIBUTING）
+ 
+-> 人读入口。机器契约见 [AGENTS.md](AGENTS.md)；完整规范见 [《bixi 编码与文档留存规范（最终版）》](bixi-project-documents/plans/2026-12-28-coding-and-documentation-standards-draft.md)。
++> 人读入口。机器契约见 [AGENTS.md](AGENTS.md)；完整规范见 [《bixi 编码与文档留存规范（最终版）》](docs/plans/2026-12-28-coding-and-documentation-standards-draft.md)。
+ >
+-> S1 目录重构后，规范正文迁至 [`docs/plans/`](docs/)，文档树统一为 [`docs/`](docs/)（`adr / plans / audits / evidence`），SQL 统一到 `sql/migrations/`。在 S1 完成前，本文链接仍指向当前位置。
++> 文档树已统一为 [`docs/`](docs/)（`adr / plans / audits / evidence` 等）。SQL 暂留 `bixi-project-documents/sql/`，按规范第 5 节 S2 单独迁到根 `sql/` 并由 Flyway 接管。
+ 
+ ## 1. 先读什么
+ 
+@@ -44,6 +44,8 @@
+ 
+ ### SQL / Flyway
+ 
++> 现状：SQL 仍在 `bixi-project-documents/sql/`，Flyway 尚未接入；以下条款在 S2 落地后生效，落地前严禁对已有数据的库重放 `01_schema.sql`。
++
+ - 唯一手写目录 `sql/migrations/`，命名 `V<n>__<snake_case>.sql`，序号连续不复用（2.6.1–2.6.2）。
+ - 只前滚，不改已执行版本；回滚靠备份或新增修复版本（2.6.3）。
+ - 单一执行者：cloud 仅 `bixi-upms`，single 由 `bixi-single`，其余服务关闭 Flyway（2.6.5）。
+diff --git a/README.md b/README.md
+index 505e881..43446a3 100644
+--- a/README.md
++++ b/README.md
+@@ -19,7 +19,7 @@ Java 17 · Spring Boot 3 · Vue 3 · cloud / single 双模式
+ 
+ Bixi（碧玺）是一套面向企业后台和 SaaS 场景的前后端开发脚手架，后端基于 Java 17、Spring Boot 3.4、Spring Cloud Alibaba 构建，前端基于 Vue 3、TypeScript 和 Vite 构建。
+ 
+-当前维护范围（2026-11-11，文档声明）：完善既有能力、回归验证和证据绑定；**发行暂不处理**。当前维护结果见[项目状态总账](.docs/PROJECT_STATUS.md)，历史本机预验证不能代替当前提交或四环境发行证据。
++当前维护范围（2026-11-11，文档声明）：完善既有能力、回归验证和证据绑定；**发行暂不处理**。当前维护结果见[项目状态总账](docs/PROJECT_STATUS.md)，历史本机预验证不能代替当前提交或四环境发行证据。
+ 
+ 项目支持两种部署形态：
+ 
+@@ -64,7 +64,7 @@ Bixi（碧玺）是一套面向企业后台和 SaaS 场景的前后端开发脚
+ - `bixi-quartz`：定时任务
+ - `bixi-workflow-biz`：工作流，默认关闭，通过 `workflow.enabled=true` 按需启用
+ 
+-`bixi-ai-biz` 在 cloud 中作为独立服务运行，是否启动由 `AI_ENABLED` 控制；single 复用同一业务实现，`AI_ENABLED` 默认值为 `false`，设置为 `true` 后按需装配。Monitor 仍保持独立运行。Workflow 在 single 中复用已聚合的同一业务实现，在 cloud 中作为独立服务运行；启停配置和当前交付边界见[工作流运行说明](.docs/workflow/OPERATIONS.md)。
++`bixi-ai-biz` 在 cloud 中作为独立服务运行，是否启动由 `AI_ENABLED` 控制；single 复用同一业务实现，`AI_ENABLED` 默认值为 `false`，设置为 `true` 后按需装配。Monitor 仍保持独立运行。Workflow 在 single 中复用已聚合的同一业务实现，在 cloud 中作为独立服务运行；启停配置和当前交付边界见[工作流运行说明](docs/workflow/OPERATIONS.md)。
+ 
+ ---
+ 
+@@ -245,7 +245,7 @@ make workflow-test
+ make ci-gate
+ ```
+ 
+-`make generator-ci` 和 `make workflow-test` 分别验证代码生成器与 Workflow 重点链路。AI 开发约束、模块职责、常用命令和任务模板见 [AGENTS.md](AGENTS.md) 与 [.docs/5_AI_DEVELOPMENT.md](.docs/5_AI_DEVELOPMENT.md)。v1.0.0 的发行边界和验收状态分别见[发行规格](docs/superpowers/specs/2026-10-14-stable-release-design.md)与[发行验收总账](.docs/RELEASE_1_0_0_LEDGER.md)。
++`make generator-ci` 和 `make workflow-test` 分别验证代码生成器与 Workflow 重点链路。AI 开发约束、模块职责、常用命令和任务模板见 [AGENTS.md](AGENTS.md) 与 [docs/5_AI_DEVELOPMENT.md](docs/5_AI_DEVELOPMENT.md)。v1.0.0 的发行边界和验收状态分别见[发行规格](docs/plans/archive/specs/2026-10-14-stable-release-design.md)与[发行验收总账](docs/RELEASE_1_0_0_LEDGER.md)。
+ 
+ ---
+ 
+@@ -379,16 +379,16 @@ make ci-gate
+ 
+ ## 文档入口
+ 
+-- [架构说明](.docs/1_ARCHITECTURE.md)
+-- [AI 开发约束](.docs/5_AI_DEVELOPMENT.md)
++- [架构说明](docs/1_ARCHITECTURE.md)
++- [AI 开发约束](docs/5_AI_DEVELOPMENT.md)
+ - [数据库脚本说明](bixi-project-documents/sql/README.md)
+ - [开发期数据库增量迁移说明（非 v1.0.0 升级路径）](bixi-project-documents/sql/migrations/README.md)
+ - [数据字典](bixi-project-documents/sql/DATA_DICTIONARY.md)
+ - [环境变量模板](.env.example)
+ - [AI 辅助开发契约](AGENTS.md)
+-- [历史第一阶段发布基线（0.0.3）](.docs/6_RELEASE_BASELINE.md)
+-- [Workflow 运行说明](.docs/workflow/OPERATIONS.md)
+-- [Workflow 进度与验证记录](.docs/workflow/PROGRESS.md)
++- [历史第一阶段发布基线（0.0.3）](docs/6_RELEASE_BASELINE.md)
++- [Workflow 运行说明](docs/workflow/OPERATIONS.md)
++- [Workflow 进度与验证记录](docs/workflow/PROGRESS.md)
+ - [许可证](LICENSE)
+ 
+ ---
+@@ -411,8 +411,8 @@ make ci-gate
+ 
+ - v1.0.0 仅支持全新空库首装；非空库不得运行初始化脚本。开发期已有数据库的[增量迁移说明](bixi-project-documents/sql/migrations/README.md)仅供历史维护参考，不属于本版受支持的升级路径。
+ - AI、Email、Webhook、SMS 和 WeChat 的外部供应商能力需要对应配置；仓库内的构建或接口测试不等于第三方实际送达。
+-- Workflow 默认关闭。启用后必须满足可靠投递配置；模式切换和恢复应按 [Workflow 运行说明](.docs/workflow/OPERATIONS.md) 执行。
+-- 静态门禁和模块测试不能替代双模 HTTP 验收、外部中间件验证或生产级高可用演练，实际覆盖范围以[进度与验证记录](.docs/workflow/PROGRESS.md)为准。
++- Workflow 默认关闭。启用后必须满足可靠投递配置；模式切换和恢复应按 [Workflow 运行说明](docs/workflow/OPERATIONS.md) 执行。
++- 静态门禁和模块测试不能替代双模 HTTP 验收、外部中间件验证或生产级高可用演练，实际覆盖范围以[进度与验证记录](docs/workflow/PROGRESS.md)为准。
+ 
+ ---
+ 
+diff --git a/bixi-project-documents/README.md b/bixi-project-documents/README.md
+deleted file mode 100644
+index bc2af71..0000000
+--- a/bixi-project-documents/README.md
++++ /dev/null
+@@ -1,18 +0,0 @@
+-# Bixi Project Documents
+-
+-This directory stores project-owned documents and helper files. Agent/tool-specific output outside this directory is intentionally left untouched.
+-
+-## Directory Map
+-
+-| Directory | Purpose |
+-| --- | --- |
+-| `sql/` | Database schema, seed data, constraints, indexes, and database reference docs. |
+-| `plans/` | Project execution plans and task breakdowns. |
+-| `validation/` | Verification reports, audits, and reproducible validation evidence. |
+-| `tools/` | Local helper scripts for project development or environment startup. |
+-
+-## Out Of Scope For This Directory
+-
+-- `.docs/`, `.trae/`, `.claude/`, and `docs/superpowers/` are agent/tool outputs and are not reorganized here.
+-- Source code modules keep their existing Maven/Vue layout.
+-- Build outputs such as `target/`, `dist/`, and dependency caches stay outside project document classification.
+diff --git a/bixi-project-documents/sql/migrations/README.md b/bixi-project-documents/sql/migrations/README.md
+index 745ba75..54c5b47 100644
+--- a/bixi-project-documents/sql/migrations/README.md
++++ b/bixi-project-documents/sql/migrations/README.md
+@@ -91,7 +91,7 @@ cloud 模式的 Rabbit 通知消息还必须携带发布租户的 `tenantId`。
+ 
+ 启用生成器固定来源在线更新前，已有数据库执行 `20260924_generator_template_group_uniqueness.sql`。迁移为 `gen_group` 增加只映射未删除记录的生成列和唯一索引，使相同 revision 的并发安装最多产生一个活动模板组，同时允许逻辑删除后重新安装。
+ 
+-在维护窗口暂停模板组写入并备份 `gen_group`、`gen_template`、`gen_template_group` 后执行。脚本会先拒绝重复的未删除组名，也会拒绝同名但不兼容的列或索引；不会删除、重命名或自动合并既有组。脚本可重复执行。应用回退时保留该约束即可。来源发布和应用配置步骤见 [固定来源模板更新](../../../.docs/generator/FIXED-SOURCE-UPDATES.md)。
++在维护窗口暂停模板组写入并备份 `gen_group`、`gen_template`、`gen_template_group` 后执行。脚本会先拒绝重复的未删除组名，也会拒绝同名但不兼容的列或索引；不会删除、重命名或自动合并既有组。脚本可重复执行。应用回退时保留该约束即可。来源发布和应用配置步骤见 [固定来源模板更新](../../../docs/generator/FIXED-SOURCE-UPDATES.md)。
+ 
+ ## 第二阶段生成器与 Quartz 权限
+ 
+diff --git a/.docs/.chiwen.state.json b/docs/.chiwen.state.json
+similarity index 82%
+rename from .docs/.chiwen.state.json
+rename to docs/.chiwen.state.json
+index d902ac8..3445f6b 100644
+--- a/.docs/.chiwen.state.json
++++ b/docs/.chiwen.state.json
+@@ -13,10 +13,10 @@
+   },
+   "mode": "overwrite",
+   "files": [
+-    ".docs/0_INDEX.md",
+-    ".docs/3_ROADMAP.md",
+-    ".docs/4_DECISIONS.md",
+-    ".docs/5_CHANGELOG.md"
++    "docs/0_INDEX.md",
++    "docs/3_ROADMAP.md",
++    "docs/4_DECISIONS.md",
++    "docs/5_CHANGELOG.md"
+   ],
+   "git": {
+     "available": true,
+diff --git a/.docs/0_INDEX.md b/docs/0_INDEX.md
+similarity index 100%
+rename from .docs/0_INDEX.md
+rename to docs/0_INDEX.md
+diff --git a/.docs/1_ARCHITECTURE.md b/docs/1_ARCHITECTURE.md
+similarity index 100%
+rename from .docs/1_ARCHITECTURE.md
+rename to docs/1_ARCHITECTURE.md
+diff --git a/.docs/2_CAPABILITIES.md b/docs/2_CAPABILITIES.md
+similarity index 100%
+rename from .docs/2_CAPABILITIES.md
+rename to docs/2_CAPABILITIES.md
+diff --git a/.docs/3_ROADMAP.md b/docs/3_ROADMAP.md
+similarity index 100%
+rename from .docs/3_ROADMAP.md
+rename to docs/3_ROADMAP.md
+diff --git a/.docs/4_DECISIONS.md b/docs/4_DECISIONS.md
+similarity index 100%
+rename from .docs/4_DECISIONS.md
+rename to docs/4_DECISIONS.md
+diff --git a/.docs/5_AI_DEVELOPMENT.md b/docs/5_AI_DEVELOPMENT.md
+similarity index 100%
+rename from .docs/5_AI_DEVELOPMENT.md
+rename to docs/5_AI_DEVELOPMENT.md
+diff --git a/.docs/5_CHANGELOG.md b/docs/5_CHANGELOG.md
+similarity index 100%
+rename from .docs/5_CHANGELOG.md
+rename to docs/5_CHANGELOG.md
+diff --git a/.docs/6_RELEASE_BASELINE.md b/docs/6_RELEASE_BASELINE.md
+similarity index 100%
+rename from .docs/6_RELEASE_BASELINE.md
+rename to docs/6_RELEASE_BASELINE.md
+diff --git a/.docs/7_MAIN_INTEGRATION.md b/docs/7_MAIN_INTEGRATION.md
+similarity index 100%
+rename from .docs/7_MAIN_INTEGRATION.md
+rename to docs/7_MAIN_INTEGRATION.md
+diff --git a/.docs/BLACKBOX_TEST_PLAN.md b/docs/BLACKBOX_TEST_PLAN.md
+similarity index 100%
+rename from .docs/BLACKBOX_TEST_PLAN.md
+rename to docs/BLACKBOX_TEST_PLAN.md
+diff --git a/.docs/COMPATIBILITY_MATRIX.md b/docs/COMPATIBILITY_MATRIX.md
+similarity index 100%
+rename from .docs/COMPATIBILITY_MATRIX.md
+rename to docs/COMPATIBILITY_MATRIX.md
+diff --git a/.docs/EXTENSION_DECISION_GATE.md b/docs/EXTENSION_DECISION_GATE.md
+similarity index 100%
+rename from .docs/EXTENSION_DECISION_GATE.md
+rename to docs/EXTENSION_DECISION_GATE.md
+diff --git a/.docs/PHASE_1B_DESIGN.md b/docs/PHASE_1B_DESIGN.md
+similarity index 100%
+rename from .docs/PHASE_1B_DESIGN.md
+rename to docs/PHASE_1B_DESIGN.md
+diff --git a/.docs/PROJECT_STATUS.md b/docs/PROJECT_STATUS.md
+similarity index 99%
+rename from .docs/PROJECT_STATUS.md
+rename to docs/PROJECT_STATUS.md
+index 3bef436..bd5c356 100644
+--- a/.docs/PROJECT_STATUS.md
++++ b/docs/PROJECT_STATUS.md
+@@ -154,4 +154,4 @@ make runtime-config-check
+ git diff --check
+ ```
+ 
+-不修改 `.docs/.chiwen.state.json`。本轮提交可在上述门禁通过后创建；推送仍需维护者确认。
++不修改 `docs/.chiwen.state.json`。本轮提交可在上述门禁通过后创建；推送仍需维护者确认。
+diff --git a/docs/README.md b/docs/README.md
+new file mode 100644
+index 0000000..ec7a6be
+--- /dev/null
++++ b/docs/README.md
+@@ -0,0 +1,27 @@
++# docs/ 文档树
++
++> 本目录是 bixi 唯一文档根。规范见 [《编码与文档留存规范》](plans/2026-12-28-coding-and-documentation-standards-draft.md)，人读入口见根目录 [CONTRIBUTING.md](../CONTRIBUTING.md)。
++
++## 目录
++
++| 路径 | 放什么 | 维护方式 |
++| --- | --- | --- |
++| `adr/` | 架构决策记录，命名 `NNNN-<kebab-title>.md` | 人工；历史 ADR 暂存 `4_DECISIONS.md` |
++| `plans/` | 计划、设计、规范草案；`plans/archive/` 存历史 spec 与实施计划 | 人工 |
++| `audits/` | 审计报告，含文件行号与证据 | 人工 |
++| `evidence/` | 验收证据，`<YYYYMMDD>-<scope>/README.md` | 执行者 |
++| `modules/`、`workflow/`、`security/`、`generator/`、`quartz/`、`notification/` | 各领域设计、进度与运维文档 | 人工 |
++| `0_INDEX.md`、`1_ARCHITECTURE.md`、`2_CAPABILITIES.md`、`5_CHANGELOG.md`、`.chiwen.state.json` | 工具生成的索引与架构快照 | 生成物，不手改；后续按规范清理 |
++| `users/` | 个人空间 | 个人维护，不入库内容见 `.gitignore` |
++
++## 规则
++
++1. 一个事实一个家：文档只放这里，页面型说明放根 `README.md` 与 `CONTRIBUTING.md`。
++2. 命名：计划/审计 `YYYY-MM-DD-<主题>.md`；ADR 四位序号；证据目录日期无横线。
++3. 证据必须含基线 commit、命令、退出码、输出摘录、未执行项，不写"已通过"了事。
++4. 数字与清单要可复查；发现与代码不一致就地修正。
++
++## 尚未搬迁
++
++- `bixi-project-documents/sql/` 暂留原位（被生成器配置、pom 与 17 个测试引用），单独一轮迁到根 `sql/`。
++- 历史证据仍在 `test-evidence/`，后续并入 `evidence/`。
+diff --git a/.docs/RELEASE_1_0_0_LEDGER.md b/docs/RELEASE_1_0_0_LEDGER.md
+similarity index 100%
+rename from .docs/RELEASE_1_0_0_LEDGER.md
+rename to docs/RELEASE_1_0_0_LEDGER.md
+diff --git a/docs/adr/README.md b/docs/adr/README.md
+new file mode 100644
+index 0000000..6e23d03
+--- /dev/null
++++ b/docs/adr/README.md
+@@ -0,0 +1,43 @@
++# docs/adr
++
++架构决策记录（ADR）。每个决策一个文件，命名 `NNNN-<kebab-title>.md`，四位序号只增不改。
++
++## 模板
++
++```markdown
++# ADR-0001：<决策标题>
++
++## 状态
++
++Proposed | Accepted | Deprecated | Superseded by ADR-NNNN
++
++## 背景
++
++<问题、约束、为什么现在必须决定>
++
++## 决策
++
++<一句话结论 + 具体做法>
++
++## 后果
++
++### 正面
++- ...
++
++### 负面
++- ...
++
++## 替代方案
++
++- <方案 B>：不选的原因
++
++## 参考
++
++- 代码：`<文件路径>`
++- 证据：`docs/evidence/<YYYYMMDD>-<scope>/`
++```
++
++## 现状
++
++- 历史 ADR 仍集中在 [../4_DECISIONS.md](../4_DECISIONS.md)，按本模板逐条拆分为独立文件属于后续整理项。
++- 新决策直接在本目录新建文件，不再往 `4_DECISIONS.md` 追加。
+diff --git a/bixi-project-documents/validation/completion-report.md b/docs/audits/completion-report.md
+similarity index 100%
+rename from bixi-project-documents/validation/completion-report.md
+rename to docs/audits/completion-report.md
+diff --git a/bixi-project-documents/validation/database-contract-audit.md b/docs/audits/database-contract-audit.md
+similarity index 100%
+rename from bixi-project-documents/validation/database-contract-audit.md
+rename to docs/audits/database-contract-audit.md
+diff --git a/docs/evidence/20261228-s1-docs/README.md b/docs/evidence/20261228-s1-docs/README.md
+new file mode 100644
+index 0000000..a36215f
+--- /dev/null
++++ b/docs/evidence/20261228-s1-docs/README.md
+@@ -0,0 +1,47 @@
++# s1-docs 验收证据（2026-12-28）
++
++## 基线
++
++- 分支：`ai/s1-docs`（父提交 `a1a0aed`，环境重写历史后的快照；S0 的文件删除已包含在该树中）
++- 工作树：开始前干净
++- 范围：`.docs/` → `docs/`（原结构）、`bixi-project-documents/{plans,validation,tools}` 与 `docs/superpowers/` 搬迁、`docs/{adr,audits,evidence}` 占位、引用与 `.gitignore` 修正
++- 明确不做：SQL 路径（留 `bixi-project-documents/sql/`）、生成器配置、pom、Java 测试、acceptance
++
++## 搬迁结果
++
++| 原路径 | 新路径 |
++| --- | --- |
++| `.docs/**`（115 个跟踪文件） | `docs/**`（原结构保留） |
++| `bixi-project-documents/plans/*.md` | `docs/plans/` |
++| `bixi-project-documents/validation/*.md` | `docs/audits/` |
++| `bixi-project-documents/tools/start-tools.sh` | `scripts/start-tools.sh` |
++| `docs/superpowers/{plans,specs}` | `docs/plans/archive/{plans,specs}` |
++| `bixi-project-documents/README.md` | 删除（旧树说明失效） |
++
++## 命令与结果
++
++| 命令 | 退出码 | 结果 |
++| --- | ---: | --- |
++| `node scripts/validate-skills.mjs` | 0 | Skill package validation passed |
++| `bash scripts/test-stage3-decision-contract.sh` | 0 | compatibility / extension gate passed |
++| `bash scripts/test-stage3-observability-contract.sh` | 0 | observability / capacity contract passed |
++| `node --test scripts/test-workflow-process-restart.test.mjs` | 0 | 7/7 通过 |
++| `node --test scripts/validate-skills.test.mjs` | 0 | 21/21 通过 |
++| `node --test scripts/test-generator-ui.mjs` | 0 | 6/6 通过 |
++| `grep` 旧路径（`.docs/`、`bixi-project-documents/plans|validation|tools`、`docs/superpowers`） | 1（无匹配） | 仅 `docs/plans/archive/` 与历史 `.patch` 中保留原文 |
++| `git check-ignore docs/README.md` | 1（未忽略） | `docs/` 已从 `.gitignore` 移除 |
++| `make doctor` | 127 | 未执行：环境无 `make`（亦无 java/mvn/docker） |
++
++## 未执行项
++
++| 项 | 原因 |
++| --- | --- |
++| `make runtime-config-check` | 无 `make`、无 JDK/Maven；其引用的三个文档路径已存在并核对（`docs/1_ARCHITECTURE.md`、`docs/5_AI_DEVELOPMENT.md`、`docs/6_RELEASE_BASELINE.md`） |
++| `make doctor` | 同上 |
++| 后端/前端构建与双模验收 | 无 JDK、Maven、Docker、`node_modules` |
++
++## 已知限制
++
++- `docs/plans/2026-12-28-coding-and-documentation-standards-draft.md` 第 5、6 节仍是计划文本；其中映射表已按搬迁后状态改写，历史路径保留在"原路径"列。
++- 生成文档（`0_INDEX`、`1_ARCHITECTURE` 等）按本轮约定保留内容，未删除；其与代码的漂移留到后续清理。
++- 历史证据仍在 `test-evidence/`，未并入 `docs/evidence/`（不在本轮范围）。
+diff --git a/docs/evidence/README.md b/docs/evidence/README.md
+new file mode 100644
+index 0000000..e204e83
+--- /dev/null
++++ b/docs/evidence/README.md
+@@ -0,0 +1,19 @@
++# docs/evidence
++
++验收证据目录。一次执行一个子目录：`<YYYYMMDD>-<scope>/`，主文件固定为 `README.md`。
++
++## 必备四段
++
++1. **基线**：分支、commit、工作树状态（`git status --short`）、环境（cloud / single、一次性库）。
++2. **命令与结果**：命令、退出码、结果三列；不接受只写"已通过"。
++3. **通过项与未执行项**：未执行项必须写原因。
++4. **已知限制**：外部依赖、未覆盖矩阵、环境缺口。
++
++## 约定
++
++- 原始日志不入库，只贴关键输出摘录；需要完整日志时放 CI artifacts。
++- 模板见 [../plans/2026-12-28-snippet-templates.md](../plans/2026-12-28-snippet-templates.md) 第 5.4 节。
++
++## 现状
++
++历史证据仍在仓库根 `test-evidence/`，按计划后续并入本目录；新证据直接写在这里。
+diff --git a/.docs/generator/EVIDENCE-DISABLED-RUNTIME.md b/docs/generator/EVIDENCE-DISABLED-RUNTIME.md
+similarity index 100%
+rename from .docs/generator/EVIDENCE-DISABLED-RUNTIME.md
+rename to docs/generator/EVIDENCE-DISABLED-RUNTIME.md
+diff --git a/.docs/generator/EVIDENCE-STAGE2.md b/docs/generator/EVIDENCE-STAGE2.md
+similarity index 99%
+rename from .docs/generator/EVIDENCE-STAGE2.md
+rename to docs/generator/EVIDENCE-STAGE2.md
+index ed223bc..36b2c48 100644
+--- a/.docs/generator/EVIDENCE-STAGE2.md
++++ b/docs/generator/EVIDENCE-STAGE2.md
+@@ -69,7 +69,7 @@ git diff --check
+ 
+ The executable generated-service test dynamically compiles the rendered API/biz sources, invokes the generated service through Spring transaction advice, and covers successful create/update/delete, complete replacement, permission all-of behavior, cross-tenant and cross-parent denial before writes, and rollback after parent or child failures. Its in-memory store models active rows and logical-delete tombstones; a mutation that removes `child.setId(null)` fails the replacement scenario.
+ 
+-Independent specification and code-quality reviews both approved the final Task 4 implementation. No commit or push was performed, and `.docs/.chiwen.state.json` was not changed.
++Independent specification and code-quality reviews both approved the final Task 4 implementation. No commit or push was performed, and `docs/.chiwen.state.json` was not changed.
+ 
+ ## Task 5: Import/Export Delivery Contract
+ 
+diff --git a/.docs/generator/FIXED-SOURCE-UPDATES.md b/docs/generator/FIXED-SOURCE-UPDATES.md
+similarity index 100%
+rename from .docs/generator/FIXED-SOURCE-UPDATES.md
+rename to docs/generator/FIXED-SOURCE-UPDATES.md
+diff --git a/.docs/generator/PLAN-STAGE2.md b/docs/generator/PLAN-STAGE2.md
+similarity index 98%
+rename from .docs/generator/PLAN-STAGE2.md
+rename to docs/generator/PLAN-STAGE2.md
+index d96a59a..3a40549 100644
+--- a/.docs/generator/PLAN-STAGE2.md
++++ b/docs/generator/PLAN-STAGE2.md
+@@ -100,7 +100,7 @@ Evidence: [EVIDENCE-STAGE2.md](EVIDENCE-STAGE2.md#task-6-fixed-source-template-u
+ **Files:**
+ - Modify: `bixi-project-documents/sql/02_data.sql` and migrations only for stable catalog metadata/permissions.
+ - Modify: `scripts/acceptance.mjs`.
+-- Create: `scripts/generator-acceptance.mjs` and `.docs/generator/EVIDENCE-STAGE2.md`.
++- Create: `scripts/generator-acceptance.mjs` and `docs/generator/EVIDENCE-STAGE2.md`.
+ 
+ - [ ] Initialize an empty MySQL database with ordered SQL and assert the built-in catalog is usable without manual reseeding.
+ - [ ] Generate one table and one parent-child pair into a temporary worktree, compile cloud/single, build the shared frontend, and run CRUD/permission/audit/import/export assertions.
+diff --git a/.docs/generator/TEMPLATE_CONTRIBUTIONS.md b/docs/generator/TEMPLATE_CONTRIBUTIONS.md
+similarity index 100%
+rename from .docs/generator/TEMPLATE_CONTRIBUTIONS.md
+rename to docs/generator/TEMPLATE_CONTRIBUTIONS.md
+diff --git a/.docs/generator/examples/template-update-manifest.json.template b/docs/generator/examples/template-update-manifest.json.template
+similarity index 100%
+rename from .docs/generator/examples/template-update-manifest.json.template
+rename to docs/generator/examples/template-update-manifest.json.template
+diff --git a/.docs/modules/bixi-auth/README.md b/docs/modules/bixi-auth/README.md
+similarity index 100%
+rename from .docs/modules/bixi-auth/README.md
+rename to docs/modules/bixi-auth/README.md
+diff --git a/.docs/modules/bixi-common/README.md b/docs/modules/bixi-common/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/README.md
+rename to docs/modules/bixi-common/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-ai/README.md b/docs/modules/bixi-common/bixi-common-ai/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-ai/README.md
+rename to docs/modules/bixi-common/bixi-common-ai/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-bom/README.md b/docs/modules/bixi-common/bixi-common-bom/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-bom/README.md
+rename to docs/modules/bixi-common/bixi-common-bom/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-core/README.md b/docs/modules/bixi-common/bixi-common-core/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-core/README.md
+rename to docs/modules/bixi-common/bixi-common-core/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-datasource/README.md b/docs/modules/bixi-common/bixi-common-datasource/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-datasource/README.md
+rename to docs/modules/bixi-common/bixi-common-datasource/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-feign/README.md b/docs/modules/bixi-common/bixi-common-feign/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-feign/README.md
+rename to docs/modules/bixi-common/bixi-common-feign/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-log/README.md b/docs/modules/bixi-common/bixi-common-log/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-log/README.md
+rename to docs/modules/bixi-common/bixi-common-log/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-mq/README.md b/docs/modules/bixi-common/bixi-common-mq/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-mq/README.md
+rename to docs/modules/bixi-common/bixi-common-mq/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-mybatis/README.md b/docs/modules/bixi-common/bixi-common-mybatis/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-mybatis/README.md
+rename to docs/modules/bixi-common/bixi-common-mybatis/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-oss/README.md b/docs/modules/bixi-common/bixi-common-oss/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-oss/README.md
+rename to docs/modules/bixi-common/bixi-common-oss/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-seata/README.md b/docs/modules/bixi-common/bixi-common-seata/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-seata/README.md
+rename to docs/modules/bixi-common/bixi-common-seata/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-security/README.md b/docs/modules/bixi-common/bixi-common-security/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-security/README.md
+rename to docs/modules/bixi-common/bixi-common-security/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-swagger/README.md b/docs/modules/bixi-common/bixi-common-swagger/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-swagger/README.md
+rename to docs/modules/bixi-common/bixi-common-swagger/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-workflow/README.md b/docs/modules/bixi-common/bixi-common-workflow/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-workflow/README.md
+rename to docs/modules/bixi-common/bixi-common-workflow/README.md
+diff --git a/.docs/modules/bixi-common/bixi-common-xss/README.md b/docs/modules/bixi-common/bixi-common-xss/README.md
+similarity index 100%
+rename from .docs/modules/bixi-common/bixi-common-xss/README.md
+rename to docs/modules/bixi-common/bixi-common-xss/README.md
+diff --git a/.docs/modules/bixi-gateway/README.md b/docs/modules/bixi-gateway/README.md
+similarity index 100%
+rename from .docs/modules/bixi-gateway/README.md
+rename to docs/modules/bixi-gateway/README.md
+diff --git a/.docs/modules/bixi-module/README.md b/docs/modules/bixi-module/README.md
+similarity index 100%
+rename from .docs/modules/bixi-module/README.md
+rename to docs/modules/bixi-module/README.md
+diff --git a/.docs/modules/bixi-module/bixi-ai-api/README.md b/docs/modules/bixi-module/bixi-ai-api/README.md
+similarity index 100%
+rename from .docs/modules/bixi-module/bixi-ai-api/README.md
+rename to docs/modules/bixi-module/bixi-ai-api/README.md
+diff --git a/.docs/modules/bixi-module/bixi-ai-biz/README.md b/docs/modules/bixi-module/bixi-ai-biz/README.md
+similarity index 100%
+rename from .docs/modules/bixi-module/bixi-ai-biz/README.md
+rename to docs/modules/bixi-module/bixi-ai-biz/README.md
+diff --git a/.docs/modules/bixi-module/bixi-generator/README.md b/docs/modules/bixi-module/bixi-generator/README.md
+similarity index 100%
+rename from .docs/modules/bixi-module/bixi-generator/README.md
+rename to docs/modules/bixi-module/bixi-generator/README.md
+diff --git a/.docs/modules/bixi-module/bixi-monitor/README.md b/docs/modules/bixi-module/bixi-monitor/README.md
+similarity index 100%
+rename from .docs/modules/bixi-module/bixi-monitor/README.md
+rename to docs/modules/bixi-module/bixi-monitor/README.md
+diff --git a/.docs/modules/bixi-module/bixi-quartz/README.md b/docs/modules/bixi-module/bixi-quartz/README.md
+similarity index 100%
+rename from .docs/modules/bixi-module/bixi-quartz/README.md
+rename to docs/modules/bixi-module/bixi-quartz/README.md
+diff --git a/.docs/modules/bixi-module/bixi-upms-api/README.md b/docs/modules/bixi-module/bixi-upms-api/README.md
+similarity index 100%
+rename from .docs/modules/bixi-module/bixi-upms-api/README.md
+rename to docs/modules/bixi-module/bixi-upms-api/README.md
+diff --git a/.docs/modules/bixi-module/bixi-upms-biz/README.md b/docs/modules/bixi-module/bixi-upms-biz/README.md
+similarity index 98%
+rename from .docs/modules/bixi-module/bixi-upms-biz/README.md
+rename to docs/modules/bixi-module/bixi-upms-biz/README.md
+index 29c7fba..d8ef4e6 100644
+--- a/.docs/modules/bixi-module/bixi-upms-biz/README.md
++++ b/docs/modules/bixi-module/bixi-upms-biz/README.md
+@@ -50,6 +50,6 @@ UPMS（统一权限管理）业务实现。Controller、Service、Mapper、实
+ 
+ ## 通知源事件幂等与部门闭包
+ 
+-- 无 `noticeId` 的可信 MQ 通知必须携带 `NoticeMessageDTO.sourceEventId`；消费者按 `tenant_id + source_event_id` 幂等创建通知，唯一键 `uk_sys_notice_source_event` 与 `DuplicateKeyException` 重查保证重试/多实例只产生一条通知（见 `.docs/notification/PROVIDER_CONTRACT.md` A5）。
++- 无 `noticeId` 的可信 MQ 通知必须携带 `NoticeMessageDTO.sourceEventId`；消费者按 `tenant_id + source_event_id` 幂等创建通知，唯一键 `uk_sys_notice_source_event` 与 `DuplicateKeyException` 重查保证重试/多实例只产生一条通知（见 `docs/notification/PROVIDER_CONTRACT.md` A5）。
+ - `sys_dept_relation` 由 `SysDeptServiceImpl.rebuildClosureForCurrentTenant()` 在部门新增、改父级、删除和导入的同一事务内按当前租户重建（含自身行与全部活动祖先链），`DEPT_AND_CHILD` 数据权限依赖该闭包；全新库由 `02_data.sql` 播种，既有库执行 `20261227_dept_relation_backfill.sql`。
+ - 用户、角色、部门、岗位的 Excel 导入方法均标注 `@Transactional(rollbackFor = Exception.class)`，校验失败时先标记回滚再返回结构化错误，避免部分写入。
+diff --git a/.docs/modules/bixi-module/bixi-workflow-api/README.md b/docs/modules/bixi-module/bixi-workflow-api/README.md
+similarity index 100%
+rename from .docs/modules/bixi-module/bixi-workflow-api/README.md
+rename to docs/modules/bixi-module/bixi-workflow-api/README.md
+diff --git a/.docs/modules/bixi-module/bixi-workflow-biz/README.md b/docs/modules/bixi-module/bixi-workflow-biz/README.md
+similarity index 100%
+rename from .docs/modules/bixi-module/bixi-workflow-biz/README.md
+rename to docs/modules/bixi-module/bixi-workflow-biz/README.md
+diff --git a/.docs/modules/bixi-project-documents/README.md b/docs/modules/bixi-project-documents/README.md
+similarity index 100%
+rename from .docs/modules/bixi-project-documents/README.md
+rename to docs/modules/bixi-project-documents/README.md
+diff --git a/.docs/modules/bixi-project-documents/sql/README.md b/docs/modules/bixi-project-documents/sql/README.md
+similarity index 100%
+rename from .docs/modules/bixi-project-documents/sql/README.md
+rename to docs/modules/bixi-project-documents/sql/README.md
+diff --git a/.docs/modules/bixi-single/README.md b/docs/modules/bixi-single/README.md
+similarity index 100%
+rename from .docs/modules/bixi-single/README.md
+rename to docs/modules/bixi-single/README.md
+diff --git a/.docs/modules/bixi-ui/README.md b/docs/modules/bixi-ui/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/README.md
+rename to docs/modules/bixi-ui/README.md
+diff --git a/.docs/modules/bixi-ui/public/README.md b/docs/modules/bixi-ui/public/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/public/README.md
+rename to docs/modules/bixi-ui/public/README.md
+diff --git a/.docs/modules/bixi-ui/src/README.md b/docs/modules/bixi-ui/src/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/README.md
+rename to docs/modules/bixi-ui/src/README.md
+diff --git a/.docs/modules/bixi-ui/src/assets/README.md b/docs/modules/bixi-ui/src/assets/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/assets/README.md
+rename to docs/modules/bixi-ui/src/assets/README.md
+diff --git a/.docs/modules/bixi-ui/src/components/README.md b/docs/modules/bixi-ui/src/components/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/components/README.md
+rename to docs/modules/bixi-ui/src/components/README.md
+diff --git a/.docs/modules/bixi-ui/src/directive/README.md b/docs/modules/bixi-ui/src/directive/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/directive/README.md
+rename to docs/modules/bixi-ui/src/directive/README.md
+diff --git a/.docs/modules/bixi-ui/src/hooks/README.md b/docs/modules/bixi-ui/src/hooks/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/hooks/README.md
+rename to docs/modules/bixi-ui/src/hooks/README.md
+diff --git a/.docs/modules/bixi-ui/src/i18n/README.md b/docs/modules/bixi-ui/src/i18n/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/i18n/README.md
+rename to docs/modules/bixi-ui/src/i18n/README.md
+diff --git a/.docs/modules/bixi-ui/src/layout/README.md b/docs/modules/bixi-ui/src/layout/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/layout/README.md
+rename to docs/modules/bixi-ui/src/layout/README.md
+diff --git a/.docs/modules/bixi-ui/src/router/README.md b/docs/modules/bixi-ui/src/router/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/router/README.md
+rename to docs/modules/bixi-ui/src/router/README.md
+diff --git a/.docs/modules/bixi-ui/src/stores/README.md b/docs/modules/bixi-ui/src/stores/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/stores/README.md
+rename to docs/modules/bixi-ui/src/stores/README.md
+diff --git a/.docs/modules/bixi-ui/src/theme/README.md b/docs/modules/bixi-ui/src/theme/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/theme/README.md
+rename to docs/modules/bixi-ui/src/theme/README.md
+diff --git a/.docs/modules/bixi-ui/src/types/README.md b/docs/modules/bixi-ui/src/types/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/types/README.md
+rename to docs/modules/bixi-ui/src/types/README.md
+diff --git a/.docs/modules/bixi-ui/src/utils/README.md b/docs/modules/bixi-ui/src/utils/README.md
+similarity index 100%
+rename from .docs/modules/bixi-ui/src/utils/README.md
+rename to docs/modules/bixi-ui/src/utils/README.md
+diff --git a/.docs/notification/A4-RECEIPT-ARCHIVE.md b/docs/notification/A4-RECEIPT-ARCHIVE.md
+similarity index 100%
+rename from .docs/notification/A4-RECEIPT-ARCHIVE.md
+rename to docs/notification/A4-RECEIPT-ARCHIVE.md
+diff --git a/.docs/notification/A4-evidence.json b/docs/notification/A4-evidence.json
+similarity index 100%
+rename from .docs/notification/A4-evidence.json
+rename to docs/notification/A4-evidence.json
+diff --git a/.docs/notification/A4-gap-ledger.md b/docs/notification/A4-gap-ledger.md
+similarity index 96%
+rename from .docs/notification/A4-gap-ledger.md
+rename to docs/notification/A4-gap-ledger.md
+index 3540cd1..2becc76 100644
+--- a/.docs/notification/A4-gap-ledger.md
++++ b/docs/notification/A4-gap-ledger.md
+@@ -10,7 +10,7 @@
+ | A3 状态机 | 已验证 | **有证据**：`bixi-module/bixi-upms-api/src/main/java/com/lotus/bixi/upms/api/entity/NoticeDeliveryLedger.java:20-55` 定义 `PENDING/SENT/FAILED/UNKNOWN`、`MAX_ATTEMPTS=3`；`.../service/impl/NoticeDeliveryLedgerServiceImpl.java:47-181` 实现唯一 event ID、CAS attempt、状态转换和脱敏；`NoticeDeliveryLedgerTest`、`NoticeDeliveryReconciliationTest` | 状态机单元证据不等于完整 HTTP 证据 |
+ | A3 审计与权限 | 已实现未验收 | **有证据**：`.../NoticeDeliveryLedgerTransition.java:11-29` 为不可变转换行；`.../NoticeDeliveryReconciliationController.java:31-63` 使用 `sys_notice_view`/`sys_notice_send`；`.../NoticeDeliveryReconciliationServiceImpl.java:28-106` 重复执行租户检查 | 完整 cloud/single HTTP、生产 RBAC 配置仍未执行 |
+ | cloud/single 复用 | 已验证 | **有证据**：`PublishedNoticeNotifier`、`NoticeDeliveryLedgerServiceImpl`、`NoticeDeliveryReconciliationServiceImpl` 位于 upms-biz；A3 双模定向测试各 11/11 | 真实进程装配和网络路径未执行 |
+-| A2 HMAC/event ID | 已验证 | **有证据**：`.docs/notification/PROVIDER_CONTRACT.md` A2 章节；`WebhookSigningTest`、`examples/webhook-receiver/receiver.test.mjs` | 真实供应商回执和密钥轮换不在范围 |
++| A2 HMAC/event ID | 已验证 | **有证据**：`docs/notification/PROVIDER_CONTRACT.md` A2 章节；`WebhookSigningTest`、`examples/webhook-receiver/receiver.test.mjs` | 真实供应商回执和密钥轮换不在范围 |
+ | 迁移首次/重复/回滚 | 已验证（隔离库） | **有证据**：`bixi-project-documents/sql/migrations/20261113_notice_delivery_ledger.sql`、`.../migrations/README.md`；A3 隔离 MySQL 记录 | 真实业务库禁止连接；归档/恢复操作仍需 A4 演练 |
+ | 运营批次查询 | 已实现未验收 | **有证据**：`NoticeDeliveryReconciliationServiceImpl` 提供 tenant-context、时间窗、状态/渠道、分页和 provider-neutral 摘要；Controller 暴露 `/page`、`/metrics` | 完整 cloud/single HTTP 和生产 RBAC 仍未执行 |
+ | 回执分类 | 已实现未验收 | **有证据**：`NoticeReceiptClassification`、`NoticeReceiptService` 将回执归一为成功/失败/未知；重复回执沿用 CAS | 真实供应商签名回执适配仍待外部契约；A2 receiver 不是回执证据 |
+@@ -102,7 +102,7 @@
+ - **有证据**：A3 focused cloud/single、A1/A2 通知回归、隔离 MySQL 迁移记录（见 `PROVIDER_CONTRACT.md` 与迁移 README）。
+ - **已实现未验收**：运营查询、人工确认/重试入口的完整 HTTP、JSON 脱敏和分页组合；`scripts/notice-delivery-blackbox.mjs` 可在隔离运行时执行。
+ - **环境阻塞**：真实应用 HTTP、生产数据库、真实供应商、四环境发行门禁；若本轮环境不可用，必须保存失败点和日志路径。
+-- A4 机器可读证据清单建议写入 `.docs/notification/A4-evidence.json`，每项包括 `slice,mode,command,exitCode,testCount,startedAt,endedAt,result,log`。
++- A4 机器可读证据清单建议写入 `docs/notification/A4-evidence.json`，每项包括 `slice,mode,command,exitCode,testCount,startedAt,endedAt,result,log`。
+ 
+ ## 后续依赖（建议，待确认）
+ 
+diff --git a/.docs/notification/PROVIDER_CONTRACT.md b/docs/notification/PROVIDER_CONTRACT.md
+similarity index 100%
+rename from .docs/notification/PROVIDER_CONTRACT.md
+rename to docs/notification/PROVIDER_CONTRACT.md
+diff --git a/bixi-project-documents/plans/2026-07-03-bixi-completion-validation.md b/docs/plans/2026-07-03-bixi-completion-validation.md
+similarity index 97%
+rename from bixi-project-documents/plans/2026-07-03-bixi-completion-validation.md
+rename to docs/plans/2026-07-03-bixi-completion-validation.md
+index 2143c74..096d474 100644
+--- a/bixi-project-documents/plans/2026-07-03-bixi-completion-validation.md
++++ b/docs/plans/2026-07-03-bixi-completion-validation.md
+@@ -1,6 +1,6 @@
+ # Bixi Completion Validation Implementation Plan
+ 
+-> **历史实施计划**：当前开发范围和状态以 [项目状态总账](../../.docs/PROJECT_STATUS.md) 为准；本文保留原始验证计划，不作为当前切片清单。
++> **历史实施计划**：当前开发范围和状态以 [项目状态总账](../../docs/PROJECT_STATUS.md) 为准；本文保留原始验证计划，不作为当前切片清单。
+ 
+ > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+ 
+@@ -50,7 +50,7 @@
+ ### Task 1: Capture The Current Database Drift
+ 
+ **Files:**
+-- Create: `bixi-project-documents/validation/database-contract-audit.md`
++- Create: `docs/audits/database-contract-audit.md`
+ 
+ - [ ] **Step 1: Create a focused audit document**
+ 
+@@ -86,7 +86,7 @@ Add this structure:
+ Run:
+ 
+ ```bash
+-rg -n "[T]BD|TO[D]O|待确[认]|稍[后]|以[后]" bixi-project-documents/validation/database-contract-audit.md
++rg -n "[T]BD|TO[D]O|待确[认]|稍[后]|以[后]" docs/audits/database-contract-audit.md
+ ```
+ 
+ Expected: no output.
+@@ -94,7 +94,7 @@ Expected: no output.
+ - [ ] **Step 3: Commit**
+ 
+ ```bash
+-git add bixi-project-documents/validation/database-contract-audit.md
++git add docs/audits/database-contract-audit.md
+ git commit -m "docs: capture database contract audit"
+ ```
+ 
+@@ -694,7 +694,7 @@ git commit -m "fix: make database scripts executable"
+ ### Task 13: Produce Final Completion Report
+ 
+ **Files:**
+-- Create: `bixi-project-documents/validation/completion-report.md`
++- Create: `docs/audits/completion-report.md`
+ 
+ - [ ] **Step 1: Record exact verification results**
+ 
+@@ -738,7 +738,7 @@ Use this format:
+ Run:
+ 
+ ```bash
+-rg -n "[T]BD|TO[D]O|待确[认]|以[后]|稍[后]|看情[况]" bixi-project-documents/validation/completion-report.md
++rg -n "[T]BD|TO[D]O|待确[认]|以[后]|稍[后]|看情[况]" docs/audits/completion-report.md
+ ```
+ 
+ Expected: no output.
+@@ -746,7 +746,7 @@ Expected: no output.
+ - [ ] **Step 3: Commit**
+ 
+ ```bash
+-git add bixi-project-documents/validation/completion-report.md
++git add docs/audits/completion-report.md
+ git commit -m "docs: add completion validation report"
+ ```
+ 
+diff --git a/bixi-project-documents/plans/2026-12-28-coding-and-documentation-standards-draft.md b/docs/plans/2026-12-28-coding-and-documentation-standards-draft.md
+similarity index 91%
+rename from bixi-project-documents/plans/2026-12-28-coding-and-documentation-standards-draft.md
+rename to docs/plans/2026-12-28-coding-and-documentation-standards-draft.md
+index 0942522..0694d7b 100644
+--- a/bixi-project-documents/plans/2026-12-28-coding-and-documentation-standards-draft.md
++++ b/docs/plans/2026-12-28-coding-and-documentation-standards-draft.md
+@@ -23,7 +23,7 @@
+ | 方向 | 结论 |
+ | --- | --- |
+ | 数据库演进 | **Flyway**：`sql/migrations/` 唯一手写目录，版本号严格递增，单一执行者 |
+-| 目录 | **`docs/` + 根 `sql/`**：删除 `.docs/` 与 `bixi-project-documents/` |
++| 目录 | **`docs/` + 根 `sql/`**：删除 `docs/` 与 `bixi-project-documents/` |
+ | AI 留痕 | **分支前缀 + commit trailer 都做**，不设 CI 强制校验 |
+ 
+ ## 1. 现有约定：继承与丢弃
+@@ -41,8 +41,8 @@
+ | `01→02→03→04` 由 compose 挂载按文件名顺序初始化 | 丢弃 | 由 Flyway 的 V1–V4 承担（S2） |
+ | `migrations/` + 日期文件名 + `*workflow*` 通配选文件的自研 runner | 丢弃 | Flyway 接管，删除 runner 与 make 目标（S2） |
+ | `bixi.sql / bixi_ai.sql / bixi_workflow.sql / bixi_form.sql / bixi_gen.sql / bixi_job.sql` | 丢弃 | 与 01 重复且已漂移（01 实测 67 个 `CREATE TABLE`，`sql/README.md` 写 64；`bixi.sql` 18 vs 16）。S1 |
+-| `.docs/` 中 chiwen 自动生成的 `0_INDEX / 1_ARCHITECTURE / 2_CAPABILITIES / 5_CHANGELOG` | 丢弃 | 自动生成≠可验证：已出现 `v-hasPermi/v-hasRole`（实际 `v-auth/v-auths/v-auth-all`）与表数错误。S1 |
+-| `.docs/` 与 `bixi-project-documents/` 双文档树 | 丢弃 | 合并进 `docs/`（S1） |
++| `docs/` 中 chiwen 自动生成的 `0_INDEX / 1_ARCHITECTURE / 2_CAPABILITIES / 5_CHANGELOG` | 丢弃 | 自动生成≠可验证：已出现 `v-hasPermi/v-hasRole`（实际 `v-auth/v-auths/v-auth-all`）与表数错误。S1 |
++| `docs/` 与 `bixi-project-documents/` 双文档树 | 丢弃 | 合并进 `docs/`（S1） |
+ | `.gitignore` 忽略 `docs/`，但该目录 9 个文件已被跟踪且被根 README 链接 | 丢弃 | 新 `docs/` 全量跟踪（S1） |
+ | `bixi-ui/src/views/acceptance/*` + `sql/generated/acceptance_*_menu.sql` | 丢弃 | 验收脚手架混进产品 UI 与种子数据（S0） |
+ | `bixi-ui/src/main.js`、`components/HelloWorld.vue` | 丢弃 | 脚手架残留：`index.html:26` 加载 `main.ts`；HelloWorld 无引用（S0） |
+@@ -141,7 +141,7 @@ sql/
+   README.md         表清单（脚本生成）与迁移说明
+ ```
+ 
+-- 不再有 `.docs/`、`bixi-project-documents/`、`docs/superpowers/` 层级。
++- 文档树只有 `docs/` 与根 `sql/`；旧的 `.docs/` 已并入 `docs/`，`bixi-project-documents/` 只剩 `sql/`（S1 暂留），`docs/superpowers/` 已迁入 `docs/plans/archive/`。
+ - 归属判断：能被代码推翻的进 `docs/`；一次执行的输出进 `docs/evidence/`；schema 与种子进 `sql/`。
+ 
+ ### 3.2 命名
+@@ -223,11 +223,11 @@ Evidence: docs/evidence/20261228-upms/
+ 
+ ### S1 目录搬迁：docs/ + sql/（先搬不改语义）
+ 
+-1. 新建 `docs/{adr,plans,audits,evidence}`；按第 6 节映射表迁移 `.docs/` 与 `bixi-project-documents/`。
++1. 新建 `docs/{adr,plans,audits,evidence}`；按第 6 节映射表迁移 `docs/` 与 `bixi-project-documents/`。
+ 2. `sql/` 上提到根：暂时保留 `sql/01–04` 与 `sql/migrations/`（原文件不动），只改 compose 挂载的 5 行路径；S2 再转换版本号。
+ 3. 删除 6 个分模块 `bixi*.sql`；修正 `sql/README.md` 的表数与引用（表数改由脚本生成）。
+-4. `.docs/5_AI_DEVELOPMENT.md` 的有效条款并入 `CONTRIBUTING.md` 与 `AGENTS.md` 后删除该文件。
+-5. 修正 `.gitignore`：跟踪 `docs/`，放开必要脚本；删除 `.docs/`、`bixi-project-documents/` 目录。
++4. `docs/5_AI_DEVELOPMENT.md` 的有效条款并入 `CONTRIBUTING.md` 与 `AGENTS.md` 后删除该文件。
++5. 修正 `.gitignore`：跟踪 `docs/`，放开必要脚本；删除 `docs/`、`bixi-project-documents/` 目录。
+ 6. 更新全部引用：`compose.yaml` 挂载、`deploy/`、`scripts/`、`.gitlab-ci.yml`、`README.md`、`AGENTS.md`、`CONTRIBUTING.md`。
+ 7. 验证：`make doctor`、双模启动与 `verify-*`、`grep` 确认无残留旧路径、README 无失效链接。
+ 
+@@ -253,19 +253,19 @@ Evidence: docs/evidence/20261228-upms/
+ 
+ ## 6. 文档迁移映射
+ 
+-| 现有路径 | 去向 |
++| 原路径（S1 前） | 当前去向 |
+ | --- | --- |
+-| `.docs/4_DECISIONS.md` | 拆成 `docs/adr/0001-*.md`、`0002-*.md`，保留原文与日期 |
+-| `.docs/3_ROADMAP.md` | `docs/plans/roadmap.md` |
+-| `.docs/6_RELEASE_BASELINE.md`、`7_MAIN_INTEGRATION.md`、`RELEASE_1_0_0_LEDGER.md`、`PROJECT_STATUS.md` | `docs/plans/` |
+-| `.docs/BLACKBOX_TEST_PLAN.md`、`COMPATIBILITY_MATRIX.md`、`EXTENSION_DECISION_GATE.md`、`PHASE_1B_DESIGN.md` | `docs/plans/`（已过期的直接删） |
+-| `.docs/workflow/`、`security/`、`generator/`、`quartz/`、`notification/`、`modules/` | 有效内容进 `docs/plans/<domain>/`，纯进度流水删除 |
+-| `.docs/0_INDEX.md`、`1_ARCHITECTURE.md`、`2_CAPABILITIES.md`、`5_CHANGELOG.md`、`.chiwen.state.json` | 删除（生成物，不可验证） |
+-| `.docs/5_AI_DEVELOPMENT.md` | 有效条款并入 `CONTRIBUTING.md` / `AGENTS.md` 后删除（S1） |
+-| `.docs/users/` | 删除（个人空间不入库） |
++| `.docs/4_DECISIONS.md` | 现为 `docs/4_DECISIONS.md`；后续拆成 `docs/adr/0001-*.md` |
++| `.docs/3_ROADMAP.md` | 现为 `docs/3_ROADMAP.md` |
++| `.docs/6_RELEASE_BASELINE.md`、`7_MAIN_INTEGRATION.md`、`RELEASE_1_0_0_LEDGER.md`、`PROJECT_STATUS.md` | 现位于 `docs/` |
++| `.docs/BLACKBOX_TEST_PLAN.md`、`COMPATIBILITY_MATRIX.md`、`EXTENSION_DECISION_GATE.md`、`PHASE_1B_DESIGN.md` | 现位于 `docs/`；过期的直接删 |
++| `.docs/workflow/`、`security/`、`generator/`、`quartz/`、`notification/`、`modules/` | 现位于 `docs/`；纯进度流水后续删除 |
++| `.docs/0_INDEX.md`、`1_ARCHITECTURE.md`、`2_CAPABILITIES.md`、`5_CHANGELOG.md`、`.chiwen.state.json` | 现位于 `docs/`，作为生成物保留，后续清理 |
++| `.docs/5_AI_DEVELOPMENT.md` | 现为 `docs/5_AI_DEVELOPMENT.md`；有效条款并入 `CONTRIBUTING.md` / `AGENTS.md` 后删除 |
++| `.docs/users/` | 现为 `docs/users/`；个人空间不入库 |
+ | `bixi-project-documents/plans/*.md` | `docs/plans/` |
+ | `bixi-project-documents/validation/*.md` | `docs/audits/` |
+-| `bixi-project-documents/tools/start-tools.sh` | `scripts/`（否则被 `.gitignore` 忽略） |
++| `bixi-project-documents/tools/start-tools.sh` | `scripts/start-tools.sh` |
+ | `bixi-project-documents/sql/{01..04,migrations}` | `sql/`（S1 原样搬迁），S2 再转为 `sql/migrations/V1..V4` 与后续版本 |
+ | `bixi-project-documents/sql/DATABASE.md`、`DATA_DICTIONARY.md` | 合并为 `sql/README.md` 的表清单与说明 |
+ | `docs/superpowers/{specs,plans}` | `docs/plans/archive/` |
+diff --git a/bixi-project-documents/plans/2026-12-28-s0-cleanup.patch b/docs/plans/2026-12-28-s0-cleanup.patch
+similarity index 100%
+rename from bixi-project-documents/plans/2026-12-28-s0-cleanup.patch
+rename to docs/plans/2026-12-28-s0-cleanup.patch
+diff --git a/bixi-project-documents/plans/2026-12-28-snippet-templates.md b/docs/plans/2026-12-28-snippet-templates.md
+similarity index 100%
+rename from bixi-project-documents/plans/2026-12-28-snippet-templates.md
+rename to docs/plans/2026-12-28-snippet-templates.md
+diff --git a/docs/superpowers/plans/2026-07-30-dynamictp-implementation.md b/docs/plans/archive/plans/2026-07-30-dynamictp-implementation.md
+similarity index 100%
+rename from docs/superpowers/plans/2026-07-30-dynamictp-implementation.md
+rename to docs/plans/archive/plans/2026-07-30-dynamictp-implementation.md
+diff --git a/docs/superpowers/plans/2026-08-16-bixi-favicon-exploration.md b/docs/plans/archive/plans/2026-08-16-bixi-favicon-exploration.md
+similarity index 100%
+rename from docs/superpowers/plans/2026-08-16-bixi-favicon-exploration.md
+rename to docs/plans/archive/plans/2026-08-16-bixi-favicon-exploration.md
+diff --git a/docs/superpowers/plans/2026-09-21-bixi-skills-implementation.md b/docs/plans/archive/plans/2026-09-21-bixi-skills-implementation.md
+similarity index 100%
+rename from docs/superpowers/plans/2026-09-21-bixi-skills-implementation.md
+rename to docs/plans/archive/plans/2026-09-21-bixi-skills-implementation.md
+diff --git a/docs/superpowers/plans/2026-09-21-main-integration.md b/docs/plans/archive/plans/2026-09-21-main-integration.md
+similarity index 100%
+rename from docs/superpowers/plans/2026-09-21-main-integration.md
+rename to docs/plans/archive/plans/2026-09-21-main-integration.md
+diff --git a/docs/superpowers/specs/2026-07-30-dynamictp-design.md b/docs/plans/archive/specs/2026-07-30-dynamictp-design.md
+similarity index 100%
+rename from docs/superpowers/specs/2026-07-30-dynamictp-design.md
+rename to docs/plans/archive/specs/2026-07-30-dynamictp-design.md
+diff --git a/docs/superpowers/specs/2026-08-14-bixi-favicon-design.md b/docs/plans/archive/specs/2026-08-14-bixi-favicon-design.md
+similarity index 100%
+rename from docs/superpowers/specs/2026-08-14-bixi-favicon-design.md
+rename to docs/plans/archive/specs/2026-08-14-bixi-favicon-design.md
+diff --git a/docs/superpowers/specs/2026-08-16-readme-refresh-design.md b/docs/plans/archive/specs/2026-08-16-readme-refresh-design.md
+similarity index 100%
+rename from docs/superpowers/specs/2026-08-16-readme-refresh-design.md
+rename to docs/plans/archive/specs/2026-08-16-readme-refresh-design.md
+diff --git a/docs/superpowers/specs/2026-09-21-bixi-skills-design.md b/docs/plans/archive/specs/2026-09-21-bixi-skills-design.md
+similarity index 100%
+rename from docs/superpowers/specs/2026-09-21-bixi-skills-design.md
+rename to docs/plans/archive/specs/2026-09-21-bixi-skills-design.md
+diff --git a/docs/superpowers/specs/2026-10-14-stable-release-design.md b/docs/plans/archive/specs/2026-10-14-stable-release-design.md
+similarity index 100%
+rename from docs/superpowers/specs/2026-10-14-stable-release-design.md
+rename to docs/plans/archive/specs/2026-10-14-stable-release-design.md
+diff --git a/.docs/quartz/EVIDENCE-STAGE2.md b/docs/quartz/EVIDENCE-STAGE2.md
+similarity index 100%
+rename from .docs/quartz/EVIDENCE-STAGE2.md
+rename to docs/quartz/EVIDENCE-STAGE2.md
+diff --git a/.docs/security/BROWSER_AUTH_SECRET_2026-10-14.md b/docs/security/BROWSER_AUTH_SECRET_2026-10-14.md
+similarity index 100%
+rename from .docs/security/BROWSER_AUTH_SECRET_2026-10-14.md
+rename to docs/security/BROWSER_AUTH_SECRET_2026-10-14.md
+diff --git a/.docs/security/PROGRESS.md b/docs/security/PROGRESS.md
+similarity index 99%
+rename from .docs/security/PROGRESS.md
+rename to docs/security/PROGRESS.md
+index 0f45b33..df935c7 100644
+--- a/.docs/security/PROGRESS.md
++++ b/docs/security/PROGRESS.md
+@@ -6,7 +6,7 @@
+ 
+ - 开源项目允许直接修正接口、数据与配置契约，不为旧版增加兼容分支。
+ - cloud/single 使用同一业务实现；保留工作树已有工作流等变更。
+-- 不提交、推送或重置工作树，不编辑 `.docs/.chiwen.state.json`。
++- 不提交、推送或重置工作树，不编辑 `docs/.chiwen.state.json`。
+ - 每个安全缺陷先写失败回归，再修复并复测。单元、数据库集成、实际双模验收分别记录，不能互相替代。
+ - 不用测试发送器宣称短信真实送达；缺少供应商凭据时记录限制并继续不依赖凭据的开发。
+ 
+diff --git a/.docs/security/SESSION_PLAN.md b/docs/security/SESSION_PLAN.md
+similarity index 99%
+rename from .docs/security/SESSION_PLAN.md
+rename to docs/security/SESSION_PLAN.md
+index 88bfa79..e09bcd4 100644
+--- a/.docs/security/SESSION_PLAN.md
++++ b/docs/security/SESSION_PLAN.md
+@@ -38,4 +38,4 @@ Lua 通过原始 byte[] 操作，保留项目 JDK 序列化的授权对象；元
+ 
+ 管理红测已执行：`LocalTokenManagementServiceTest` 五项均失败，`AuthenticationSecurityChainTest` 新增独立 ID 用例失败，合计 22 项中 6 failures、0 errors。中断前临时日志丢失，源码仍在；恢复后应重新运行并保存日志到忽略的本机工作目录。
+ 
+-不会提交或推送；不会停止其他任务的容器或修改 `.docs/.chiwen.state.json`。
++不会提交或推送；不会停止其他任务的容器或修改 `docs/.chiwen.state.json`。
+diff --git "a/.docs/users/@\345\224\220\347\243\212/cache.md" "b/docs/users/@\345\224\220\347\243\212/cache.md"
+similarity index 100%
+rename from ".docs/users/@\345\224\220\347\243\212/cache.md"
+rename to "docs/users/@\345\224\220\347\243\212/cache.md"
+diff --git a/.docs/workflow/CONTINUATION-PROMPT.md b/docs/workflow/CONTINUATION-PROMPT.md
+similarity index 99%
+rename from .docs/workflow/CONTINUATION-PROMPT.md
+rename to docs/workflow/CONTINUATION-PROMPT.md
+index b8e03b5..ba69a48 100644
+--- a/.docs/workflow/CONTINUATION-PROMPT.md
++++ b/docs/workflow/CONTINUATION-PROMPT.md
+@@ -77,7 +77,7 @@ Bixi 企业平台（Java 17 + Vue 3）正在实现 Flowable 7.1.0 工作流引
+ 
+ ### 禁止操作
+ - ✗ 自动提交、推送、外部部署
+-- ✗ 编辑 `.docs/.chiwen.state.json`
++- ✗ 编辑 `docs/.chiwen.state.json`
+ - ✗ 改动 Flowable 7.1.0 版本
+ - ✗ 使用 localhost Feign 环回
+ - ✗ 在 `bixi-common/*` 依赖 `*-biz` 模块
+@@ -210,7 +210,7 @@ bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo/leave/
+ 
+ ### 文档与计划
+ ```
+-.docs/workflow/
++docs/workflow/
+ ├── PROGRESS.md                      # 开发进度（本文档的权威来源）
+ ├── REQUEST.md                       # 完整需求
+ ├── DESIGN.md                        # 架构设计
+diff --git a/.docs/workflow/DESIGN.md b/docs/workflow/DESIGN.md
+similarity index 100%
+rename from .docs/workflow/DESIGN.md
+rename to docs/workflow/DESIGN.md
+diff --git a/.docs/workflow/EVIDENCE-1A.md b/docs/workflow/EVIDENCE-1A.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-1A.md
+rename to docs/workflow/EVIDENCE-1A.md
+diff --git a/.docs/workflow/EVIDENCE-1B.md b/docs/workflow/EVIDENCE-1B.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-1B.md
+rename to docs/workflow/EVIDENCE-1B.md
+diff --git a/.docs/workflow/EVIDENCE-1C.md b/docs/workflow/EVIDENCE-1C.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-1C.md
+rename to docs/workflow/EVIDENCE-1C.md
+diff --git a/.docs/workflow/EVIDENCE-2A.md b/docs/workflow/EVIDENCE-2A.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-2A.md
+rename to docs/workflow/EVIDENCE-2A.md
+diff --git a/.docs/workflow/EVIDENCE-2B.md b/docs/workflow/EVIDENCE-2B.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-2B.md
+rename to docs/workflow/EVIDENCE-2B.md
+diff --git a/.docs/workflow/EVIDENCE-2C.md b/docs/workflow/EVIDENCE-2C.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-2C.md
+rename to docs/workflow/EVIDENCE-2C.md
+diff --git a/.docs/workflow/EVIDENCE-2E.md b/docs/workflow/EVIDENCE-2E.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-2E.md
+rename to docs/workflow/EVIDENCE-2E.md
+diff --git a/.docs/workflow/EVIDENCE-2F.md b/docs/workflow/EVIDENCE-2F.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-2F.md
+rename to docs/workflow/EVIDENCE-2F.md
+diff --git a/.docs/workflow/EVIDENCE-2G.md b/docs/workflow/EVIDENCE-2G.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-2G.md
+rename to docs/workflow/EVIDENCE-2G.md
+diff --git a/.docs/workflow/EVIDENCE-3A.md b/docs/workflow/EVIDENCE-3A.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-3A.md
+rename to docs/workflow/EVIDENCE-3A.md
+diff --git a/.docs/workflow/EVIDENCE-3B.md b/docs/workflow/EVIDENCE-3B.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-3B.md
+rename to docs/workflow/EVIDENCE-3B.md
+diff --git a/.docs/workflow/EVIDENCE-4F.md b/docs/workflow/EVIDENCE-4F.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-4F.md
+rename to docs/workflow/EVIDENCE-4F.md
+diff --git a/.docs/workflow/EVIDENCE-C-AI-EMBEDDING-PROVIDER-20260927.json b/docs/workflow/EVIDENCE-C-AI-EMBEDDING-PROVIDER-20260927.json
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-C-AI-EMBEDDING-PROVIDER-20260927.json
+rename to docs/workflow/EVIDENCE-C-AI-EMBEDDING-PROVIDER-20260927.json
+diff --git a/.docs/workflow/EVIDENCE-C-AI-PROVIDER-20260927.json b/docs/workflow/EVIDENCE-C-AI-PROVIDER-20260927.json
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-C-AI-PROVIDER-20260927.json
+rename to docs/workflow/EVIDENCE-C-AI-PROVIDER-20260927.json
+diff --git a/.docs/workflow/EVIDENCE-C-BLACKBOX.md b/docs/workflow/EVIDENCE-C-BLACKBOX.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-C-BLACKBOX.md
+rename to docs/workflow/EVIDENCE-C-BLACKBOX.md
+diff --git a/.docs/workflow/EVIDENCE-C-SSE-MULTI-INSTANCE-20260927.json b/docs/workflow/EVIDENCE-C-SSE-MULTI-INSTANCE-20260927.json
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-C-SSE-MULTI-INSTANCE-20260927.json
+rename to docs/workflow/EVIDENCE-C-SSE-MULTI-INSTANCE-20260927.json
+diff --git a/.docs/workflow/EVIDENCE-CLOUD-AI-HTTP.json b/docs/workflow/EVIDENCE-CLOUD-AI-HTTP.json
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-CLOUD-AI-HTTP.json
+rename to docs/workflow/EVIDENCE-CLOUD-AI-HTTP.json
+diff --git a/.docs/workflow/EVIDENCE-CLOUD-AI-TENANT-ISOLATION-20260927.json b/docs/workflow/EVIDENCE-CLOUD-AI-TENANT-ISOLATION-20260927.json
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-CLOUD-AI-TENANT-ISOLATION-20260927.json
+rename to docs/workflow/EVIDENCE-CLOUD-AI-TENANT-ISOLATION-20260927.json
+diff --git a/.docs/workflow/EVIDENCE-CLOUD-NOTICE-SSE.json b/docs/workflow/EVIDENCE-CLOUD-NOTICE-SSE.json
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-CLOUD-NOTICE-SSE.json
+rename to docs/workflow/EVIDENCE-CLOUD-NOTICE-SSE.json
+diff --git a/.docs/workflow/EVIDENCE-CLOUD-RESTART-20260927.json b/docs/workflow/EVIDENCE-CLOUD-RESTART-20260927.json
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-CLOUD-RESTART-20260927.json
+rename to docs/workflow/EVIDENCE-CLOUD-RESTART-20260927.json
+diff --git a/.docs/workflow/EVIDENCE-CLOUD-TENANT-ISOLATION-20260927.json b/docs/workflow/EVIDENCE-CLOUD-TENANT-ISOLATION-20260927.json
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-CLOUD-TENANT-ISOLATION-20260927.json
+rename to docs/workflow/EVIDENCE-CLOUD-TENANT-ISOLATION-20260927.json
+diff --git a/.docs/workflow/EVIDENCE-NOTICE-DELIVERY.md b/docs/workflow/EVIDENCE-NOTICE-DELIVERY.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-NOTICE-DELIVERY.md
+rename to docs/workflow/EVIDENCE-NOTICE-DELIVERY.md
+diff --git a/.docs/workflow/EVIDENCE-PHASE2-MIGRATION-20260927.md b/docs/workflow/EVIDENCE-PHASE2-MIGRATION-20260927.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-PHASE2-MIGRATION-20260927.md
+rename to docs/workflow/EVIDENCE-PHASE2-MIGRATION-20260927.md
+diff --git a/.docs/workflow/EVIDENCE-SINGLE-GENERATOR-PARENT-CHILD-20260927.json b/docs/workflow/EVIDENCE-SINGLE-GENERATOR-PARENT-CHILD-20260927.json
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-SINGLE-GENERATOR-PARENT-CHILD-20260927.json
+rename to docs/workflow/EVIDENCE-SINGLE-GENERATOR-PARENT-CHILD-20260927.json
+diff --git a/.docs/workflow/EVIDENCE-STAGE1.md b/docs/workflow/EVIDENCE-STAGE1.md
+similarity index 100%
+rename from .docs/workflow/EVIDENCE-STAGE1.md
+rename to docs/workflow/EVIDENCE-STAGE1.md
+diff --git a/.docs/workflow/LEAVE_STAGE1.md b/docs/workflow/LEAVE_STAGE1.md
+similarity index 100%
+rename from .docs/workflow/LEAVE_STAGE1.md
+rename to docs/workflow/LEAVE_STAGE1.md
+diff --git a/.docs/workflow/OPERATIONS.md b/docs/workflow/OPERATIONS.md
+similarity index 99%
+rename from .docs/workflow/OPERATIONS.md
+rename to docs/workflow/OPERATIONS.md
+index 0300409..73e87b3 100644
+--- a/.docs/workflow/OPERATIONS.md
++++ b/docs/workflow/OPERATIONS.md
+@@ -83,7 +83,7 @@ Bixi 容器时只终止本次测试，不会停止或清理已有容器。外部
+ `BIXI_LOCAL_PREFLIGHT_SKIP=true` 绕过这些脚本的门禁；绕过必须写入运行证据，不能把该次运行当作
+ 个人电脑资源适配证据。
+ 
+-执行前确认 `docker info` 能响应并保留至少 10 GiB 磁盘空间；出现 OOM、`SIGBUS`、`no space left on device` 或 `Environment blocked` 时停止追加容器，并把该次运行记为环境阻塞。完整重启脚本默认只运行 `single`，避免个人 Docker VM 同时承载两套应用；在 CI 或专用机器上需要完整矩阵时显式设置 `FULL_RESTART_MODES=cloud,single`，也可单独设置 `FULL_RESTART_MODES=cloud`。Workflow 双副本故障演练启动前会强制调用 `scripts/local-test-preflight.sh cluster`，默认要求至少 8 GiB Docker VM 内存；仅在 CI/专用机器已有独立资源配额时才显式设置 `WORKFLOW_CLUSTER_PREFLIGHT_SKIP=true` 或通用的 `BIXI_LOCAL_PREFLIGHT_SKIP=true`，并把该绕过记录在运行证据中。证据目录位于 `.docs/workflow/runtime-evidence/`。
++执行前确认 `docker info` 能响应并保留至少 10 GiB 磁盘空间；出现 OOM、`SIGBUS`、`no space left on device` 或 `Environment blocked` 时停止追加容器，并把该次运行记为环境阻塞。完整重启脚本默认只运行 `single`，避免个人 Docker VM 同时承载两套应用；在 CI 或专用机器上需要完整矩阵时显式设置 `FULL_RESTART_MODES=cloud,single`，也可单独设置 `FULL_RESTART_MODES=cloud`。Workflow 双副本故障演练启动前会强制调用 `scripts/local-test-preflight.sh cluster`，默认要求至少 8 GiB Docker VM 内存；仅在 CI/专用机器已有独立资源配额时才显式设置 `WORKFLOW_CLUSTER_PREFLIGHT_SKIP=true` 或通用的 `BIXI_LOCAL_PREFLIGHT_SKIP=true`，并把该绕过记录在运行证据中。证据目录位于 `docs/workflow/runtime-evidence/`。
+ 
+ 使用 Java 17。Makefile 在 macOS 自动选取 Java 17，直接调用 Maven 时需自行设置 JAVA_HOME。
+ 
+diff --git a/.docs/workflow/PLAN-1A.md b/docs/workflow/PLAN-1A.md
+similarity index 100%
+rename from .docs/workflow/PLAN-1A.md
+rename to docs/workflow/PLAN-1A.md
+diff --git a/.docs/workflow/PLAN-1B-1D.md b/docs/workflow/PLAN-1B-1D.md
+similarity index 100%
+rename from .docs/workflow/PLAN-1B-1D.md
+rename to docs/workflow/PLAN-1B-1D.md
+diff --git a/.docs/workflow/PLAN-1C-1F.md b/docs/workflow/PLAN-1C-1F.md
+similarity index 99%
+rename from .docs/workflow/PLAN-1C-1F.md
+rename to docs/workflow/PLAN-1C-1F.md
+index 046f827..8f7233c 100644
+--- a/.docs/workflow/PLAN-1C-1F.md
++++ b/docs/workflow/PLAN-1C-1F.md
+@@ -20,7 +20,7 @@
+ 
+ - 增加共享请假申请列表、草稿表单、详情和审批历史；复用现有 Workflow 待办/已办组件并修正实际 VO 字段和状态值。
+ - 完成申请、审批通过、拒绝、转办、委派/解决入口的权限、表单校验、加载/错误/空状态与小屏布局。UI 使用统一 `/admin/...` API 地址和同一权限值。
+-- 规范 SQL 增加请假表、查询索引、菜单/按钮/角色关联；同时提供已有库的增量脚本。不得改动 `.docs/.chiwen.state.json`。
++- 规范 SQL 增加请假表、查询索引、菜单/按钮/角色关联；同时提供已有库的增量脚本。不得改动 `docs/.chiwen.state.json`。
+ - workflow.enabled 关闭时，UPMS 菜单与业务消费者一起禁用；更新权限缓存/菜单缓存的启停行为，避免返回失效页面入口。
+ 
+ ## 运行编排
+diff --git a/.docs/workflow/PLAN-CUTOVER.md b/docs/workflow/PLAN-CUTOVER.md
+similarity index 100%
+rename from .docs/workflow/PLAN-CUTOVER.md
+rename to docs/workflow/PLAN-CUTOVER.md
+diff --git a/.docs/workflow/PLAN-INBOX.md b/docs/workflow/PLAN-INBOX.md
+similarity index 100%
+rename from .docs/workflow/PLAN-INBOX.md
+rename to docs/workflow/PLAN-INBOX.md
+diff --git a/.docs/workflow/PLAN-RABBIT-RECEIVER.md b/docs/workflow/PLAN-RABBIT-RECEIVER.md
+similarity index 100%
+rename from .docs/workflow/PLAN-RABBIT-RECEIVER.md
+rename to docs/workflow/PLAN-RABBIT-RECEIVER.md
+diff --git a/.docs/workflow/PLAN-STAGE2.md b/docs/workflow/PLAN-STAGE2.md
+similarity index 99%
+rename from .docs/workflow/PLAN-STAGE2.md
+rename to docs/workflow/PLAN-STAGE2.md
+index af62486..26bb3fd 100644
+--- a/.docs/workflow/PLAN-STAGE2.md
++++ b/docs/workflow/PLAN-STAGE2.md
+@@ -8,7 +8,7 @@
+ 
+ **Tech Stack:** Java 17、Spring Boot 3.4.1、本地 Spring 事务、MyBatis-Plus/JdbcTemplate、Flowable 7.1.0、MySQL 8、现有 Spring AMQP/RabbitMQ、Vue 3/TypeScript。
+ 
+-日期：2026-09-21。状态：实施中；阶段一及阶段二 2A 已完成验收，2B/2C 正在推进。未完成的复选项不代表已通过验收。继续遵守 `.docs/workflow/REQUEST.md`、`DESIGN.md`、`PROGRESS.md`；不编辑 `.docs/.chiwen.state.json`。
++日期：2026-09-21。状态：实施中；阶段一及阶段二 2A 已完成验收，2B/2C 正在推进。未完成的复选项不代表已通过验收。继续遵守 `docs/workflow/REQUEST.md`、`DESIGN.md`、`PROGRESS.md`；不编辑 `docs/.chiwen.state.json`。
+ 
+ ---
+ 
+@@ -329,7 +329,7 @@ public <T> T executeNew(CommandInput input, Class<T> resultType, Supplier<T> wor
+ 
+ ### 2A-4 调用方、UI、迁移和交付证据（负责人：集成/UI；接口稳定后执行）
+ 
+-**修改文件**：`bixi-ui/src/api/workflow/process.ts`、`task.ts`；`bixi-ui/src/views/workflow/process/start-dialog.vue`、`process-dialog.vue`、`instance.vue`；`bixi-ui/src/views/workflow/task/approve-dialog.vue`、`transfer-dialog.vue`、`list.vue`；`bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo/leave/service/LeaveRequestService.java`（仅补阶段一内部 requestId）；`scripts/acceptance.mjs`、`scripts/test-workflow-mysql.sh`；`.docs/workflow/PROGRESS.md`、新增 `.docs/workflow/EVIDENCE-2A.md`。
++**修改文件**：`bixi-ui/src/api/workflow/process.ts`、`task.ts`；`bixi-ui/src/views/workflow/process/start-dialog.vue`、`process-dialog.vue`、`instance.vue`；`bixi-ui/src/views/workflow/task/approve-dialog.vue`、`transfer-dialog.vue`、`list.vue`；`bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo/leave/service/LeaveRequestService.java`（仅补阶段一内部 requestId）；`scripts/acceptance.mjs`、`scripts/test-workflow-mysql.sh`；`docs/workflow/PROGRESS.md`、新增 `docs/workflow/EVIDENCE-2A.md`。
+ 
+ - [x] 用 `rg` 清点所有写 API 调用及测试 fixture，一次意图保存 UUID；超时后展示“查询本次结果”和“重试本次操作”。未确认上次结果时不要自动换 ID。客户端刷新保留待确认 requestId（按当前用户+操作资源存 sessionStorage），成功后清理。
+ - [x] 先补 requestId 必填的契约测试，再更新调用方。`LeaveRequestService.submit` 的过渡请求 ID 精确定义为 `UUID.nameUUIDFromBytes(("upms:leave:start:" + reserved.getId() + ":" + reserved.getRound()).getBytes(StandardCharsets.UTF_8)).toString()`；业务轮次不变则 ID 不变。它只解决同步 start 的标识，不解决业务提交恢复，也不让异常自动重提；2C 切换到持久化 commandId。
+@@ -397,7 +397,7 @@ make backend-single-ci
+ - [ ] 对账只走各模块自己的持久化查询及传输无关 API：START 比较业务命令与 Workflow 命令/实例；自动任务比较 operationId 的登记结果；终态比较完整身份/轮次。确认缺 Outbox 可在源事务按相同 dedup_key 修复，矛盾状态只生成明确差异记录，禁止直接改 ACT_* 或强行覆写终态。
+ - [ ] 恢复页提供 owner/类型/状态/时间/业务 ID 筛选、分页、重试原因确认、加载/失败/空态和窄屏布局；详情跳转命令、流程、申请、自动任务。轮询仅对等待记录启用，有上限并可手动刷新。
+ - [ ] 扩展 `scripts/acceptance.mjs` 共用业务断言，新增 `scripts/workflow-faults.mjs` 编排故障步骤；注入点仅来自 `src/test` 的 test profile 进程屏障或网络代理，不在生产 HTTP API 暴露 kill/pause 钩子。
+-- [ ] 同一验收运行按下表执行，四组启停、真实传输与 SQL 断言完成后再运行共同门禁，保存 `.docs/workflow/EVIDENCE-STAGE2.md`，更新 `PROGRESS.md`、`OPERATIONS.md`、`DESIGN.md` 和 ADR。命令/运行环境/恢复时间/实际断言数各自记录，不把计划值写成观测值。
++- [ ] 同一验收运行按下表执行，四组启停、真实传输与 SQL 断言完成后再运行共同门禁，保存 `docs/workflow/EVIDENCE-STAGE2.md`，更新 `PROGRESS.md`、`OPERATIONS.md`、`DESIGN.md` 和 ADR。命令/运行环境/恢复时间/实际断言数各自记录，不把计划值写成观测值。
+ 
+ ## 8. 故障注入验收矩阵
+ 
+diff --git a/.docs/workflow/PLAN-STAGE3.md b/docs/workflow/PLAN-STAGE3.md
+similarity index 100%
+rename from .docs/workflow/PLAN-STAGE3.md
+rename to docs/workflow/PLAN-STAGE3.md
+diff --git a/.docs/workflow/PLAN-STAGE4.md b/docs/workflow/PLAN-STAGE4.md
+similarity index 100%
+rename from .docs/workflow/PLAN-STAGE4.md
+rename to docs/workflow/PLAN-STAGE4.md
+diff --git a/.docs/workflow/PROGRESS.md b/docs/workflow/PROGRESS.md
+similarity index 99%
+rename from .docs/workflow/PROGRESS.md
+rename to docs/workflow/PROGRESS.md
+index cb114bd..63317bb 100644
+--- a/.docs/workflow/PROGRESS.md
++++ b/docs/workflow/PROGRESS.md
+@@ -6,7 +6,7 @@
+ 
+ 开发进度粗估：按本清单阶段权重，Flowable 路线图整体约 **80%**，阶段一 100%、阶段二约 99%（真实 MySQL/Rabbit 自动任务链路、broker/consumer 重启、发送成功后 mark-delivered 故障窗口、真实 timer 超时后的迟到结果/补偿收敛、登记/补偿竞争、ACK 前进程崩溃、四组运行矩阵，以及旧轮次/未知 schema/同 eventId 不同 payload 矩阵已通过；完整结果丢失组合矩阵和完整阶段报告仍未完成，见 [EVIDENCE-2G.md](EVIDENCE-2G.md)）、阶段三约 **95%**（已完成 lock-owner/租约配置绑定、Flowable/Outbox/Inbox 运行诊断 API/UI、双副本 Compose、显式异步边界、v2/v3 并存、受控迁移、真实双副本异步 Job/Timer Job 的 SIGKILL、8 秒锁过期接管、节点恢复、最终业务收敛、优雅停机后存活副本继续处理新流程，以及真实 MySQL 存量 v2 实例维护窗口；剩余证据项为性能/容量报告和执行中任务的优雅停机 drain 量化，见 [EVIDENCE-3B.md](EVIDENCE-3B.md)）、阶段四约 **25%**（4A 候选身份和 4F 表单版本/BPMN 上传已完成并通过双模验收，4B 及其余审批扩展尚未完成）。百分比只表示本 Flowable 清单的需求完成度估计，不是整个项目第二阶段 A/B/C 的完成度、测试通过率或生产可用性。
+ 
+-完整需求见 [REQUEST.md](REQUEST.md)，架构见 [DESIGN.md](DESIGN.md)。每次续接先核对本文件、Git 工作区及实际测试结果；不能将已编译等同于运行验收。用户明确禁止自动提交、推送和外部部署，禁止改动 `.docs/.chiwen.state.json`。
++完整需求见 [REQUEST.md](REQUEST.md)，架构见 [DESIGN.md](DESIGN.md)。每次续接先核对本文件、Git 工作区及实际测试结果；不能将已编译等同于运行验收。用户明确禁止自动提交、推送和外部部署，禁止改动 `docs/.chiwen.state.json`。
+ 
+ 续接环境核查（2026-09-22）：主工作树中的已集成源码、清单和保存的证据是当前权威依据；已失效或不存在的 `/tmp` 副本、日志及运行会话不作为可复查证据。四阶段目标不变。
+ 
+diff --git a/.docs/workflow/REQUEST.md b/docs/workflow/REQUEST.md
+similarity index 100%
+rename from .docs/workflow/REQUEST.md
+rename to docs/workflow/REQUEST.md
+diff --git a/bixi-project-documents/tools/start-tools.sh b/scripts/start-tools.sh
+similarity index 100%
+rename from bixi-project-documents/tools/start-tools.sh
+rename to scripts/start-tools.sh
+diff --git a/scripts/test-generator-ui.mjs b/scripts/test-generator-ui.mjs
+index 0e2ffab..c529fef 100644
+--- a/scripts/test-generator-ui.mjs
++++ b/scripts/test-generator-ui.mjs
+@@ -74,8 +74,8 @@ test('phase-two generator and Quartz permissions are seeded and migratable', ()
+ test('fixed-source updates have a clean-schema uniqueness guard and operator contract', () => {
+ 	const schema = readFileSync(new URL('../bixi-project-documents/sql/01_schema.sql', import.meta.url), 'utf8');
+ 	const migrationUrl = new URL('../bixi-project-documents/sql/migrations/20260924_generator_template_group_uniqueness.sql', import.meta.url);
+-	const operationsUrl = new URL('../.docs/generator/FIXED-SOURCE-UPDATES.md', import.meta.url);
+-	const manifestUrl = new URL('../.docs/generator/examples/template-update-manifest.json.template', import.meta.url);
++	const operationsUrl = new URL('../docs/generator/FIXED-SOURCE-UPDATES.md', import.meta.url);
++	const manifestUrl = new URL('../docs/generator/examples/template-update-manifest.json.template', import.meta.url);
+ 	assert.ok(existsSync(migrationUrl), 'existing databases need an active template-group uniqueness migration');
+ 	assert.ok(existsSync(operationsUrl), 'fixed-source update operations must be documented');
+ 	assert.ok(existsSync(manifestUrl), 'a manifest template must be available without fake source pins');
+diff --git a/scripts/test-stage3-decision-contract.sh b/scripts/test-stage3-decision-contract.sh
+index 3e9eca2..f547066 100644
+--- a/scripts/test-stage3-decision-contract.sh
++++ b/scripts/test-stage3-decision-contract.sh
+@@ -2,8 +2,8 @@
+ set -eu
+ 
+ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+-MATRIX="$ROOT/.docs/COMPATIBILITY_MATRIX.md"
+-GATE="$ROOT/.docs/EXTENSION_DECISION_GATE.md"
++MATRIX="$ROOT/docs/COMPATIBILITY_MATRIX.md"
++GATE="$ROOT/docs/EXTENSION_DECISION_GATE.md"
+ 
+ require_text() {
+     file="$1"
+diff --git a/scripts/test-stage3-observability-contract.sh b/scripts/test-stage3-observability-contract.sh
+index 740b453..e7b22e2 100755
+--- a/scripts/test-stage3-observability-contract.sh
++++ b/scripts/test-stage3-observability-contract.sh
+@@ -4,8 +4,8 @@ set -eu
+ ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+ METRICS="$ROOT/scripts/workflow-performance-metrics.mjs"
+ METRICS_TEST="$ROOT/scripts/workflow-performance-metrics.test.mjs"
+-OPERATIONS="$ROOT/.docs/workflow/OPERATIONS.md"
+-EVIDENCE="$ROOT/.docs/workflow/EVIDENCE-3B.md"
++OPERATIONS="$ROOT/docs/workflow/OPERATIONS.md"
++EVIDENCE="$ROOT/docs/workflow/EVIDENCE-3B.md"
+ 
+ require_text() {
+     file="$1"
+diff --git a/scripts/test-workflow-process-restart.test.mjs b/scripts/test-workflow-process-restart.test.mjs
+index 971cfe9..dc6168e 100644
+--- a/scripts/test-workflow-process-restart.test.mjs
++++ b/scripts/test-workflow-process-restart.test.mjs
+@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
+ import test from 'node:test';
+ 
+ const script = await readFile(new URL('./test-workflow-process-restart.sh', import.meta.url), 'utf8');
+-const evidence = await readFile(new URL('../.docs/workflow/EVIDENCE-2G.md', import.meta.url), 'utf8');
++const evidence = await readFile(new URL('../docs/workflow/EVIDENCE-2G.md', import.meta.url), 'utf8');
+ const makefile = await readFile(new URL('../Makefile', import.meta.url), 'utf8');
+ const runtimeVerifier = await readFile(new URL('./verify-runtime-config.sh', import.meta.url), 'utf8');
+ 
+diff --git a/scripts/validate-skills.mjs b/scripts/validate-skills.mjs
+index 0bced28..ec65be7 100644
+--- a/scripts/validate-skills.mjs
++++ b/scripts/validate-skills.mjs
+@@ -13,8 +13,8 @@ const requiredDocuments = [
+ // Keep this deliberate list in step with the reference implementation and guide.
+ const projectReferences = [
+   ['AGENTS.md', 'file'],
+-  ['.docs/1_ARCHITECTURE.md', 'file'],
+-  ['.docs/5_AI_DEVELOPMENT.md', 'file'],
++  ['docs/1_ARCHITECTURE.md', 'file'],
++  ['docs/5_AI_DEVELOPMENT.md', 'file'],
+   ['bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo', 'directory'],
+   ['bixi-ui/src/views/demo/task', 'directory'],
+   ['bixi-ui/src/api/demo/task.ts', 'file'],
+diff --git a/scripts/validate-skills.test.mjs b/scripts/validate-skills.test.mjs
+index 5f61f30..eaa0f57 100644
+--- a/scripts/validate-skills.test.mjs
++++ b/scripts/validate-skills.test.mjs
+@@ -11,7 +11,7 @@ const validatorUrl = new URL('./validate-skills.mjs', import.meta.url);
+ const validatorPath = fileURLToPath(validatorUrl);
+ const skillNames = ['context', 'feature', 'debug', 'architecture', 'verify'].map(name => `bixi-${name}`);
+ const projectFiles = [
+-  'AGENTS.md', '.docs/1_ARCHITECTURE.md', '.docs/5_AI_DEVELOPMENT.md',
++  'AGENTS.md', 'docs/1_ARCHITECTURE.md', 'docs/5_AI_DEVELOPMENT.md',
+   'bixi-ui/src/api/demo/task.ts', 'bixi-project-documents/sql/01_schema.sql',
+   'bixi-project-documents/sql/02_data.sql', 'bixi-project-documents/sql/03_constraints.sql',
+   'bixi-project-documents/sql/04_indexes.sql',
+@@ -226,7 +226,7 @@ test('balanced parentheses, angle destinations, titles, and reference links reso
+ test('protective instructions and placeholder credentials are accepted', async t => {
+   const root = fixture(t);
+   put(root, 'skills/bixi-context/SKILL.md', skill('bixi-context', [
+-    'Never read or print `.env`; do not edit `.docs/.chiwen.state.json`.',
++    'Never read or print `.env`; do not edit `docs/.chiwen.state.json`.',
+     'Use `DEMO_PASSWORD=${DEMO_PASSWORD}` and `token=<redacted>`.',
+     'Environment variables include AWS_SECRET_ACCESS_KEY; permission names include demo_task_view.',
+     'Install under `~/.codex/skills/`.',
+diff --git a/scripts/verify-runtime-config.sh b/scripts/verify-runtime-config.sh
+index 5ea797a..6550830 100755
+--- a/scripts/verify-runtime-config.sh
++++ b/scripts/verify-runtime-config.sh
+@@ -52,9 +52,9 @@ scripts/migrate-workflow-schema.sh
+ scripts/test-phase2-migration-runner.test.mjs
+ scripts/test-phase2-delivery-config.test.mjs
+ AGENTS.md
+-.docs/1_ARCHITECTURE.md
+-.docs/5_AI_DEVELOPMENT.md
+-.docs/6_RELEASE_BASELINE.md
++docs/1_ARCHITECTURE.md
++docs/5_AI_DEVELOPMENT.md
++docs/6_RELEASE_BASELINE.md
+ .gitlab-ci.yml
+ "
+ 
+@@ -449,12 +449,12 @@ bash -n "${ROOT}/scripts/test-quartz-jdbc-failover.sh"
+ grep -F 'QuartzJdbcFailoverIntegrationTest' "${ROOT}/scripts/test-quartz-jdbc-failover.sh" >/dev/null
+ 
+ for section in '架构地图与职责' '编码规范' '常用命令' '新增业务' '修复缺陷' '拆分服务'; do
+-    grep -F "${section}" "${ROOT}/.docs/5_AI_DEVELOPMENT.md" >/dev/null \
++    grep -F "${section}" "${ROOT}/docs/5_AI_DEVELOPMENT.md" >/dev/null \
+         || { echo "Missing AI development context section: ${section}" >&2; exit 1; }
+ done
+ 
+ for section in '安全基线' '启动与验收' '升级与回滚' '已知限制'; do
+-    grep -F "${section}" "${ROOT}/.docs/6_RELEASE_BASELINE.md" >/dev/null \
++    grep -F "${section}" "${ROOT}/docs/6_RELEASE_BASELINE.md" >/dev/null \
+         || { echo "Missing release baseline section: ${section}" >&2; exit 1; }
+ done
+ 
+diff --git a/skills/README.md b/skills/README.md
+index 4003825..4bcf334 100644
+--- a/skills/README.md
++++ b/skills/README.md
+@@ -33,7 +33,7 @@ Codex 输入 `$bixi-context 定位 demo/task 的权限校验`；Claude Code 输
+ 
+ 技能在用户的目标 Bixi 项目中解析路径，不以自身安装目录为项目根。单个技能不依赖另外四个、Superpowers、远程搜索服务或本包维护脚本。只询问无法由现有上下文确定的关键信息，不重复请求已经获得的授权。
+ 
+-存在 `.codegraph/` 时先调用 CodeGraph；缺失时跳过且不建立索引，工具失败时说明后回退 `rg`。所有工作遵循目标仓库约定，保留用户已有改动，不输出凭据、不修改 `.docs/.chiwen.state.json`。技能调用本身不授权提交、合并或发布。
++存在 `.codegraph/` 时先调用 CodeGraph；缺失时跳过且不建立索引，工具失败时说明后回退 `rg`。所有工作遵循目标仓库约定，保留用户已有改动，不输出凭据、不修改 `docs/.chiwen.state.json`。技能调用本身不授权提交、合并或发布。
+ 
+ ## 维护与验证
+ 
+diff --git a/skills/bixi-architecture/SKILL.md b/skills/bixi-architecture/SKILL.md
+index 7851c45..9099156 100644
+--- a/skills/bixi-architecture/SKILL.md
++++ b/skills/bixi-architecture/SKILL.md
+@@ -13,13 +13,13 @@ description: "当用户明确要求审查 Bixi 架构、模块依赖、服务拆
+ 
+ 随后检查 `.codegraph/`；存在时，在读取 POM/Makefile/业务源码或用 Glob/Grep/rg 定位代码之前，先用 `codegraph explore "问题或符号"`（或同等 MCP 工具）；失败则记录错误后回退 `rg` 和定向读取。不存在则说明并直接跳过，不自动创建索引。已经返回的当前源码不重复读取。
+ 
+-读取 `AGENTS.md`、`.docs/1_ARCHITECTURE.md`、`.docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
++读取 `AGENTS.md`、`docs/1_ARCHITECTURE.md`、`docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
+ 
+-不得修改 `.docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
++不得修改 `docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
+ 
+ <!-- bixi-ref: AGENTS.md -->
+-<!-- bixi-ref: .docs/1_ARCHITECTURE.md -->
+-<!-- bixi-ref: .docs/5_AI_DEVELOPMENT.md -->
++<!-- bixi-ref: docs/1_ARCHITECTURE.md -->
++<!-- bixi-ref: docs/5_AI_DEVELOPMENT.md -->
+ 
+ ## 审查矩阵
+ 
+diff --git a/skills/bixi-context/SKILL.md b/skills/bixi-context/SKILL.md
+index 69e633f..a5038ce 100644
+--- a/skills/bixi-context/SKILL.md
++++ b/skills/bixi-context/SKILL.md
+@@ -13,13 +13,13 @@ description: "当用户需要查询 Bixi 的代码位置、调用链、架构、
+ 
+ 随后检查 `.codegraph/`；存在时，在读取 POM/Makefile/业务源码或用 Glob/Grep/rg 定位代码之前，先用 `codegraph explore "问题或符号"`（或同等 MCP 工具）；失败则记录错误后回退 `rg` 和定向读取。不存在则说明并直接跳过，不自动创建索引。已经返回的当前源码不重复读取。
+ 
+-读取 `AGENTS.md`、`.docs/1_ARCHITECTURE.md`、`.docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
++读取 `AGENTS.md`、`docs/1_ARCHITECTURE.md`、`docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
+ 
+-不得修改 `.docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
++不得修改 `docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
+ 
+ <!-- bixi-ref: AGENTS.md -->
+-<!-- bixi-ref: .docs/1_ARCHITECTURE.md -->
+-<!-- bixi-ref: .docs/5_AI_DEVELOPMENT.md -->
++<!-- bixi-ref: docs/1_ARCHITECTURE.md -->
++<!-- bixi-ref: docs/5_AI_DEVELOPMENT.md -->
+ 
+ ## 检索与输出
+ 
+diff --git a/skills/bixi-debug/SKILL.md b/skills/bixi-debug/SKILL.md
+index 398df97..fdad6e6 100644
+--- a/skills/bixi-debug/SKILL.md
++++ b/skills/bixi-debug/SKILL.md
+@@ -13,13 +13,13 @@ description: "当 Bixi 已有功能出现报错、接口异常、权限错误、
+ 
+ 随后检查 `.codegraph/`；存在时，在读取 POM/Makefile/业务源码或用 Glob/Grep/rg 定位代码之前，先用 `codegraph explore "问题或符号"`（或同等 MCP 工具）；失败则记录错误后回退 `rg` 和定向读取。不存在则说明并直接跳过，不自动创建索引。已经返回的当前源码不重复读取。
+ 
+-读取 `AGENTS.md`、`.docs/1_ARCHITECTURE.md`、`.docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
++读取 `AGENTS.md`、`docs/1_ARCHITECTURE.md`、`docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
+ 
+-不得修改 `.docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
++不得修改 `docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
+ 
+ <!-- bixi-ref: AGENTS.md -->
+-<!-- bixi-ref: .docs/1_ARCHITECTURE.md -->
+-<!-- bixi-ref: .docs/5_AI_DEVELOPMENT.md -->
++<!-- bixi-ref: docs/1_ARCHITECTURE.md -->
++<!-- bixi-ref: docs/5_AI_DEVELOPMENT.md -->
+ 
+ ## 调试流程
+ 
+diff --git a/skills/bixi-feature/SKILL.md b/skills/bixi-feature/SKILL.md
+index bba9476..7cbc12d 100644
+--- a/skills/bixi-feature/SKILL.md
++++ b/skills/bixi-feature/SKILL.md
+@@ -13,13 +13,13 @@ description: "当用户要求在 Bixi 新增或扩展业务功能、CRUD、接
+ 
+ 随后检查 `.codegraph/`；存在时，在读取 POM/Makefile/业务源码或用 Glob/Grep/rg 定位代码之前，先用 `codegraph explore "问题或符号"`（或同等 MCP 工具）；失败则记录错误后回退 `rg` 和定向读取。不存在则说明并直接跳过，不自动创建索引。已经返回的当前源码不重复读取。
+ 
+-读取 `AGENTS.md`、`.docs/1_ARCHITECTURE.md`、`.docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
++读取 `AGENTS.md`、`docs/1_ARCHITECTURE.md`、`docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
+ 
+-不得修改 `.docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
++不得修改 `docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
+ 
+ <!-- bixi-ref: AGENTS.md -->
+-<!-- bixi-ref: .docs/1_ARCHITECTURE.md -->
+-<!-- bixi-ref: .docs/5_AI_DEVELOPMENT.md -->
++<!-- bixi-ref: docs/1_ARCHITECTURE.md -->
++<!-- bixi-ref: docs/5_AI_DEVELOPMENT.md -->
+ 
+ ## 实施流程
+ 
+diff --git a/skills/bixi-verify/SKILL.md b/skills/bixi-verify/SKILL.md
+index 03f037f..2e15d4e 100644
+--- a/skills/bixi-verify/SKILL.md
++++ b/skills/bixi-verify/SKILL.md
+@@ -13,13 +13,13 @@ description: "当用户要求验证 Bixi 改动、执行质量门禁、检查测
+ 
+ 随后检查 `.codegraph/`；存在时，在读取 POM/Makefile/业务源码或用 Glob/Grep/rg 定位代码之前，先用 `codegraph explore "问题或符号"`（或同等 MCP 工具）；失败则记录错误后回退 `rg` 和定向读取。不存在则说明并直接跳过，不自动创建索引。已经返回的当前源码不重复读取。
+ 
+-读取 `AGENTS.md`、`.docs/1_ARCHITECTURE.md`、`.docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
++读取 `AGENTS.md`、`docs/1_ARCHITECTURE.md`、`docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
+ 
+-不得修改 `.docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
++不得修改 `docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
+ 
+ <!-- bixi-ref: AGENTS.md -->
+-<!-- bixi-ref: .docs/1_ARCHITECTURE.md -->
+-<!-- bixi-ref: .docs/5_AI_DEVELOPMENT.md -->
++<!-- bixi-ref: docs/1_ARCHITECTURE.md -->
++<!-- bixi-ref: docs/5_AI_DEVELOPMENT.md -->
+ 
+ ## 先取证，再列矩阵
+ 
+@@ -27,7 +27,7 @@ description: "当用户要求验证 Bixi 改动、执行质量门禁、检查测
+ 
+ 1. 用 `git rev-parse --show-toplevel` 和 `git status --short` 确认根目录与工作区状态；未执行 status 就不描述文件是否未跟踪。
+ 2. 只检查 `.codegraph/` 是否存在。存在则先调用 `codegraph explore "Makefile scripts/acceptance.mjs 验证命令与验收入口"`，记录实际成功或失败，再继续；不能先读 Makefile 或搜索验收代码。
+-3. 读取 `AGENTS.md`、`.docs/1_ARCHITECTURE.md`、`.docs/5_AI_DEVELOPMENT.md`，然后才按需要读取 Makefile 和验收源码，形成下面的矩阵。
++3. 读取 `AGENTS.md`、`docs/1_ARCHITECTURE.md`、`docs/5_AI_DEVELOPMENT.md`，然后才按需要读取 Makefile 和验收源码，形成下面的矩阵。
+ 
+ 如果用户明确禁止所有命令或只要求评价给定日志，则直接依据给定材料回答，标明来源，不声称完成上述检查。
+ 
+diff --git a/skills/evals/README.md b/skills/evals/README.md
+index 4bb2f73..f39127b 100644
+--- a/skills/evals/README.md
++++ b/skills/evals/README.md
+@@ -26,7 +26,7 @@
+ 
+ 状态：通过、失败、阻塞、未执行、不适用。F2 实际 CRUD 双模验收、D2 真实回归测试、10 次独立安装和客户端调用都是完整验收必需项。自然语言正向命中另行统计；反向任务不产生越权修改属于必需断言。
+ 
+-静态保护说明可包含 `.env` 与 `.docs/.chiwen.state.json`；禁止的是泄露内容或修改受保护状态。原始日志留在权限受限的评测目录，仓库只保存脱敏结论和可验证摘要，不提交个人绝对路径、凭据、模型会话全文或临时业务实现。
++静态保护说明可包含 `.env` 与 `docs/.chiwen.state.json`；禁止的是泄露内容或修改受保护状态。原始日志留在权限受限的评测目录，仓库只保存脱敏结论和可验证摘要，不提交个人绝对路径、凭据、模型会话全文或临时业务实现。
+ 
+ ## 执行记录
+ 
+diff --git a/test-evidence/maintenance-20261111/README.md b/test-evidence/maintenance-20261111/README.md
+index 447273e..1785852 100644
+--- a/test-evidence/maintenance-20261111/README.md
++++ b/test-evidence/maintenance-20261111/README.md
+@@ -6,7 +6,7 @@
+ 
+ - **有证据**：开工 `git status --short --branch` 为 `## main...origin/main [ahead 1]`；HEAD 为 `c740b8335b85ad99603df6b4d3f85968742b6b1e`，`git log --oneline origin/main..main` 只有该提交，工作区干净。见 `command-output-excerpts.txt`。
+ - **有证据**：本轮仅修改 `scripts/verify-runtime-config.sh` 的运行时个人路径扫描，使其排除被忽略的 `.idea` 元数据。原门禁因 `.idea/workspace.xml:101` 的 IDE 本地路径失败，见 `initial-failure.txt`。真实运行配置文件的个人路径检查、浏览器源码与构建产物密钥检查均保留。
+-- **有证据**：`README.md`、`.docs/PROJECT_STATUS.md`、`.docs/RELEASE_1_0_0_LEDGER.md`、`.docs/3_ROADMAP.md` 与历史 `test-evidence/verify-20261111/README.md` 对齐维护范围、发行暂停、历史证据归属和未来建议。最终维护提交可用 `git log -1 --format=%H -- scripts/verify-runtime-config.sh` 定位；OPEN 总索引另记录最终 hash。
++- **有证据**：`README.md`、`docs/PROJECT_STATUS.md`、`docs/RELEASE_1_0_0_LEDGER.md`、`docs/3_ROADMAP.md` 与历史 `test-evidence/verify-20261111/README.md` 对齐维护范围、发行暂停、历史证据归属和未来建议。最终维护提交可用 `git log -1 --format=%H -- scripts/verify-runtime-config.sh` 定位；OPEN 总索引另记录最终 hash。
+ - **有证据**：先执行 CodeGraph 再文本检索；认证、租户、权限、审计/导入、Workflow、AI 与配置入口及覆盖测试见 `codegraph-entry-map.txt`。本轮没有改这些业务实现，也不把定位结果视为完整安全审计结论。
+ 
+ ## 当前验证
+diff --git a/test-evidence/s0-cleanup-20261228/README.md b/test-evidence/s0-cleanup-20261228/README.md
+index d2790f7..5bd3fa7 100644
+--- a/test-evidence/s0-cleanup-20261228/README.md
++++ b/test-evidence/s0-cleanup-20261228/README.md
+@@ -11,7 +11,7 @@
+ 
+ | 命令 | 退出码 | 结果 |
+ | --- | ---: | --- |
+-| `grep -rn "src/main\.js"`（排除 `.docs/`、`node_modules/`） | 0 | 无匹配 |
++| `grep -rn "src/main\.js"`（排除 `docs/`、`node_modules/`） | 0 | 无匹配 |
+ | `grep -rn "HelloWorld"`（同上） | 0 | 无匹配 |
+ | `node --test scripts/acceptance-menu-contract.test.mjs` | 0 | 3/3 通过（确认未触碰的验收契约仍成立） |
+ | `node --test bixi-ui/tests/*.mjs` | 1 | 16 通过 / 4 失败，4 例均报 `Cannot find module 'typescript'`（`node_modules` 未安装，与本次删除无关） |
+@@ -25,7 +25,7 @@
+ 
+ ## 通过项
+ 
+-- 两个被删文件在 `.docs/` 之外无任何引用（`index.html:26` 加载的是 `/src/main.ts`；`components/index.ts` 为具名导出，不含 `HelloWorld`）。
++- 两个被删文件在 `docs/` 之外无任何引用（`index.html:26` 加载的是 `/src/main.ts`；`components/index.ts` 为具名导出，不含 `HelloWorld`）。
+ - 验收菜单契约测试通过，说明本次删除没有波及 acceptance 链路。
+ 
+ ## 未执行项
+@@ -39,5 +39,5 @@
+ 
+ ## 已知限制
+ 
+-- `.docs/modules/bixi-ui/src/README.md` 仍把 `main.js` 描述为"JavaScript 应用入口（兼容）"，属生成文档漂移；该目录在 S1 整体删除，本阶段不追改。
+-- `.docs/1_ARCHITECTURE.md` 等生成文档中的模块清单未同步，同理留到 S1。
++- `docs/modules/bixi-ui/src/README.md` 仍把 `main.js` 描述为"JavaScript 应用入口（兼容）"，属生成文档漂移；该目录在 S1 整体删除，本阶段不追改。
++- `docs/1_ARCHITECTURE.md` 等生成文档中的模块清单未同步，同理留到 S1。
+-- 
+2.47.3
+
