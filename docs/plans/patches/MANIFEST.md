@@ -32,7 +32,7 @@
 
 | 文件 | 范围 | 说明 |
 | --- | --- | --- |
-| `cumulative-a1a0aed-to-<tip>.patch` | `a1a0aed`（仓库最早提交）→ `ai/final-integration` tip | 单文件包含全部改动，`git apply` 可在 `a1a0aed` 的干净工作树上重放；不含补丁文件自身所在的提交 |
+| `cumulative-a1a0aed-to-ed9fe02.patch` | `a1a0aed`（仓库最早提交）→ `ed9fe02`（`ai/final-integration` 的集成文档提交） | 417 个文件、+34420/−9901；`git apply` 在 `a1a0aed` 干净工作树上实应用后 `git write-tree` 与 `ed9fe02^{tree}` **一致**（`bae6e17b…`）；不含本补丁文件自身所在的提交 |
 
 生成命令：
 
