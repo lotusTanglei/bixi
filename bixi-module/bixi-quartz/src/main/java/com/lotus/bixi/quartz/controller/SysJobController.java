@@ -16,6 +16,7 @@ import com.lotus.bixi.quartz.entity.SysJob;
 import com.lotus.bixi.quartz.entity.SysJobRecord;
 import com.lotus.bixi.quartz.service.SysJobRecordService;
 import com.lotus.bixi.quartz.service.SysJobService;
+import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
 import com.lotus.bixi.quartz.util.TaskUtil;
 import com.pig4cloud.plugin.excel.annotation.ResponseExcel;
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,6 +54,8 @@ public class SysJobController {
 	private final TaskUtil taskUtil;
 
 	private final Scheduler scheduler;
+
+	private final JobInvokeTargetAllowlist jobInvokeTargetAllowlist;
 
 	/**
 	 * 定时任务分页查询
@@ -96,6 +99,11 @@ public class SysJobController {
 	@HasPermission("job_sys_job_add")
 	@Operation(description = "新增定时任务")
 	public R save(@Valid @RequestBody SysJobMutationDTO request) {
+		String allowlistRejection = jobInvokeTargetAllowlist.rejectionReason(request.getType(), request.getClassName(),
+				request.getMethodName());
+		if (allowlistRejection != null) {
+			return R.failed(allowlistRejection);
+		}
 		SysJob sysJob = request.toEntity();
 		long count = sysJobService.count(
 				Wrappers.query(SysJob.builder().name(sysJob.getName()).group(sysJob.getGroup()).build()));
@@ -119,6 +127,11 @@ public class SysJobController {
 	public R updateById(@Valid @RequestBody SysJobMutationDTO request) {
 		if (request.getId() == null) {
 			return R.failed("任务ID不能为空");
+		}
+		String allowlistRejection = jobInvokeTargetAllowlist.rejectionReason(request.getType(), request.getClassName(),
+				request.getMethodName());
+		if (allowlistRejection != null) {
+			return R.failed(allowlistRejection);
 		}
 		SysJob sysJob = request.toEntity();
 		SysJob querySysJob = this.sysJobService.getById(sysJob.getId());

@@ -5,7 +5,7 @@
 **数据库类型**: MySQL 8.0+
 **字符集**: utf8mb4
 **排序规则**: utf8mb4_unicode_ci
-**总表数**: 99 个（67 个项目表 + 32 个 Flowable 7.1.0 引擎表）
+**总表数**: 100 个（68 个项目表 + 32 个 Flowable 7.1.0 引擎表）
 
 ### 表分布
 
@@ -17,20 +17,21 @@
 | AI 模块 | `ai_*` | 会话、消息、文档、向量等 |
 | 代码生成 | `gen_*` | 数据源、字段配置、模板等 |
 | 定时任务 | `sys_job*`, `QRTZ_*` | 系统任务表和 Quartz 原生表 |
+| 分布式事务 | `undo_log` | Seata AT 模式回滚日志，仅启用 Seata 的库使用（`V5`） |
 | 工作流引擎 | `ACT_*`, `FLW_*` | Flowable 7.1.0 引擎表，上游建表脚本原样保留 |
 
-表数量会随迁移增长，本文不手写分模块数字；以 `grep -c '^CREATE TABLE' sql/migrations/V1__schema.sql`（项目表 67）与 `grep -ciE '^create table (act_|flw_)' sql/migrations/V1__schema.sql`（引擎表 32）复查。
+表数量会随迁移增长，本文不手写分模块数字；以 `grep -c '^CREATE TABLE' sql/migrations/V1__schema.sql sql/migrations/V5__seata_undo_log.sql`（项目表 68）与 `grep -ciE '^create table (act_|flw_)' sql/migrations/V1__schema.sql`（引擎表 32）复查。
 
 ### 基线统计（脚本校验）
 
-下表数字由 `node scripts/check-schema-docs.mjs` 从 `sql/migrations/V1–V4` 实测后与本表逐行比对，不一致即失败。改迁移后必须同步本表，不要只改代码。
+下表数字由 `node scripts/check-schema-docs.mjs` 从 `sql/migrations/V1–V5` 实测后与本表逐行比对，不一致即失败。改迁移后必须同步本表，不要只改代码。
 
 | 指标 | 数值 |
 | --- | --- |
-| 总表数 | 99 |
-| 项目表 | 67 |
+| 总表数 | 100 |
+| 项目表 | 68 |
 | Flowable 引擎表 | 32 |
-| V1 表内索引 | 80 |
+| V1–V5 表内索引 | 81 |
 | V3 唯一约束 | 27 |
 | V4 性能索引 | 85 |
 | 有效菜单权限 | 139 |

@@ -5,7 +5,7 @@
 **数据库类型**: MySQL 8.0.16+（必须执行 `CHECK` 约束）
 **字符集**: utf8mb4
 **排序规则**: utf8mb4_unicode_ci
-**总表数**: 99 个（67 个项目表 + 32 个 Flowable 7.1.0 引擎表）
+**总表数**: 100 个（68 个项目表 + 32 个 Flowable 7.1.0 引擎表）
 
 ### 表分布
 
@@ -17,11 +17,12 @@
 | AI 模块 | `ai_*` | 会话、消息、文档、向量等 |
 | 代码生成 | `gen_*` | 数据源、字段配置、模板等 |
 | 定时任务 | `sys_job*`, `QRTZ_*` | 系统任务表和 Quartz 原生表 |
+| 分布式事务 | `undo_log` | Seata AT 模式回滚日志，仅启用 Seata 的库使用（`V5`） |
 | 工作流引擎 | `ACT_*`, `FLW_*` | Flowable 7.1.0 引擎表，上游建表脚本原样保留 |
 
-表结构在 `migrations/V1__schema.sql`，`grep -c '^CREATE TABLE' sql/migrations/V1__schema.sql` 可复查项目表数。
+表结构在 `migrations/V1__schema.sql`（项目表与引擎表）与 `migrations/V5__seata_undo_log.sql`（`undo_log`），`grep -c '^CREATE TABLE' sql/migrations/V1__schema.sql sql/migrations/V5__seata_undo_log.sql` 可复查项目表数。
 
-`V1` → `V4` 由 Flyway 在应用启动时按版本顺序执行，只对**全新空库**生效。`baseline-on-migrate` 保持 `false`：非空且没有 `flyway_schema_history` 的库会直接失败，不会重放基线。
+`V1` → `V5` 由 Flyway 在应用启动时按版本顺序执行，只对**全新空库**生效。`baseline-on-migrate` 保持 `false`：非空且没有 `flyway_schema_history` 的库会直接失败，不会重放基线。
 
 ---
 
@@ -32,7 +33,16 @@
 
 运行期密钥（管理员密码哈希、OAuth client secret）不进入任何 `V*.sql`，由 `deploy/mysql/05_runtime_secrets.sh` 在迁移执行者健康后注入，语句幂等可重复执行。
 
-不要手工重放 `V1`–`V4`，也不要把它们当作已有数据库的升级路径。迁移失败时先看 `flyway_schema_history` 与执行者日志；只有确认 `mysql-data` 是可丢弃的新卷时，才能执行 `make stop`、`docker volume rm bixi_mysql-data`，然后重试对应的 `make start-cloud` 或 `make start-single`。
+不要手工重放 `V1`–`V5`，也不要把它们当作已有数据库的升级路径。迁移失败时先看 `flyway_schema_history` 与执行者日志；只有确认 `mysql-data` 是可丢弃的新卷时，才能执行 `make stop`、`docker volume rm bixi_mysql-data`，然后重试对应的 `make start-cloud` 或 `make start-single`。
+
+### Seata `undo_log`（`V5`）
+
+`bixi-common-seata` 默认关闭，只有显式启用分布式事务时才需要 `undo_log`。该表由 `V5__seata_undo_log.sql` 前滚创建，**没有**改动 `V1`–`V4` 基线：
+
+- 全新空库：Flyway 按 `V1` → `V5` 顺序自动建表，无需手工操作。
+- 已经执行过 `V1`–`V4` 的库（`flyway_schema_history` 中没有 `V5`）：应用下次启动时 Flyway 会自动补执行 `V5`，这是唯一的升级路径。
+- 如果库中已有人工创建的 `undo_log`：`V5` 会因表已存在而失败，需人工比对结构（7 个字段 + `ux_undo_log(xid, branch_id)` 唯一键）后决定是否手工登记 `V5`。
+- 每个参与全局事务的物理库都需要一张；cloud/single 默认共用一个库时只需一次。启用步骤与风险见 [bixi-common-seata 文档](../docs/modules/bixi-common/bixi-common-seata/README.md)。
 
 ---
 
@@ -51,7 +61,8 @@ sql/
     ├── V1__schema.sql             # 表结构与表内主键/唯一键（含 Flowable 引擎表）
     ├── V2__seed.sql               # 种子数据（菜单、字典、角色授权、OAuth 客户端）
     ├── V3__constraints.sql        # 外键、CHECK、额外唯一约束
-    └── V4__indexes.sql            # 性能索引
+    ├── V4__indexes.sql            # 性能索引
+    └── V5__seata_undo_log.sql     # Seata AT 模式 undo_log（默认关闭，仅启用时需要）
 ```
 
 `sql/dev/` 是唯一允许存在「非生产种子」的目录：里面的内容由部署脚本按开关显式加载，不参与 Flyway 版本管理，也不得出现 `sys_menu.path` 形式的产品路由。目前只有 `acceptance_seed.sql`，由 `scripts/bixi.sh acceptance-seed` 在 `BIXI_ACCEPTANCE_ENABLED=true` 时执行。

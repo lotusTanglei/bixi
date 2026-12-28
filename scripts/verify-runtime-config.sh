@@ -172,6 +172,18 @@ grep -F 'AI_ENABLED=false' "${ROOT}/.env.example" >/dev/null \
     || { echo 'AI must be opt-in by default' >&2; exit 1; }
 grep -F 'DASHSCOPE_API_KEY=' "${ROOT}/.env.example" >/dev/null \
     || { echo 'AI provider key must be supplied through the environment' >&2; exit 1; }
+for config in deploy/nacos/application-dev.yml deploy/native/nacos/application-prod.yml; do
+    grep -F 'enabled: ${SEATA_ENABLED:false}' "${ROOT}/${config}" >/dev/null \
+        || { echo "Seata must stay disabled by default: ${config}" >&2; exit 1; }
+    grep -F 'type: ${SEATA_REGISTRY_TYPE:nacos}' "${ROOT}/${config}" >/dev/null \
+        || { echo "Seata registry template must use Nacos by default: ${config}" >&2; exit 1; }
+    grep -F 'type: ${SEATA_CONFIG_TYPE:nacos}' "${ROOT}/${config}" >/dev/null \
+        || { echo "Seata config template must use Nacos by default: ${config}" >&2; exit 1; }
+done
+grep -F 'SEATA_ENABLED: ${SEATA_ENABLED:-false}' "${ROOT}/compose.yaml" >/dev/null \
+    || { echo 'Compose must pass the Seata feature flag with a false default' >&2; exit 1; }
+grep -F 'SEATA_ENABLED=false' "${ROOT}/.env.example" >/dev/null \
+    || { echo 'Seata must be opt-in in the environment template' >&2; exit 1; }
 
 grep -F 'GENERATE_ON_FIRST_RUN' "${ROOT}/.env.example" >/dev/null
 grep -F 'BIXI_SBA_CLIENT_ENABLED=true' "${ROOT}/.env.example" >/dev/null \

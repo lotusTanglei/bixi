@@ -9,6 +9,7 @@ import com.lotus.bixi.common.core.util.R;
 import com.lotus.bixi.quartz.entity.SysJob;
 import com.lotus.bixi.quartz.service.SysJobRecordService;
 import com.lotus.bixi.quartz.service.SysJobService;
+import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
 import com.lotus.bixi.quartz.util.TaskUtil;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.AfterEach;
@@ -189,7 +190,8 @@ class SysJobControllerTenantSchedulingTest {
 	}
 
 	private SysJobController controller(SysJobService service, Scheduler scheduler) {
-		return new SysJobController(service, mock(SysJobRecordService.class), new TaskUtil(), scheduler);
+		return new SysJobController(service, mock(SysJobRecordService.class), new TaskUtil(), scheduler,
+				new JobInvokeTargetAllowlist(""));
 	}
 
 	private SysJob job(Long id, Long tenantId, String name, String status) {

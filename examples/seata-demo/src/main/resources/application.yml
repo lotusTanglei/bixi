@@ -1,0 +1,35 @@
+spring:
+  application:
+    name: seata-demo
+  datasource:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+
+# Dev-only: file registry keeps the demo independent from Nacos.
+# The bixi cloud template uses Nacos; see deploy/nacos/application-dev.yml.
+seata:
+  enabled: true
+  tx-service-group: bixi_seata_demo_tx_group
+  enable-auto-data-source-proxy: true
+  data-source-proxy-mode: AT
+  service:
+    vgroup-mapping:
+      bixi_seata_demo_tx_group: default
+    grouplist:
+      default: ${SEATA_SERVER_ADDR:127.0.0.1:8091}
+  registry:
+    type: file
+  config:
+    type: file
+  client:
+    undo:
+      log-serialization: jackson
+      log-table: undo_log
+
+logging:
+  level:
+    root: INFO
+    io.seata: INFO
+    org.apache.seata: INFO

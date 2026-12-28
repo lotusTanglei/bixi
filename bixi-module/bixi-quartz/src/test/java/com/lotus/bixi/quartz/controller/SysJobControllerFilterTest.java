@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lotus.bixi.quartz.entity.SysJob;
 import com.lotus.bixi.quartz.service.SysJobRecordService;
 import com.lotus.bixi.quartz.service.SysJobService;
+import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
 import com.lotus.bixi.quartz.util.TaskUtil;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -26,7 +27,7 @@ class SysJobControllerFilterTest {
 			SysJob.class);
 		SysJobService service = mock(SysJobService.class);
 		SysJobController controller = new SysJobController(service, mock(SysJobRecordService.class),
-			new TaskUtil(), null);
+			new TaskUtil(), null, new JobInvokeTargetAllowlist(""));
 		SysJob query = new SysJob();
 		query.setGroup("group-a");
 		query.setStatus("2");

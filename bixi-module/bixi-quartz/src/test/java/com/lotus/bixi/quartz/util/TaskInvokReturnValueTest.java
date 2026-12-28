@@ -18,6 +18,16 @@ import static org.mockito.Mockito.when;
  */
 class TaskInvokReturnValueTest {
 
+	private static final String JAVA_TARGETS = JavaTasks.class.getName()
+			+ "#voidRun," + JavaTasks.class.getName() + "#nullRun,"
+			+ JavaTasks.class.getName() + "#successRun," + JavaTasks.class.getName() + "#failedRun,"
+			+ JavaTasks.class.getName() + "#emptyRun";
+
+	private static final String SPRING_TARGETS = "springTasks#voidRun,springTasks#nullRun,"
+			+ "springTasks#successRun,springTasks#failedRun,springTasks#emptyRun";
+
+	private final JavaClassTaskInvok javaClassInvok = new JavaClassTaskInvok(new JobInvokeTargetAllowlist(JAVA_TARGETS));
+
 	@AfterEach
 	void clearSpringContext() {
 		SpringContextHolder.clearHolder();
@@ -25,21 +35,19 @@ class TaskInvokReturnValueTest {
 
 	@Test
 	void javaClassVoidAndNullReturnsAreSuccessful() {
-		JavaClassTaskInvok invok = new JavaClassTaskInvok();
-		assertThatCode(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "voidRun")))
+		assertThatCode(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "voidRun")))
 			.doesNotThrowAnyException();
-		assertThatCode(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "nullRun")))
+		assertThatCode(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "nullRun")))
 			.doesNotThrowAnyException();
-		assertThatCode(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "successRun")))
+		assertThatCode(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "successRun")))
 			.doesNotThrowAnyException();
 	}
 
 	@Test
 	void javaClassExplicitFailureMarkerStillFails() {
-		JavaClassTaskInvok invok = new JavaClassTaskInvok();
-		assertThatThrownBy(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "failedRun")))
+		assertThatThrownBy(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "failedRun")))
 			.isInstanceOf(TaskException.class);
-		assertThatThrownBy(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "emptyRun")))
+		assertThatThrownBy(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "emptyRun")))
 			.isInstanceOf(TaskException.class);
 	}
 
@@ -49,7 +57,7 @@ class TaskInvokReturnValueTest {
 		SpringTasks bean = new SpringTasks();
 		when(context.getBean("springTasks")).thenReturn(bean);
 		new SpringContextHolder().setApplicationContext(context);
-		SpringBeanTaskInvok invok = new SpringBeanTaskInvok();
+		SpringBeanTaskInvok invok = new SpringBeanTaskInvok(new JobInvokeTargetAllowlist(SPRING_TARGETS));
 
 		assertThatCode(() -> invok.invokMethod(job("2", "springTasks", "voidRun")))
 			.doesNotThrowAnyException();
@@ -65,7 +73,7 @@ class TaskInvokReturnValueTest {
 		SpringTasks bean = new SpringTasks();
 		when(context.getBean("springTasks")).thenReturn(bean);
 		new SpringContextHolder().setApplicationContext(context);
-		SpringBeanTaskInvok invok = new SpringBeanTaskInvok();
+		SpringBeanTaskInvok invok = new SpringBeanTaskInvok(new JobInvokeTargetAllowlist(SPRING_TARGETS));
 
 		assertThatThrownBy(() -> invok.invokMethod(job("2", "springTasks", "failedRun")))
 			.isInstanceOf(TaskException.class);

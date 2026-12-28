@@ -1,0 +1,3 @@
+Validating Maven reactor graphs for cloud and single profiles.
+Architecture checks passed.
+EXIT=0

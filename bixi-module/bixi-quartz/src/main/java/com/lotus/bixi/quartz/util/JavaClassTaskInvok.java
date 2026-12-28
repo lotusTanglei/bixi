@@ -19,8 +19,16 @@ import java.lang.reflect.Method;
 @Slf4j
 public class JavaClassTaskInvok implements TaskInvok {
 
+	private final JobInvokeTargetAllowlist jobInvokeTargetAllowlist;
+
+	public JavaClassTaskInvok(JobInvokeTargetAllowlist jobInvokeTargetAllowlist) {
+		this.jobInvokeTargetAllowlist = jobInvokeTargetAllowlist;
+	}
+
 	@Override
 	public void invokMethod(SysJob sysJob) throws TaskException {
+		// 反射目标必须先在服务端白名单登记，禁止按库中任意 className/methodName 加载执行。
+		jobInvokeTargetAllowlist.checkAllowed(sysJob.getClassName(), sysJob.getMethodName());
 		Object obj;
 		Class clazz;
 		Method method;

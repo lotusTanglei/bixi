@@ -16,7 +16,7 @@
 | `bixi-common-xss` | XSS 防护过滤器和 JSON 反序列化清洗 |
 | `bixi-common-datasource` | 数据源自动配置，支持动态数据源切换 |
 | `bixi-common-mq` | 消息队列公共配置 |
-| `bixi-common-seata` | Seata 分布式事务配置 |
+| `bixi-common-seata` | Seata 分布式事务客户端配置（默认关闭，未生产验证） |
 | `bixi-common-ai` | Spring AI Alibaba 公共配置和工具类 |
 | `bixi-common-workflow` | Flowable 工作流公共配置和工具类 |
 | `bixi-common-bom` | Maven BOM，统一管理所有第三方依赖版本 |
