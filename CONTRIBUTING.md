@@ -80,6 +80,7 @@ make init-env          # 生成随机本地凭据到 .env
 make doctor            # 环境体检
 make architecture-check
 make runtime-config-check
+make guardrails        # 权限串 / 菜单页面 / 文档数字防漂移
 make backend-cloud-ci
 make backend-single-ci
 make frontend-ci
@@ -89,7 +90,7 @@ make start-single && make verify-single
 
 ## 5. 提交前自查
 
-- [ ] 权限串三处一致：后端常量 = 菜单种子 = 前端 `v-auth`
+- [ ] 权限串三处一致：后端常量 = 菜单种子 = 前端 `v-auth`（`make guardrails` 会拦）
 - [ ] 写接口都有 `@SysLog`，标题可被验收脚本断言
 - [ ] SQL 版本号连续、只增不改
 - [ ] 证据文件已写入 `docs/evidence/`，未执行项写明原因

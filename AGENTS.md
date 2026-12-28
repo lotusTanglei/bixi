@@ -65,6 +65,7 @@ make stop
 
 make architecture-check
 make runtime-config-check
+make guardrails
 make backend-cloud-ci
 make backend-single-ci
 make frontend-ci
@@ -75,6 +76,7 @@ make frontend-ci
 ## Definition Of Done
 
 - The change compiles and focused tests pass.
+- `make guardrails` passes: every `@HasPermission`/`v-auth` string exists in `V2` seed, every leaf menu resolves to a page under `bixi-ui/src/views`, and documented table/index/permission counts match `V1–V4`.
 - Cloud and single use one business implementation.
 - Permissions and audit logging are exercised, not only declared.
 - Both `make verify-cloud` and `make verify-single` pass for shared behavior.

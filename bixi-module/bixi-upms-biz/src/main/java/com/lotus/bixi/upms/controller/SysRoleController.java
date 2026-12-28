@@ -111,8 +111,7 @@ public class SysRoleController {
      * @return 角色列表
      */
     @GetMapping("/list")
-    @HasPermission({"sys_role_view", "sys_user_add", "sys_user_edit", "sys_notice_add", "sys_notice_edit",
-            "wf_form_perm_view", "wf_form_perm_edit"})
+    @HasPermission({"sys_role_view", "sys_user_add", "sys_user_edit", "sys_notice_add", "sys_notice_edit"})
     public R listRoles() {
         return R.ok(sysRoleService.list(Wrappers.emptyWrapper()));
     }

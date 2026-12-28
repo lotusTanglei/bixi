@@ -21,6 +21,20 @@
 
 表数量会随迁移增长，本文不手写分模块数字；以 `grep -c '^CREATE TABLE' sql/migrations/V1__schema.sql`（项目表 67）与 `grep -ciE '^create table (act_|flw_)' sql/migrations/V1__schema.sql`（引擎表 32）复查。
 
+### 基线统计（脚本校验）
+
+下表数字由 `node scripts/check-schema-docs.mjs` 从 `sql/migrations/V1–V4` 实测后与本表逐行比对，不一致即失败。改迁移后必须同步本表，不要只改代码。
+
+| 指标 | 数值 |
+| --- | --- |
+| 总表数 | 99 |
+| 项目表 | 67 |
+| Flowable 引擎表 | 32 |
+| V1 表内索引 | 80 |
+| V3 唯一约束 | 27 |
+| V4 性能索引 | 85 |
+| 有效菜单权限 | 154 |
+
 ---
 
 ## 🎯 核心设计理念

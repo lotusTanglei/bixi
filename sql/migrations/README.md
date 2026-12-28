@@ -27,7 +27,7 @@
 4. **不使用 `DELIMITER` 与存储过程**：Flyway 不支持 MySQL `DELIMITER`，基线已把所有历史过程式迁移改写为幂等 DDL/DML。
 5. **Flowable 引擎表**：`V1` 已创建全部 `ACT_*` / `FLW_*` 表，`WORKFLOW_SCHEMA_UPDATE` 保持 `false`；引擎升级时才需要新的 `V*`。
 6. 字符集 `utf8mb4`；不写库名、明文密码、个人绝对路径、环境地址。
-7. 表清单由脚本从迁移生成，不手写数字。
+7. 表清单由脚本从迁移生成，不手写数字。`make guardrails` 会跑 `scripts/check-schema-docs.mjs`（表数/索引数/权限数与 `sql/README.md`、`sql/DATABASE.md` 的断言比对）、`scripts/check-permission-consistency.mjs`（`@HasPermission`/`v-auth` 与 `V2` 权限行比对）、`scripts/check-menu-pages.mjs`（菜单路径与 `bixi-ui/src/views` 比对）。改迁移后这三个脚本必须仍通过。
 
 ## 迁移记录
 
