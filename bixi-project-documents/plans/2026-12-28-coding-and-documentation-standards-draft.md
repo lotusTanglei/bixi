@@ -1,216 +1,248 @@
-# bixi 编码与文档留存规范（草案 v0.1）
+# bixi 编码与文档留存规范 v2（待定稿）
 
-> 状态：**草案，未采纳**。`[采纳]` = 与现有代码、脚本、CI 一致，定稿后可直接生效；`[拍板]` = 需要你决定后才能写死。
+> 前提：项目**未上线、无真实用户、个人项目**。在用户明确要求前不背兼容包袱；目录、模块、SQL 组织都可以改，必要时整体重写。判断标准只有三条：**更简单、更正确、更可维护**。
 >
-> 依据（2026-12-28 读取）：`AGENTS.md`、`.docs/5_AI_DEVELOPMENT.md`、`.docs/4_DECISIONS.md`、`Makefile`、`.gitlab-ci.yml`、`scripts/verify-architecture.sh`、`scripts/migrate-workflow-schema.sh`、`bixi-project-documents/sql/*`、`bixi-project-documents/README.md`、`bixi-ui/src/{api,hooks,directive,views/demo/task}`、`test-evidence/*/README.md`。
+> 本文替代 v1 草案。v1 中「现有代码就是这样」的理由全部重新审过，不再作为保留依据。
 >
-> 定位：只补「现有约定没写死、AI 最容易走偏」的部分，不重复 `AGENTS.md` 的模块地图和命令清单。
+> 已定：规范落 **根目录 `CONTRIBUTING.md`**，`AGENTS.md` 保持机器入口，两者互相链接，不出现第三份。
+>
+> 待定：第 5 节的 A / B / C 三项。其余条款直接生效。
 
-## 0. 三条总原则 `[采纳]`
+## 0. 取舍原则
 
-1. **一个事实一个家**：权限名、URL、表名、命令只在一处定义，其他位置只能引用。
-2. **先抄参考实现**：新代码先按 `demo/task` 的形状写，再谈抽象；不因"以后可能复用"提前分层。
-3. **没跑过的不写结论**：验证结论必须能对上命令与退出码。
+1. **约束优先于风格**：双模一套实现、依赖单向、权限在后端，这些是产品约束，不讨论。
+2. **机制优先于人肉**：能用脚本或 CI 判定的，不写进"请注意"；判不了的才写条款。
+3. **重写要有边界**：整体重写某一模块前必须先给提案（范围、不做什么、验收方式、回滚），批准后执行；不允许边写边扩大范围。
+4. **不为了统一而统一**：`/page`、`/details/{id}` 这类现有契约不违反简单性，保留；RESTful 纯度不是目标。
+5. **语言**：文档、代码注释、界面文案用中文；commit message 用英文 Conventional Commits。
 
-体量约束：编码规范总计 ≤ 60 条，每条一行。能进 `make` 门禁的优先脚本化，脚本管不到的才靠 review。超出 60 条时先删，不加长。
+体量上限：编码规范 ≤ 50 条，每条一句话。超了就删，不加长。
 
-## 1. 编码规范
+## 1. 现有约定：继承什么、丢掉什么
 
-### 1.1 Java 分层与依赖
-
-`[采纳]`
-
-- 包结构 `com.lotus.bixi.<domain>.{controller,service,service.impl,mapper,entity,dto}`；有子域时再分层（如 `upms.demo.leave.*`）。
-- 调用方向固定 `controller → service 接口 → impl → mapper`；controller 不直接调 mapper。
-- 跨模块只依赖 `*-api` 下的 `api.service` 接口；禁止 `import ...api.feign.Remote*Service`（`scripts/verify-architecture.sh` 已卡）。
-- 部署差异只允许出现在装配层：cloud 用 Feign 适配器，single 用本地适配器；`bixi-single` 不得出现 `controller/service/mapper/entity`（已卡）。
-- 改动 pom、模块边界、Feign、API 契约后必须执行 `make architecture-check`。
-- 不允许为单模写特判分支、localhost Feign 回环或复制一份业务实现。
-
-`[拍板]` 是否引入 ArchUnit 之类编译期规则（多一个依赖，换来更早失败）。
-
-### 1.2 命名
-
-`[采纳]`
-
-- 类后缀：`XxxController`、`XxxService`、`XxxServiceImpl`、`XxxMapper`；请求模型 `XxxDTO` / `XxxQuery`；响应模型 `XxxVO`；实体与表名对应且不加后缀（现有 `DemoTask`、`LeaveRequest`）。
-- 权限串 `<domain>_<resource>_view|add|edit|del`，snake_case；后端 `@HasPermission`、`02_data.sql` 菜单按钮、前端 `v-auth` 三处**逐字一致**。
-- URL 在模块内写 `/demo/task`，列表 `/page`、详情 `/details/{id}`，写操作 POST/PUT/DELETE 共用资源路径；`/admin` 前缀只出现在前端 API 层，由网关/Nginx 负责差异。
-- `@SysLog` 标题写成"动作+资源"（`新增示例任务`），稳定到可被验收脚本断言；不用拼接变量。
-- 数据库表 `<前缀>_<资源>`，字段 snake_case，`tenant_id / del_flag / create_* / update_*` 与全库保持一致。
-
-### 1.3 异常与日志
-
-`[采纳]`
-
-- 统一返回 `R<T>`：成功 `R.ok(data)`，失败 `R.failed(msg)`；分页数据用 MyBatis-Plus `Page<T>`。
-- Controller 不写 `try-catch`；业务校验失败抛 `CheckedException`，鉴权失败抛 `BixiDeniedException`，交给全局处理器转换。不新造平行异常体系。
-- 禁止 `System.out`、`printStackTrace()`；使用 `@Slf4j`。
-- 日志不得输出密码、token、密钥、完整手机号/邮箱；排查需要时打脱敏值或主键。
-- 每个写接口必须有 `@SysLog`；分页与详情必须有 `@HasPermission("*_view")`。
-- 捕获异常必须保留原始堆栈（`log.error("...", e)`），不允许 `e.getMessage()` 吞栈。
-
-### 1.4 接口契约与 DTO/VO
-
-`[采纳]`
-
-- 入参用 Jakarta Validation（`@NotBlank/@Size/@Pattern` 等）+ Controller `@Valid`；提示语写中文，面向最终用户。
-- 查询条件独立成 `XxxQuery`，不复用 Entity；可选条件用条件重载 `like(StrUtil.isNotBlank(x), ...)`，禁止拼恒真/恒假条件。
-- 实体不出 `-biz`；需要跨模块传输时在 `*-api` 定义 DTO；展示用 VO 单独建，不往 Entity 里塞展示字段。
-- 改字段、改路径、改权限名都算契约变更，必须在改动说明里写兼容性与双模影响。
-- 新增接口同步更新 Swagger 注解（`@Tag` / `@Operation`），描述写中文。
-
-### 1.5 Vue 前端
-
-**目录** `[采纳]`
-
-- API：`src/api/<domain>/<resource>.ts`，与后端 Controller 一一对应，导出 `fetchList / getObj / addObj / putObj / delObj`（参照 `src/api/demo/task.ts`）。
-- 页面：`src/views/<domain>/<resource>/index.vue` + 同目录 `form.vue`；弹窗表单用 `defineAsyncComponent` 懒加载。
-- 页面私有组件留在同目录；**被第二个页面复用**才上提到 `src/components`。
-- 新增跨页面逻辑放 `src/hooks/useXxx.ts`，并补 `bixi-ui/tests/*.test.mjs`。
-- 不新增平级顶层目录；不按 cloud/single 复制页面。
-
-**组件与 hooks** `[采纳]`
-
-- 一律 `<script setup lang="ts" name="demoTask">` + Composition API，不写 Options API。
-- 列表用 `useTable`，提示用 `useMessage/useMessageBox`，字典用 `useDict`；不重写已有 hook 的能力。
-- 表格必须具备：`v-loading`、分页、空态、`min-width` 列宽、操作列 `fixed="right"`。
-- 表单必须具备：`rules` 校验、提交中禁用、失败提示。
-- 新增第三方依赖或更换 UI 库属于 `[拍板]` 事项，需说明体积、替代方案与移除成本。
-
-**权限** `[采纳]`
-
-- 按钮级 `v-auth="'demo_task_add'"`；满足任一 `v-auths`；全部满足 `v-auth-all`（实现见 `bixi-ui/src/directive/authDirective.ts`）。
-- 前端隐藏**不是**权限边界，后端注解才是；review 必查两边是否都写了。
-- 已知文档漂移：`.docs/modules/bixi-ui/README.md` 写的是 `v-hasPermi / v-hasRole`，实际是 `v-auth / v-auths / v-auth-all`。照旧文档写新页面会直接失效，按第 2.5 节处置。
-
-### 1.6 SQL 变更
-
-`[采纳]`
-
-- 新库初始化顺序固定 `01_schema → 02_data → 03_constraints → 04_indexes`，四层职责不混：建表（含主键、表内唯一键）、种子数据、外键/CHECK/额外唯一约束、性能索引。
-- `01_schema.sql` 含 `DROP TABLE`，**禁止对任何有数据的库重放**；已有库只走迁移。
-- 存量库改动只放 `bixi-project-documents/sql/migrations/YYYYMMDD_<topic>.sql`，只增不改；能写成可重复执行就写，不能则在校验里显式说明。
-- 迁移文件名必须命中 `scripts/migrate-workflow-schema.sh` 的 scope 匹配词（`*workflow*`、`*flowable*`、`*reliable*`、`*demo_leave*`、`*idempotency*`）；否则 workflow scope 会静默跳过。新增后先 `bash scripts/migrate-workflow-schema.sh --list --scope workflow` 确认出现在清单里。
-- 结构变更三处同步：`01_schema.sql`（新库）、`migrations/`（存量库）、`02_data.sql` + 对应迁移（菜单与按钮权限）。
-- 索引进 `04_indexes.sql`，不写进建表语句；约束进 `03_constraints.sql`，不只写进建表。
-- 不写库名、明文密码、个人绝对路径、环境地址；字符集 `utf8mb4`。
-
-`[拍板]` 分模块脚本 `bixi.sql / bixi_ai.sql / bixi_workflow.sql / bixi_form.sql / bixi_gen.sql / bixi_job.sql` 与 01–04 内容重叠，是漂移来源（实测 `01_schema.sql` 有 67 个 `CREATE TABLE`，`sql/README.md` 写 64；`bixi.sql` 18 个，README 写 16）。选项：A 标注"历史快照，不再维护"；B 删除，只留 01–04 + migrations；C 由脚本从 01 生成只读快照。
-
-## 2. 文档留存规范
-
-### 2.1 目录归属 `[采纳]`
-
-| 目录/文件 | 放什么 | 谁维护 |
+| 现有做法 | 判定 | 处置 |
 | --- | --- | --- |
-| `AGENTS.md`、`README.md` | 机器入口、人入口；命令变更必须同步 | 人工 |
-| `.docs/0,1,2,5_CHANGELOG` | 索引、架构、能力矩阵、文档变更日志 | AI 维护，不手改 |
-| `.docs/3_ROADMAP`、`4_DECISIONS`、`6_*`、`PROJECT_STATUS` | 路线图、ADR、基线、状态总账 | 人工（AI 只辅助排版） |
-| `.docs/.chiwen.state.json` | 生成状态 | 禁止手改 |
-| `bixi-project-documents/sql/` | 数据库唯一事实源 | 人工 |
-| `bixi-project-documents/plans/` | 计划、设计、**本类草案** | 人工 |
-| `bixi-project-documents/validation/` | 审计报告、可复核的验证结论 | 人工 |
-| `test-evidence/<scope>-<YYYYMMDD>/` | 一次执行的原始证据 | 执行者 |
-| `docs/superpowers/` | 历史 spec，只读 | 冻结 |
+| cloud/single 共用同一套 Controller/Service/Mapper/前端，部署入口只做组合 | **继承** | 不可协商 |
+| 依赖方向 `部署入口 → 业务实现 → api 契约/common`，由 `scripts/verify-architecture.sh` 守 | **继承** | 新规则继续往这个脚本里加 |
+| 权限串 `<domain>_<resource>_view/add/edit/del` + `@HasPermission` + `v-auth` | **继承** | 但把"三处人工对齐"改成脚本校验（P2-1） |
+| 每个写操作 `@SysLog`，标题可被断言 | **继承** | 保留 |
+| `R<T>` 统一返回、MyBatis-Plus `Page`、Jakarta Validation | **继承** | 保留 |
+| `demo/task` 作为唯一参考实现 | **继承（位置要改）** | 它现在寄生在 `bixi-upms-biz/.../demo`，应独立成模块（P1-1） |
+| `api/dto/entity` 分包，`Query/DTO/VO` 与 Entity 分离 | **继承** | 保留 |
+| `useTable / useMessage / useDict` + `views/<domain>/<resource>/{index,form}.vue` | **继承** | 保留 |
+| `01→02→03→04` 由 compose 挂载按文件名顺序初始化（`compose.yaml:81-85`） | **部分继承** | 新库可用；作为唯一增量机制不合格，见决策 A |
+| `migrations/` + 日期文件名 + 靠 `*workflow*`/`*phase2*` 通配选文件的 runner | **丢弃** | 通配选文件、双 scope、人工 confirm 变量三重耦合；见决策 A |
+| `bixi.sql / bixi_ai.sql / bixi_workflow.sql / bixi_form.sql / bixi_gen.sql / bixi_job.sql` | **丢弃** | 与 01 重复且已漂移（01 实测 67 张 `CREATE TABLE`，`sql/README.md` 写 64；`bixi.sql` 18 张，README 写 16）。P0-1 |
+| `.docs/` 里 chiwen 自动生成的 `0_INDEX / 1_ARCHITECTURE / 2_CAPABILITIES / 5_CHANGELOG` | **丢弃** | 自动生成≠可验证：已出现 `v-hasPermi/v-hasRole`（实际是 `v-auth/v-auths/v-auth-all`）、表数错误 |
+| `.docs/` 与 `bixi-project-documents/` 两套文档树 | **丢弃** | 合成一套，见决策 B |
+| `.gitignore` 忽略 `docs/`，但该目录下 9 个文件已被跟踪且被根 README 链接 | **丢弃** | 规则与实际冲突，新人新增文件不会进 Git |
+| `bixi-ui/src/views/acceptance/*` + `sql/generated/acceptance_*_menu.sql` | **丢弃** | 验收脚手架混进产品 UI 与种子数据。P0-4 |
+| `bixi-ui/src/main.js`、`bixi-ui/src/components/HelloWorld.vue` | **丢弃** | 脚手架残留：`index.html:26` 加载的是 `main.ts`；`HelloWorld.vue` 无引用。P0-3 |
+| `bixi-common-seata` | **丢弃** | 全仓无 `@GlobalTransactional`、无任何 pom 引用，纯死模块。P0-2 |
+| `test-evidence/**` 里的 `.gz` 原始日志入库 | **部分继承** | 只入库 README 摘要 + 关键输出，原始大日志不入库（P2-3） |
+| `monitor/generator/quartz` 是扁平模块，`ai/upms/workflow` 才拆 api/biz | **保留并立规则** | 拆 api 的唯一理由是"别的模块要调用"，不是对称美观 |
 
-- 不新增平级文档根目录；新文档必须落上表之一。
-- 判断标准：**能被代码推翻的**进 `bixi-project-documents` 或 `.docs`；**一次执行的输出**进 `test-evidence`。
+## 2. 编码规范
 
-### 2.2 命名 `[采纳]`
+### 2.1 Java 分层与依赖
 
-- 计划/审计：`YYYY-MM-DD-<主题>.md`（如 `2026-12-28-...`）。
-- 证据目录：`<scope>-YYYYMMDD`，日期不加横线（与 `test-evidence/maintenance-20261111` 一致）。
-- 主题用中文短语或小写英文短横线，同一目录内不混用。
-- 原始输出保留 `.txt / .json / .gz` 原样，不改写成结论。
+1. 包结构 `com.lotus.bixi.<domain>.{controller,service,service.impl,mapper,entity,dto}`；子域再分包（`upms.leave.*`）。
+2. 调用方向 `controller → service 接口 → impl → mapper`；controller 不碰 mapper。
+3. 跨模块只能依赖 `*-api` 的 `api.service` 接口；禁止 import `Remote*Service`。
+4. 部署差异只出现在装配层（cloud=Feign，single=本地适配器）；`bixi-single` 不得出现 controller/service/mapper/entity。
+5. 只有"被其他模块调用"才拆 `-api/-biz`；否则单模块扁平。
+6. 事务边界在 service impl；controller 不加 `@Transactional`。
+7. 不跨模块直接查对方表，包括"只读 join"。
+8. 改 pom / 模块 / Feign / 契约后必须 `make architecture-check`。
 
-### 2.3 必须留存的四类记录 `[采纳]`
+### 2.2 命名
 
-1. **决策**：`.docs/4_DECISIONS.md`，按现有 ADR 模板（状态 / 背景 / 决策 / 后果 / 日期）。只记难回退的选择，不记实现细节。
-2. **变更**：commit message 用 Conventional Commits（现状 `fix(audit): ...`），body 写影响模块、契约/SQL 变更与证据路径。
-3. **验收证据**：`test-evidence/<scope>-<date>/README.md`，必备四段——基线（仓库/分支/commit/工作树状态）、命令与退出码表、通过项与**未执行项**、已知限制与阻塞；引用同目录原始输出。
-4. **审计报告**：`bixi-project-documents/validation/`，每条含 `文件路径:行号`、证据、影响面、优先级、责任角色（后端/前端/测试），并区分「确认 / 疑似 / 待验证」。
+1. 类后缀：`XxxController / XxxService / XxxServiceImpl / XxxMapper`；入参 `XxxDTO`、查询 `XxxQuery`、出参 `XxxVO`；实体与表对应、不加后缀。
+2. 权限串 snake_case，四段式 `view/add/edit/del`；**后端不得写裸字符串**，统一引用 `<Domain>Permissions` 常量。
+3. URL 模块内相对路径：列表 `GET /demo/task/page`、详情 `GET /demo/task/details/{id}`、写操作 POST/PUT/DELETE 同资源路径；`/admin` 前缀只在前端 API 层出现。
+4. `@SysLog` 标题 = 中文「动作+资源」（`新增示例任务`），不拼变量。
+5. 表名 `<前缀>_<资源>`，字段 snake_case；`tenant_id / del_flag / create_* / update_*` 全库一致。
 
-模板要点：证据不许只写"通过"；必须有 commit + 命令 + 退出码 + 关键输出摘录；未执行项必须显式列出，不允许留空。
+### 2.3 异常与日志
 
-### 2.4 不该进仓库的内容 `[采纳]`
+1. 统一 `R<T>`：成功 `R.ok(data)`，失败 `R.failed(msg)`；分页用 `Page<T>`。
+2. 业务异常只有两类：`BixiDeniedException`（拒绝）与 `CheckedException`（校验失败），都由全局处理器转换；不新造第三套异常体系。
+3. 错误码引用 `ErrorCodes`，不在业务代码里写裸数字。
+4. Controller 不写 `try-catch`；捕获必须保留堆栈 `log.error("...", e)`。
+5. 禁止 `System.out` / `printStackTrace()`；用 `@Slf4j`。
+6. 日志禁止输出密码、token、密钥、完整手机号/邮箱。
 
-- 已有规则：`.env`、构建产物（`target/`、`dist/`）、`node_modules/`、本地数据卷、`.trae/`、`.claude/`、`.tmp/`、个人 notepad。
-- 追加：任何密钥/令牌/真实手机号；个人绝对路径（如 `/Users/...`）；完整运行日志与 >1MB 二进制；一次性调试脚本（放 `/tmp`，需要复用的进 `scripts/` 并配测试）。
-- 坑位提醒：`.gitignore` 忽略了 `*.sh`，只放行 `scripts/`、`deploy/`、`bixi-ui/docker-build.sh`。新增脚本若放在 `bixi-project-documents/tools/` 之类位置会被静默忽略，**新脚本一律进 `scripts/`**。
-- 坑位提醒：`.gitignore:134` 忽略整个 `docs/`，但 `docs/superpowers/` 下已有 9 个文件被跟踪且被 `README.md` 引用；在 `docs/` 下新增文件不会进 Git。见 Q6。
+### 2.4 接口契约与 DTO/VO
 
-### 2.5 文档漂移处置 `[采纳]`
+1. 入参一律 Jakarta Validation + `@Valid`，提示语写中文、面向用户。
+2. 查询条件独立成 `XxxQuery`，不复用 Entity；可选条件用条件重载，禁止拼恒真/恒假条件。
+3. 实体不出 `-biz`；跨模块传输用 `*-api` 的 DTO；展示用 VO 单独建。
+4. 改字段/路径/权限名都算契约变更，必须写影响面与双模验证结论。
+5. 新接口同步 `@Tag`/`@Operation`，描述中文。
 
-- 文档里的数字、清单、路径必须可验证：能生成就生成，不能生成就在 review 时对照命令输出。
-- 发现漂移就地修正，commit body 注明"docs: 修正 X 与代码不一致"，不攒到"以后统一改"。
-- 已知待修（不影响本规范起草，可列为独立小任务）：`.docs/modules/bixi-ui/README.md` 的权限指令名；`bixi-project-documents/sql/README.md` 的表数与分模块表数。
+### 2.5 Vue 前端
 
-## 3. AI 辅助开发规则
+1. `src/api/<domain>/<resource>.ts` 与后端 Controller 一一对应，导出 `fetchList / getObj / addObj / putObj / delObj`。
+2. 页面 `src/views/<domain>/<resource>/{index.vue,form.vue}`；弹窗表单 `defineAsyncComponent`。
+3. 页面私有组件留在同目录；**第二个页面复用**才上提 `src/components`。
+4. 跨页面逻辑放 `src/hooks/useXxx.ts`，并补 `bixi-ui/tests/*.test.mjs`。
+5. 一律 `<script setup lang="ts" name="xxx">`，不写 Options API；`tsconfig` 保持 `strict: true`。
+6. 列表用 `useTable`，提示用 `useMessage/useMessageBox`，字典用 `useDict`；不重写已有 hook。
+7. 表格必须有 `v-loading`、分页、空态、`min-width` 列宽、操作列 `fixed="right"`。
+8. 表单必须有 `rules`、提交中禁用、失败提示。
+9. 权限指令固定为 `v-auth / v-auths / v-auth-all`（`src/directive/authDirective.ts`），文档与代码必须同步。
+10. 前端隐藏不是边界，后端注解才是；review 查两边。
+11. 新增第三方依赖或换 UI 库属于重大变更，需先给替代方案与移除成本。
 
-### 3.1 每次改动必须附「改动包」`[采纳]`
+### 2.6 SQL 与结构变更
 
-四段缺一不算完成：
+1. **唯一事实源**：新库初始化 + 增量迁移；`bixi*.sql` 分模块脚本删除，不再维护。
+2. 新库初始化仍为四层，职责不混：建表（含主键、表内唯一键）→ 种子/菜单/权限 → 外键与 CHECK → 性能索引。
+3. `01_schema.sql` 含 `DROP TABLE`，禁止对任何有数据的库重放；测试环境一律用一次性新库。
+4. 存量库改动只放 `migrations/`，只增不改；同日多变更按执行顺序编号（`20261228_01_...`）。
+5. 结构变更至少三处同步：建表脚本、迁移脚本、菜单/权限种子数据。
+6. 索引写 `04_indexes.sql`，不塞进建表；约束写 `03_constraints.sql`。
+7. 不写库名、明文密码、个人绝对路径、环境地址；字符集 `utf8mb4`。
+8. 迁移机制本身的替换见决策 A；在 A 落地前，文件名必须命中 runner 的 scope 匹配词，且先用 `--list` 确认进入清单。
 
-1. **变更说明**：意图、改动范围（模块/文件）、影响面（是否触及契约、SQL、权限）、回滚方式。
-2. **关键 diff**：只给逻辑相关片段，≤200 行；纯格式化、生成代码给路径即可。
-3. **验证证据**：命令 + 退出码 + 关键输出；共享行为必须给 cloud 与 single 两份，未跑要写"未执行 + 原因"。
+### 2.7 重写规则
+
+1. 允许整体重写单个模块，但必须先提交提案：现状问题、目标边界、**明确不做什么**、验收方式（双模 + 黑盒 + 证据）、回滚方式。
+2. 重写不得顺带改无关模块；不得为了"顺手统一"扩大范围。
+3. 重写完成后，旧实现与相关文档/脚本一并删除，不留"兼容层""过渡目录"。
+
+## 3. 文档留存规范
+
+### 3.1 目录（目标形态，见决策 B）
+
+```text
+docs/
+  adr/          每决策一个文件：NNNN-<标题>.md
+  plans/        计划、设计、规范草案
+  audits/       审计报告
+  evidence/     <YYYYMMDD>-<scope>/README.md + 关键输出
+sql/            建表、种子、约束、索引、migrations（与 docs 分离：schema 不是文档）
+```
+
+- 一套文档树，不再有 `.docs/` 与 `bixi-project-documents/` 双轨。
+- 根目录只保留三个入口：`README.md`（怎么跑）、`CONTRIBUTING.md`（怎么改）、`AGENTS.md`（AI 契约）。
+- 判断归属：**能被代码推翻的**进 `docs/`；**一次执行的输出**进 `docs/evidence/`；**schema 与种子**进 `sql/`。
+
+### 3.2 命名
+
+- 计划/审计：`YYYY-MM-DD-<主题>.md`。
+- ADR：`NNNN-<kebab-title>.md`，四位序号，只增不改；被取代时在文首写 `Superseded by NNNN`。
+- 证据：`docs/evidence/<YYYYMMDD>-<scope>/`，日期无横线。
+
+### 3.3 必须留存的四类记录
+
+1. **决策**：`docs/adr/NNNN-*.md`，含 状态 / 背景 / 决策 / 后果 / 日期。只记难回退的选择。
+2. **变更**：commit message 用 Conventional Commits（现状 `fix(audit): ...` 合格）；body 写影响模块、契约与 SQL 变更、证据路径。
+3. **验收证据**：`docs/evidence/<date>-<scope>/README.md`，必备四段——基线（分支 + commit + 工作树状态）、命令与退出码表、通过项与**未执行项**、已知限制。原始日志不入库，只贴关键输出摘录。
+4. **审计报告**：`docs/audits/`，每条含 `文件路径:行号`、证据、影响面、优先级、责任角色，并区分「确认 / 疑似 / 待验证」。
+
+模板底线：不许只写"已通过"；必须有 commit、命令、退出码、输出摘录；未执行项必须显式列出。
+
+### 3.4 文档可验证性
+
+- 文档里的数字、清单、路径必须能复查：能由脚本生成的由脚本生成，不能的写明获取命令。
+- 发现与代码不一致，就地修正，commit body 注明 `docs: 修正 X 与代码不一致`；不攒批。
+- 禁止再引入"AI 自动生成整篇架构文档"的机制；生成物只做草稿，定稿必须人工核对。
+
+### 3.5 不入库
+
+- 已有：`.env`、`target/`、`dist/`、`node_modules/`、本地数据卷、`.trae/`、`.claude/`、`.tmp/`、个人 notepad。
+- 追加：密钥/令牌/真实手机号；个人绝对路径（`/Users/...`）；完整运行日志与 >1MB 二进制；一次性调试脚本（放 `/tmp`，要复用的进 `scripts/` 并配测试）。
+- `.gitignore` 现状会把 `scripts/`、`deploy/` 之外的 `*.sh` 静默忽略；新脚本一律进 `scripts/`，并修正这条规则（P2-3）。
+
+## 4. AI 辅助开发规则
+
+### 4.1 改动包（每次必附，缺一不算完成）
+
+1. **变更说明**：意图、范围（模块/文件）、影响面（契约 / SQL / 权限）、回滚方式。
+2. **关键 diff**：逻辑相关片段 ≤200 行；纯格式化与生成代码给路径。
+3. **验证证据**：命令 + 退出码 + 关键输出。触及契约、SQL、权限或共享业务时，必须给 cloud 与 single 两份；未跑写明"未执行 + 原因"。
 4. **未完成项**：TODO、已知限制、需要人判断的点。
 
-证据落盘到 `test-evidence/<scope>-<YYYYMMDD>/`，README 按 2.3 模板；临时日志不入库。
+### 4.2 分支与合并
 
-### 3.2 不直接推送 `[采纳]`
+- AI 只在 `trae/*`、`ai/*` 分支提交；禁止直接 push `main`、禁止 `--force`、禁止 `--no-verify`。
+- 合并由人执行；review 最低清单：权限三处一致 / 写操作有 `@SysLog` / SQL 与迁移一致 / 双模证据存在 / 无密钥与个人路径 / 无范围外改动。
 
-- AI 只在 `trae/*`、`ai/*` 分支提交；禁止直接 push `main`，禁止 `--force`，禁止 `--no-verify` 跳过钩子。
-- 合并由人执行。人 review 最低清单：权限三处一致 / 写操作有 `@SysLog` / SQL 与迁移一致 / 双模证据存在 / 无密钥与个人路径泄漏 / 无本任务无关的顺带改动。
-- 任务外的工作树改动不得顺带提交，也不得为了"干净"丢弃他人的未提交改动。
+### 4.3 AI 参与标注（决策 C）
 
-### 3.3 AI 参与标注 `[采纳]`
-
-commit trailer 固定两行，标题仍用 Conventional Commits：
+- 无论选哪种机制，必须满足：能从 Git 历史直接看出哪些提交有 AI 参与、谁复核过。
+- 推荐落法（若选 trailer）：
 
 ```text
 feat(upms): add contract approval endpoint
 
 AI-Assisted: Trae (DeepSeek-V4.1-Flash)
 Reviewed-By: <Git 用户名>
-Evidence: test-evidence/upms-20261228/
+Evidence: docs/evidence/20261228-upms/
 ```
 
-- squash 时保留 trailer；revert 时保留原作者信息。
-- `Reviewed-By` 由执行合并的人在合并前补，不由 AI 代填。
+- `Reviewed-By` 由合并人补，AI 不代填；squash 保留 trailer。
 
-`[拍板]` 是否加 CI 校验 trailer（否则只是约定）；备选或叠加手段：强制 `ai/` 分支前缀 + MR 标签。
+### 4.4 可审计性
 
-### 3.4 可审计性 `[采纳]`
-
-任何一次改动都要能回答三个问题：**谁改的**（分支 + trailer）、**改了什么**（diff + 变更说明）、**凭什么说验证过**（证据文件里的命令与退出码）。
-
-- 不接受"AI 生成后人工重写，但结论沿用旧结论"；结论与命令必须对得上。
+- 任何改动都能回答三问：谁改的、改了什么、凭什么说验证过。
+- 不接受"AI 写完人工改写但沿用旧结论"；结论必须与命令对得上。
 - 审计以证据文件与 CI 记录为准，不采信 MR 描述里的口头结论。
 
-## 4. 最小落地路径
+## 5. 待拍板（仅 3 项）
 
-1. 定稿后落一份给人读的入口（`CONTRIBUTING.md` 或并入 `AGENTS.md`，见 Q1），正文引用本规范细项，不复制。
-2. 零成本项立即做：修正权限指令文档漂移、SQL README 表数；把 3.1 的改动包模板贴进 MR 模板。
-3. `[拍板]` 后才做：CI 校验 trailer、`make docs-check`（校验 ADR/证据必填段落）、证据自动归档。
+**A. 迁移机制**
 
-## 5. 待拍板清单
+- A1 引入 Flyway（Spring Boot 原生支持），`01–04` 折叠为 `V1..V4`，现有 49 个迁移整理为 `V5..`，删除自研 runner 的文件名通配与 confirm 变量。**推荐**：排序、checksum、失败定位都是现成的，唯一代价是一次性整理 SQL 历史。
+- A2 保留自研 runner，改为 `V<序号>__<描述>.sql` 严格顺序，删除通配匹配与双 scope。
+- A3 维持现状（不推荐：文件名拼错即静默跳过，已发生风险）。
 
-| 编号 | 问题 | 选项 | 我的建议 |
-| --- | --- | --- | --- |
-| Q1 | 规范放哪 | A 新建根 `CONTRIBUTING.md`；B 并入 `AGENTS.md`；C 拆 `.docs/6_CODING_STANDARDS.md` | A（人读入口）+ `AGENTS.md` 保持机器入口并互相链接，避免三份并存 |
-| Q2 | AI 标注机制 | A commit trailer；B 分支前缀 + MR 标签；C 两者都做 | C 的最轻版本：分支前缀 + trailer，暂不加 CI 校验 |
-| Q3 | 双模验证是否强制 | A 全部改动都跑 cloud+single；B 分级：前端/文档级只跑 `frontend-ci`/静态检查，后端与契约级必须双模 | B（成本可控，且能守住真正的风险面） |
-| Q4 | `test-evidence` 入库粒度 | A 全量入库；B 只入库 README + 摘要，原始日志走 CI artifacts；C 不入库 | B；当前 `.gz` 入库可保留但新增大日志不再提交 |
-| Q5 | 分模块 `bixi_*.sql` | A 标历史快照；B 删除；C 生成只读快照 | A 先止血，稳定后再 B |
-| Q6 | `docs/` 被 ignore 却已跟踪 | A 从 `.gitignore` 移除 `docs/` 并明确其为留存目录；B 迁移这 9 个文件到 `bixi-project-documents/` 后保持忽略；C 维持现状 | B（现状最易误导，且 `README.md` 已链接这些文件，需同步改链） |
-| Q7 | ADR 形式 | A 单文件 `4_DECISIONS.md` 追加；B 每决策一文件 `decisions/ADR-xxx.md` | A，条目超过 ~10 条再拆 |
-| Q8 | 是否加文档/提交门禁 | A 不加，靠 review；B 加最小校验（trailer 格式、证据必填段） | B，但只在 CI 的一次性 job 里，不阻塞主构建 |
-| Q9 | 语言 | 文档中文；commit 英文；代码注释中文 | 按此执行，除非你想统一为英文 |
+**B. 目录重构范围**
 
-## 6. 与现有文档的关系
+- B1 只合并文档树为 `docs/`，SQL 留在 `bixi-project-documents/sql`。
+- B2 `docs/` + 根 `sql/` 都上提到根，删除 `bixi-project-documents/`。**推荐**：schema 与文档彻底分开，compose 只改 5 行挂载。
+- B3 维持双树（不推荐：漂移已发生）。
 
-- `AGENTS.md` 仍是 AI 的强制契约；本规范不改变其任何条款，只补细节。
-- `.docs/5_AI_DEVELOPMENT.md` 已有编码要点，本规范与其重叠处**以本规范为准并回写**，避免两处各说一套。
-- 本文件是草案，不入 `.docs/` 知识体系，不改代码，不提交 Git。
+**C. AI 标注机制**
+
+- C1 commit trailer（`AI-Assisted` + `Reviewed-By`）。
+- C2 分支前缀 + MR 标签（不动 commit）。
+- C3 两者都做，暂不加 CI 强校验。**推荐**：C3 的最轻版本，成本近零且历史可查。
+
+## 6. 配套重构清单
+
+标注 `P0` = 规范生效前置，`P1` = 结构性，`P2` = 防漂移。每项都写验证方式。
+
+| 编号 | 动作 | 验证 |
+| --- | --- | --- |
+| P0-1 | 删除 6 个 `bixi*.sql` 分模块脚本，修正 `sql/README.md` 引用与表数 | 新库 init 成功；README 无失效链接 |
+| P0-2 | 删除 `bixi-common-seata` 模块及 reactor 声明 | `make backend-cloud-ci`、`backend-single-ci` 通过 |
+| P0-3 | 删除 `bixi-ui/src/main.js`、`components/HelloWorld.vue` | `npm run build:prod`、`frontend-ci` 通过 |
+| P0-4 | 移除 `views/acceptance/*` 与 `sql/generated/acceptance_*_menu.sql`（或迁 dev-only profile） | 菜单无空路由；验收脚本改用独立数据 |
+| P1-1 | `demo`（含 `demo.leave`）从 `bixi-upms-biz` 迁出为独立示例模块 | 双模构建 + `verify-cloud` / `verify-single` |
+| P1-2 | 目录重构（按决策 B 执行），同步 compose、deploy、CI、README 链接 | `make doctor` + 双模启动 |
+| P1-3 | 迁移机制切换（按决策 A 执行） | 空库全量 + 存量库增量各跑一次 |
+| P2-1 | 新增权限一致性校验：`@HasPermission` 常量值 = 种子数据 = 前端 `v-auth` 字面量 | 故意改错一处，脚本必须失败 |
+| P2-2 | 文档数字/清单校验（表数等由脚本生成或断言） | 故意改错表数，检查失败 |
+| P2-3 | 修正 `.gitignore`：跟踪 `docs/`、放开必要脚本 | `git status` 不再出现"新增文件凭空消失" |
+
+## 7. v1 的 Q1–Q9 去了哪里
+
+| 原问题 | v2 结论 | 位置 |
+| --- | --- | --- |
+| Q1 规范放哪 | 已定：根 `CONTRIBUTING.md` + `AGENTS.md` 双入口 | 文首 |
+| Q2 AI 标注 | 未定，收敛为决策 C；推荐 trailer + 分支前缀，不加 CI 强校验 | 5.C / 4.3 |
+| Q3 双模验证是否强制 | 不再作为选项：契约/SQL/权限/共享业务必跑双模，纯前端与文档级只跑对应 CI | 4.1 |
+| Q4 证据入库粒度 | 定为只入库 README 摘要 + 关键输出，原始日志不入库 | 3.3 / 3.5 |
+| Q5 分模块 `bixi*.sql` | 定为删除，不再维护（漂移已实测） | 1 / 2.6.1 / P0-1 |
+| Q6 `docs/` ignore 冲突 | 并入决策 B，推荐 B2（`docs/` + 根 `sql/`） | 5.B / 3.1 |
+| Q7 ADR 形式 | 定为每决策一文件 `docs/adr/NNNN-*.md` | 3.2 / 3.3 |
+| Q8 文档/提交门禁 | 定为做，但作为 P2 防漂移项，不阻塞主构建 | 6 / P2-1、P2-2 |
+| Q9 语言 | 定为文档中文、commit 英文、注释中文 | 0.5 |
+
+## 8. 与现有文档的关系
+
+- `AGENTS.md` 仍是 AI 的强制契约，本规范只补细节，不改其条款；冲突时以本规范为准并回写 `AGENTS.md`。
+- `.docs/5_AI_DEVELOPMENT.md` 的编码要点在本规范定稿后被取代，保留为历史或删除（随决策 B）。
+- 本文是草案，不改代码、不提交 Git。
