@@ -129,6 +129,17 @@ public final class TenantContextHolder {
 
 Cloud 模式：网关将 `X-Tenant-Id` 写入 header 作为辅助校验（与 Token 中的 tenantId 比对，不一致则拒绝）。
 
+匿名请求的租户选择（2026-12 安全修复后）：
+
+- 认证用户：租户只取自 Token 中的 `BixiUser.tenantId`；`X-Tenant-Id` 仅允许超级管理员切换视图。
+- 匿名请求：`X-Tenant-Id` 默认只在登录换发 Token 的端点 `/oauth2/token` 和只发送租户内短信验证码的
+  `/mobile/*` 生效（`bixi.security.tenant.anonymous-select-paths`，Ant 风格逗号分隔；显式配置为空表示一律不信任）。
+  其它匿名路径上的租户头会被忽略并回退默认租户，避免匿名请求读写任意租户数据。
+- 内部调用：Feign 请求携带 `from=Y`（网关会剥离外部请求的 `from` 头），沿用上游已确定的租户，
+  保证登录过程中 Auth → UPMS 的用户查询仍落在目标租户。
+- 可选收紧：`bixi.security.tenant.anonymous-select-tenant-ids` 限定匿名请求可选择的租户 ID 白名单；
+  配置为非法值时视为空白名单（全部拒绝）。未配置时不限制具体租户，这是多租户账号登录所必需的。
+
 #### 3.1.5 租户状态校验
 
 `TenantContextFilter` 中查询 `sys_tenant` 状态：

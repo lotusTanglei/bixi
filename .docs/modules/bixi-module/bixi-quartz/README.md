@@ -26,6 +26,18 @@ allowlist 会绕过地址范围拒绝，只应填写经过审查的固定主机�
 `BIXI_QUARTZ_REST_MAX_RESPONSE_BYTES` 调整（实现上限 16 MiB）。连接使用策略校验时解析到的
 固定地址，并保留原始主机名用于 HTTP Host/SNI；生产环境仍应通过出口网络策略限制任务目标。
 
+## 反射调用白名单
+
+`JavaClassTaskInvok`（type=1）和 `SpringBeanTaskInvok`（type=2）按任务表的 `className/methodName` 反射执行代码，
+因此二者都受服务端白名单 `bixi.quartz.invoke.allowed-targets` 约束：
+
+- 格式为逗号分隔的 `全限定类名#方法名` 或 `Spring Bean 名称#方法名`，方法名可写 `*` 放行该目标类的全部方法。
+- 保存（`POST/PUT /sys-job`）和执行两个环节都会校验，未登记的目标一律拒绝；运行期拒绝写入失败执行记录。
+- 默认值来自 `quartz-config.yml`，出厂只登记内置演示 Bean `demo#*`；生产环境请替换为经过审查的任务目标。
+  通过 `BIXI_QUARTZ_INVOKE_ALLOWED_TARGETS` 覆盖，配置为空表示拒绝全部反射型任务。
+- 已存在的非白名单历史任务不会被执行，会持续记录失败，需要先登记白名单或删除任务。
+- `RestTaskInvok`（type=3）和 `JarTaskInvok`（type=4）不使用这两个字段反射调用，仍沿用各自的路径/主机策略。
+
 ## 关键文件
 
 | 文件 | 说明 |

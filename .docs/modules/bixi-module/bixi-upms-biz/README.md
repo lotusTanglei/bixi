@@ -25,6 +25,18 @@ UPMS（统一权限管理）业务实现。Controller、Service、Mapper、实�
 - `bixi.reliable.enabled=true` 且 Workflow 已启用时，装配请假/Workflow 可靠消息的 outbox/inbox 和恢复组件。cloud 只有在 `bixi.reliable.rabbit.enabled=true` 时使用 Rabbit 传输；single 使用 `LocalDurableTransport`。
 - Email、Webhook、SMS、WeChat 通道和第三方回执由 `bixi.notice.*` 配置控制，真实送达仍依赖外部供应商；回执入口使用配置的 HMAC 密钥校验。
 
+## 自助注册开关
+
+`POST /register/user`（`SysRegisterController`）默认**不装配**，即自助注册关闭，请求返回 404。只有显式配置
+`register.user=true` 才会注册该 Controller：
+
+- single：环境变量 `REGISTER_USER_ENABLED=true`（映射到 `register.user`）。
+- cloud：在 Nacos 公共配置 `application-{profile}.yml` 中设置 `register.user: true` 并重启 UPMS。
+- 前端登录页的注册入口由构建变量 `VITE_REGISTER_ENABLE` 控制，默认 `false`，需要同时改为 `true`。
+
+开启后的风险：任何匿名请求都能在默认租户内创建账号，接口没有验证码、没有频率限制，只复用密码强度校验、
+租户用户数上限和默认角色。仅在受控网络或配合网关限流/WAF 时临时开启；正式对外注册需要先补齐验证码与限流。
+
 ## 关键文件
 
 | 文件 | 说明 |
