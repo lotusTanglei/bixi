@@ -2,13 +2,13 @@
 
 ## Verified Inputs
 
-- `bixi-project-documents/sql/01_schema.sql`
-- `bixi-project-documents/sql/03_constraints.sql`
-- `bixi-project-documents/sql/04_indexes.sql`
-- `bixi-project-documents/sql/02_data.sql`
-- `bixi-project-documents/sql/README.md`
-- `bixi-project-documents/sql/DATABASE.md`
-- `bixi-project-documents/sql/DATA_DICTIONARY.md`
+- `sql/01_schema.sql`
+- `sql/03_constraints.sql`
+- `sql/04_indexes.sql`
+- `sql/02_data.sql`
+- `sql/README.md`
+- `sql/DATABASE.md`
+- `sql/DATA_DICTIONARY.md`
 - Java entities and MyBatis mapper XML files that reference SQL tables.
 
 ## Findings

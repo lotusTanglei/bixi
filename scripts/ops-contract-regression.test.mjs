@@ -6,7 +6,7 @@ import test from 'node:test';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
-const dataSql = read('bixi-project-documents/sql/02_data.sql');
+const dataSql = read('sql/02_data.sql');
 const ciYaml = read('.gitlab-ci.yml');
 const dockerfile = read('deploy/docker/frontend.Dockerfile');
 
@@ -102,7 +102,7 @@ test('UPMS-DATA-02 department closure is seeded for new databases and rebuildabl
 		'02_data.sql must seed the department closure'
 	);
 	assert.match(dataSql, /FROM sys_dept d\s+WHERE d\.del_flag = '0'/, 'closure seed must only cover active departments');
-	const migration = read('bixi-project-documents/sql/migrations/20261227_dept_relation_backfill.sql');
+	const migration = read('sql/migrations/20261227_dept_relation_backfill.sql');
 	assert.match(migration, /CREATE PROCEDURE bixi_migrate_dept_relation_backfill_20261227/);
 	assert.match(migration, /START TRANSACTION;/);
 	assert.match(migration, /COMMIT;/);
@@ -111,11 +111,11 @@ test('UPMS-DATA-02 department closure is seeded for new databases and rebuildabl
 });
 
 test('NOTICE-03 sys_notice carries a tenant-scoped source event key in schema and migration', () => {
-	const schema = read('bixi-project-documents/sql/01_schema.sql');
+	const schema = read('sql/01_schema.sql');
 	const notice = schema.slice(schema.indexOf('CREATE TABLE `sys_notice`'), schema.indexOf('CREATE TABLE `sys_user_notice`'));
 	assert.match(notice, /`source_event_id` varchar\(128\) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL/);
 	assert.match(notice, /UNIQUE KEY `uk_sys_notice_source_event` \(`tenant_id`, `source_event_id`\)/);
-	const migration = read('bixi-project-documents/sql/migrations/20261227_notice_source_event.sql');
+	const migration = read('sql/migrations/20261227_notice_source_event.sql');
 	assert.match(migration, /CREATE PROCEDURE bixi_migrate_notice_source_event_20261227/);
 	assert.match(migration, /information_schema\.columns/);
 	assert.match(migration, /CREATE UNIQUE INDEX uk_sys_notice_source_event/);
@@ -126,7 +126,7 @@ test('FRONTEND-02 the retired form-design entry is neither seeded nor left behin
 	assert.doesNotMatch(menuSql, /\(9006,/);
 	assert.doesNotMatch(menuSql, /'\/gen\/design\/index'/);
 	assert.doesNotMatch(roleMenuSql, /\(1,\s*9006,/);
-	const migration = read('bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql');
+	const migration = read('sql/migrations/20261227_remove_gen_design_menu.sql');
 	assert.match(migration, /CREATE PROCEDURE bixi_migrate_remove_gen_design_menu_20261227/);
 	assert.match(migration, /SIGNAL SQLSTATE '45000'/);
 });

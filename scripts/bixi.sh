@@ -565,10 +565,10 @@ doctor() {
     check_ports "${mode}"
 
     for file in \
-        bixi-project-documents/sql/01_schema.sql \
-        bixi-project-documents/sql/02_data.sql \
-        bixi-project-documents/sql/03_constraints.sql \
-        bixi-project-documents/sql/04_indexes.sql; do
+        sql/01_schema.sql \
+        sql/02_data.sql \
+        sql/03_constraints.sql \
+        sql/04_indexes.sql; do
         [ -s "${ROOT}/${file}" ] || fail "missing database asset: ${file}"
     done
 

@@ -595,7 +595,7 @@ class WorkflowUpmsAutomaticTaskRabbitIntegrationTest {
 
     private void applyReliableSchema(String file) {
         Path base = Path.of(System.getProperty("outbox.test.schema",
-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"));
+                "../../sql/migrations/20260921_reliable_outbox.sql"));
         new ResourceDatabasePopulator(new FileSystemResource(base.resolveSibling(file))).execute(source);
     }
 

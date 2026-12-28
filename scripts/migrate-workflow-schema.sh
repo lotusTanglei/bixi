@@ -45,10 +45,10 @@ select_migration_files() {
     return
   fi
   if [[ "$scope" == phase2 ]]; then
-    find bixi-project-documents/sql/migrations -maxdepth 1 -type f -name '*.sql' -print | sort
+    find sql/migrations -maxdepth 1 -type f -name '*.sql' -print | sort
     return
   fi
-  find bixi-project-documents/sql/migrations -maxdepth 1 -type f \
+  find sql/migrations -maxdepth 1 -type f \
     \( -name '*workflow*.sql' -o -name '*flowable*.sql' -o -name '*reliable*.sql' -o -name '*demo_leave*.sql' -o -name '*idempotency.sql' \) \
     -print | sort
 }
@@ -150,8 +150,8 @@ fi
 
 for file in "${migration_files[@]}"; do
   case "$file" in
-    bixi-project-documents/sql/migrations/*.sql|sql/migrations/*.sql) ;;
-    *) echo "Migration must be under bixi-project-documents/sql/migrations: $file" >&2; exit 1 ;;
+    sql/migrations/*.sql) ;;
+    *) echo "Migration must be under sql/migrations: $file" >&2; exit 1 ;;
   esac
   [[ -f "$file" ]] || { echo "Missing migration: $file" >&2; exit 1; }
   id="$(basename "$file")"

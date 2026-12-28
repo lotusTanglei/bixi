@@ -35,9 +35,9 @@ class ReliableIdempotencySchemaContractTest {
     @Test
     void canonicalSchemaAndMigrationDefineTheSameIdempotencyTable() throws IOException {
         Path root = repositoryRoot();
-        String schema = Files.readString(root.resolve("bixi-project-documents/sql/01_schema.sql"), StandardCharsets.UTF_8);
+        String schema = Files.readString(root.resolve("sql/01_schema.sql"), StandardCharsets.UTF_8);
         String migration = Files.readString(
-                root.resolve("bixi-project-documents/sql/migrations/20260921_idempotency.sql"), StandardCharsets.UTF_8);
+                root.resolve("sql/migrations/20260921_idempotency.sql"), StandardCharsets.UTF_8);
 
         assertThat(schema).contains("DROP TABLE IF EXISTS `" + TABLE + "`;");
         List<String> schemaColumns = columnDefinitions(createTableBody(schema), "schema");
@@ -92,10 +92,10 @@ class ReliableIdempotencySchemaContractTest {
     private static Path repositoryRoot() {
         Path current = Path.of("").toAbsolutePath();
         for (int depth = 0; current != null && depth < 8; depth++, current = current.getParent()) {
-            if (Files.isRegularFile(current.resolve("bixi-project-documents/sql/01_schema.sql"))) {
+            if (Files.isRegularFile(current.resolve("sql/01_schema.sql"))) {
                 return current;
             }
         }
-        throw new IllegalStateException("Cannot locate bixi-project-documents/sql/01_schema.sql from " + Path.of("").toAbsolutePath());
+        throw new IllegalStateException("Cannot locate sql/01_schema.sql from " + Path.of("").toAbsolutePath());
     }
 }

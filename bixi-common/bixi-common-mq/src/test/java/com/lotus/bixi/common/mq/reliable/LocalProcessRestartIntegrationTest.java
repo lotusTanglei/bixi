@@ -142,7 +142,7 @@ class LocalProcessRestartIntegrationTest {
         }
         Path current = Path.of(System.getProperty("user.dir"));
         for (int depth = 0; depth <= 5 && current != null; depth++) {
-            Path candidate = current.resolve("bixi-project-documents/sql/migrations").resolve(fileName);
+            Path candidate = current.resolve("sql/migrations").resolve(fileName);
             if (Files.isRegularFile(candidate)) return candidate;
             current = current.getParent();
         }

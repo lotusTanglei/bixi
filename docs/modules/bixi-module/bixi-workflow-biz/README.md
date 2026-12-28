@@ -4,7 +4,7 @@ Workflow 业务实现模块，基于 Flowable 提供流程定义、实例、任�
 
 ## 启用条件
 
-Workflow 的引擎和业务 Bean 使用 `workflow.enabled` 条件装配，当前 cloud 和 single 配置默认值均为 `false`。启用可靠协作和恢复时还要设置 `bixi.reliable.enabled=true`；cloud 的 Rabbit 传输还需要 `bixi.reliable.rabbit.enabled=true`，single 使用进程内本地传输。已有数据库先按 [增量迁移说明](../../../../bixi-project-documents/sql/migrations/README.md) 完成表结构迁移，避免依赖应用启动时自动建表。
+Workflow 的引擎和业务 Bean 使用 `workflow.enabled` 条件装配，当前 cloud 和 single 配置默认值均为 `false`。启用可靠协作和恢复时还要设置 `bixi.reliable.enabled=true`；cloud 的 Rabbit 传输还需要 `bixi.reliable.rabbit.enabled=true`，single 使用进程内本地传输。已有数据库先按 [增量迁移说明](../../../../sql/migrations/README.md) 完成表结构迁移，避免依赖应用启动时自动建表。
 
 ## 模块职责
 
@@ -44,7 +44,7 @@ Workflow 的引擎和业务 Bean 使用 `workflow.enabled` 条件装配，当前
 
 ## 验证与迁移
 
-Workflow 的运行说明、模式切换和恢复操作见 [Workflow 运行说明](../../../workflow/OPERATIONS.md)。Flowable 7.1.0 表结构、Workflow 菜单、幂等命令、可靠投递和租户迁移均在 `bixi-project-documents/sql/migrations/` 中维护。
+Workflow 的运行说明、模式切换和恢复操作见 [Workflow 运行说明](../../../workflow/OPERATIONS.md)。Flowable 7.1.0 表结构、Workflow 菜单、幂等命令、可靠投递和租户迁移均在 `sql/migrations/` 中维护。
 
 ## 包路径
 

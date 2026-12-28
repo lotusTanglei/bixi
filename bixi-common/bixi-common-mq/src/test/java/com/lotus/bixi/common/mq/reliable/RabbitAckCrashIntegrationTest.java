@@ -212,7 +212,7 @@ class RabbitAckCrashIntegrationTest {
     private static Path schemaPath(String fileName) {
         Path current = Path.of(System.getProperty("user.dir"));
         for (int depth = 0; depth <= 5; depth++) {
-            Path candidate = current.resolve("bixi-project-documents/sql/migrations").resolve(fileName);
+            Path candidate = current.resolve("sql/migrations").resolve(fileName);
             if (Files.isRegularFile(candidate)) return candidate;
             current = current.getParent();
             if (current == null) break;

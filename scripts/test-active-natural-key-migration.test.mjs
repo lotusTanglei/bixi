@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-const migration = await readFile(new URL('../bixi-project-documents/sql/migrations/20261115_active_natural_key_constraints.sql', import.meta.url), 'utf8');
+const migration = await readFile(new URL('../sql/migrations/20261115_active_natural_key_constraints.sql', import.meta.url), 'utf8');
 
 test('active natural-key migration rejects duplicate live rows and preserves soft deletes', () => {
 	assert.match(migration, /Duplicate active dictionary types/);

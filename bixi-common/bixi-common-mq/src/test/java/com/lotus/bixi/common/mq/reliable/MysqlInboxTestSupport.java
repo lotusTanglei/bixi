@@ -15,7 +15,7 @@ abstract class MysqlInboxTestSupport extends MysqlOutboxTestSupport {
     @BeforeEach
     void prepareInbox() {
         Path outboxSchema = Path.of(System.getProperty("outbox.test.schema",
-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"));
+                "../../sql/migrations/20260921_reliable_outbox.sql"));
         new ResourceDatabasePopulator(new FileSystemResource(outboxSchema.resolveSibling("20260921_reliable_inbox.sql"))).execute(dataSource);
         jdbc.execute("TRUNCATE TABLE reliable_inbox");
         jdbc.execute("CREATE TABLE IF NOT EXISTS inbox_test_business (target_owner VARCHAR(64) COLLATE ascii_bin, event_id CHAR(36) COLLATE ascii_bin, value INT NOT NULL, PRIMARY KEY(target_owner,event_id)) ENGINE=InnoDB DEFAULT CHARSET=ascii");

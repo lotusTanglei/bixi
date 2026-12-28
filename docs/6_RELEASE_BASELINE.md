@@ -41,7 +41,7 @@ make verify-single
 
 **全新环境**：Compose 按 `01_schema -> 02_data -> 03_constraints -> 04_indexes -> 05_runtime_secrets` 自动初始化。
 
-**已有环境**：升级前备份 MySQL 和对象存储；对比 `bixi-project-documents/sql` 后增量执行新增表、菜单、角色关联与索引。初始化脚本含 `DROP TABLE`，禁止直接对已有数据库整体重放。
+**已有环境**：升级前备份 MySQL 和对象存储；对比 `sql` 后增量执行新增表、菜单、角色关联与索引。初始化脚本含 `DROP TABLE`，禁止直接对已有数据库整体重放。
 
 **回滚**：
 

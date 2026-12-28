@@ -13,7 +13,7 @@ from local_test_preflight import ensure_local_test_preflight
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SQL_ROOT = ROOT / "bixi-project-documents/sql"
+SQL_ROOT = ROOT / "sql"
 MIGRATION = SQL_ROOT / "migrations/20260924_generator_template_group_uniqueness.sql"
 CONTAINER = "bixi-generator-migration-test-" + uuid.uuid4().hex[:12]
 IMAGE = os.environ.get("GENERATOR_TEST_MYSQL_IMAGE", "mysql:8.4.3")

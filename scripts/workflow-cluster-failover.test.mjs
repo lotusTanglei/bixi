@@ -7,7 +7,7 @@ const harness = await readFile(new URL('./test-workflow-cluster-failover.sh', im
 const runtimeVerifier = await readFile(new URL('./verify-runtime-config.sh', import.meta.url), 'utf8');
 const makefile = await readFile(new URL('../Makefile', import.meta.url), 'utf8');
 const flowableRuntimePropertiesMigration = await readFile(
-	new URL('../bixi-project-documents/sql/migrations/20260922_flowable_runtime_properties.sql', import.meta.url),
+	new URL('../sql/migrations/20260922_flowable_runtime_properties.sql', import.meta.url),
 	'utf8'
 ).catch(() => '');
 

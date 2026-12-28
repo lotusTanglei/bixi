@@ -155,7 +155,7 @@ bixi/
 │   └── bixi-workflow-api / biz   # Workflow API 与业务服务
 ├── bixi-single/                  # 单体模式入口
 ├── bixi-ui/                      # Vue 3 管理前端
-├── bixi-project-documents/sql/   # 数据库脚本与数据字典
+├── sql/   # 数据库脚本与数据字典
 ├── .env.example                  # 环境变量模板
 ├── Makefile                      # 常用构建命令
 └── pom.xml                       # Maven 根配置
@@ -286,7 +286,7 @@ single 模式下 AI 默认关闭；需要 DashScope 能力时设置 `AI_ENABLED=
 | `BIXI_RELIABLE_RABBIT_ENABLED` | `false` | Workflow 开启时必须为 `true` | 可保持 `false`，使用本地持久化适配 | 仅 cloud 使用 Rabbit 可靠适配 |
 | `WORKFLOW_SCHEMA_UPDATE` | `false` | 仅可丢弃的新库可临时开启 | 仅可丢弃的新库可临时开启 | 开发期存量库使用受控迁移；v1.0.0 只支持空库首装 |
 
-Workflow 开关修改后需要重启应用。v1.0.0 使用空库初始化；[增量迁移说明](bixi-project-documents/sql/migrations/README.md)及 `make phase2-migration-list`、`make phase2-schema-migrate` 仅供开发期已有数据库维护参考，不属于本版生产升级路径。
+Workflow 开关修改后需要重启应用。v1.0.0 使用空库初始化；[增量迁移说明](sql/migrations/README.md)及 `make phase2-migration-list`、`make phase2-schema-migrate` 仅供开发期已有数据库维护参考，不属于本版生产升级路径。
 
 ### 微服务模式 Nacos 配置
 
@@ -381,9 +381,9 @@ make ci-gate
 
 - [架构说明](docs/1_ARCHITECTURE.md)
 - [AI 开发约束](docs/5_AI_DEVELOPMENT.md)
-- [数据库脚本说明](bixi-project-documents/sql/README.md)
-- [开发期数据库增量迁移说明（非 v1.0.0 升级路径）](bixi-project-documents/sql/migrations/README.md)
-- [数据字典](bixi-project-documents/sql/DATA_DICTIONARY.md)
+- [数据库脚本说明](sql/README.md)
+- [开发期数据库增量迁移说明（非 v1.0.0 升级路径）](sql/migrations/README.md)
+- [数据字典](sql/DATA_DICTIONARY.md)
 - [环境变量模板](.env.example)
 - [AI 辅助开发契约](AGENTS.md)
 - [历史第一阶段发布基线（0.0.3）](docs/6_RELEASE_BASELINE.md)
@@ -409,7 +409,7 @@ make ci-gate
 
 ## 当前限制
 
-- v1.0.0 仅支持全新空库首装；非空库不得运行初始化脚本。开发期已有数据库的[增量迁移说明](bixi-project-documents/sql/migrations/README.md)仅供历史维护参考，不属于本版受支持的升级路径。
+- v1.0.0 仅支持全新空库首装；非空库不得运行初始化脚本。开发期已有数据库的[增量迁移说明](sql/migrations/README.md)仅供历史维护参考，不属于本版受支持的升级路径。
 - AI、Email、Webhook、SMS 和 WeChat 的外部供应商能力需要对应配置；仓库内的构建或接口测试不等于第三方实际送达。
 - Workflow 默认关闭。启用后必须满足可靠投递配置；模式切换和恢复应按 [Workflow 运行说明](docs/workflow/OPERATIONS.md) 执行。
 - 静态门禁和模块测试不能替代双模 HTTP 验收、外部中间件验证或生产级高可用演练，实际覆盖范围以[进度与验证记录](docs/workflow/PROGRESS.md)为准。

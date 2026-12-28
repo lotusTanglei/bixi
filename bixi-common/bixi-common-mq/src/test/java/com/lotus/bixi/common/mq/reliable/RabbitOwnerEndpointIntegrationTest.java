@@ -24,7 +24,7 @@ class RabbitOwnerEndpointIntegrationTest extends MysqlInboxTestSupport {
     @BeforeEach
     void prepareQuarantine() {
         Path schema = Path.of(System.getProperty("outbox.test.schema",
-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"));
+                "../../sql/migrations/20260921_reliable_outbox.sql"));
         new ResourceDatabasePopulator(new FileSystemResource(schema.resolveSibling(TEST_SCHEMA)))
                 .execute(dataSource);
         jdbc.execute("TRUNCATE TABLE reliable_quarantine");

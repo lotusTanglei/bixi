@@ -41,13 +41,13 @@ class AiSchemaContractTest {
 
     @Test
     void canonicalAiSchemasContainEveryBaseEntityColumn() throws IOException {
-        assertSchema(Path.of("bixi-project-documents", "sql", "01_schema.sql"));
-        assertSchema(Path.of("bixi-project-documents", "sql", "bixi_ai.sql"));
+        assertSchema(Path.of("sql", "01_schema.sql"));
+        assertSchema(Path.of("sql", "bixi_ai.sql"));
     }
 
     @Test
     void existingDatabaseMigrationAddsTheSameInheritedColumnsIdempotently() throws IOException {
-        String migration = Files.readString(locate(Path.of("bixi-project-documents", "sql", "migrations",
+        String migration = Files.readString(locate(Path.of("sql", "migrations",
                 "20260926_ai_base_entity_columns.sql")));
         assertThat(migration)
                 .contains("DROP PROCEDURE IF EXISTS")
@@ -69,7 +69,7 @@ class AiSchemaContractTest {
                 .contains("ALTER TABLE ai_embedding ADD COLUMN data_status")
                 .contains("ALTER TABLE ai_embedding ADD COLUMN remark");
 
-        String ingestionMigration = Files.readString(locate(Path.of("bixi-project-documents", "sql", "migrations",
+        String ingestionMigration = Files.readString(locate(Path.of("sql", "migrations",
                 "20260926_ai_rag_ingestion.sql")));
         assertThat(ingestionMigration)
                 .contains("ALTER TABLE ai_embedding ADD COLUMN embedding")
@@ -77,7 +77,7 @@ class AiSchemaContractTest {
                 .contains("DROP PROCEDURE IF EXISTS")
                 .contains("CALL bixi_migrate_ai_rag_ingestion_20260926()");
 
-        String modelConfigMigration = Files.readString(locate(Path.of("bixi-project-documents", "sql", "migrations",
+        String modelConfigMigration = Files.readString(locate(Path.of("sql", "migrations",
                 "20260928_ai_model_config.sql")));
         assertThat(modelConfigMigration)
                 .contains("CREATE TABLE ai_model_config")
@@ -89,7 +89,7 @@ class AiSchemaContractTest {
 
     @Test
     void modelConfigMigrationProtectsTenantAndBaseEntityContract() throws IOException {
-        String migration = Files.readString(locate(Path.of("bixi-project-documents", "sql", "migrations",
+        String migration = Files.readString(locate(Path.of("sql", "migrations",
                 "20260928_ai_model_config.sql")));
 
         // A nullable or differently typed tenant key would let rows escape the

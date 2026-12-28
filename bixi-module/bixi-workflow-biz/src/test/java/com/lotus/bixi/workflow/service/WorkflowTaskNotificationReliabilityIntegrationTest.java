@@ -184,7 +184,7 @@ class WorkflowTaskNotificationReliabilityIntegrationTest {
 
     private void installReliableTable(String migration) {
         Path migrations = Path.of(System.getProperty("reliable.test.migrations",
-                "../../bixi-project-documents/sql/migrations"));
+                "../../sql/migrations"));
         new ResourceDatabasePopulator(new FileSystemResource(migrations.resolve(migration))).execute(source);
     }
 

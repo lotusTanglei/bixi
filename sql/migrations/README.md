@@ -27,7 +27,7 @@ make phase2-schema-migrate
 
 ```bash
 mysql --default-character-set=utf8mb4 -u <username> -p <database> \
-  < bixi-project-documents/sql/migrations/<migration-file>.sql
+  < sql/migrations/<migration-file>.sql
 ```
 
 ### 浏览器 OAuth 客户端
@@ -107,7 +107,7 @@ cloud 模式的 Rabbit 通知消息还必须携带发布租户的 `tenantId`。�
 
 ```bash
 mysql --default-character-set=utf8mb4 -u <username> -p <database> \
-  < bixi-project-documents/sql/migrations/20260921_security_permissions.sql
+  < sql/migrations/20260921_security_permissions.sql
 ```
 
 前置条件是规范的 InnoDB 表、未删除的 `role_id=1/code=ROLE_ADMIN` 及九个现有管理父菜单。迁移在写入前核对父菜单和权限菜单的 ID、路由、权限、父 ID、类型；发现自定义 ID/权限占用会拒绝，须人工协调后重试。兼容菜单的名称、排序、图标、可见性、审计字段等保持原样；只补缺失菜单和授权。正常执行与 `mysql --force` 下均不能绕过冲突检查，授权写入失败回滚本次新增菜单。脚本可重复执行，不改变已有授权时间，不删除业务数据。账号需要表的 `SELECT/INSERT` 和 `CREATE TEMPORARY TABLES/CREATE ROUTINE/ALTER ROUTINE/EXECUTE` 权限；过程 DDL 会隐式提交，不要嵌入其他业务事务。
@@ -151,7 +151,7 @@ python3 scripts/test-security-menu-migration.py
 
 ```bash
 mysql --default-character-set=utf8mb4 -u <username> -p <database> \
-  < bixi-project-documents/sql/migrations/20260921_workflow_base_entity_columns.sql
+  < sql/migrations/20260921_workflow_base_entity_columns.sql
 ```
 
 脚本要求这九张表已经存在，并要求账号具备 `ALTER` 权限；逐列查询 `information_schema`，只添加缺失字段，可以重复执行。已有流程实例的 `running/completed/terminated` 状态、表单发布状态和业务数据保持原值。新添的 `status`、`data_status`、`del_flag` 默认值为 `0`；角色表单权限关联表还补齐审计字段、租户和备注字段，旧行的创建人、更新人保持空值。

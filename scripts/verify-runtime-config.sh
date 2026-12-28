@@ -93,7 +93,7 @@ for nginx_config in \
     assert_nginx_location_limit "${nginx_config}" '~ ^/api/admin/(user|role|post|dept)/import$' 100m
 done
 
-browser_client="$(grep -F "'bixi-browser'" "${ROOT}/bixi-project-documents/sql/02_data.sql" || true)"
+browser_client="$(grep -F "'bixi-browser'" "${ROOT}/sql/02_data.sql" || true)"
 case "${browser_client}" in
     *"'RUNTIME_SECRET_REQUIRED', 'server', 'password,mobile,refresh_token'"*) ;;
     *) echo 'Browser OAuth client must have only password, mobile and refresh grants' >&2; exit 1 ;;
@@ -251,8 +251,8 @@ awk '
     || { echo 'Single image preparation must not require a RabbitMQ image' >&2; exit 1; }
 
 for contract in biz_demo_task demo_task_view demo_task_add demo_task_edit demo_task_del; do
-    grep -F "${contract}" "${ROOT}/bixi-project-documents/sql/01_schema.sql" \
-        "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null 2>&1 \
+    grep -F "${contract}" "${ROOT}/sql/01_schema.sql" \
+        "${ROOT}/sql/02_data.sql" >/dev/null 2>&1 \
         || { echo "Missing sample business contract: ${contract}" >&2; exit 1; }
 done
 
@@ -289,7 +289,7 @@ for permission_contract in \
 done
 
 if grep -F 'TENANT_DEFAULT_PASSWORD' \
-    "${ROOT}/bixi-project-documents/sql/02_data.sql" \
+    "${ROOT}/sql/02_data.sql" \
     "${ROOT}/deploy/mysql/05_runtime_secrets.sh" \
     "${ROOT}/deploy/native/init-db.sh" \
     "${ROOT}/compose.yaml" \
@@ -298,13 +298,13 @@ if grep -F 'TENANT_DEFAULT_PASSWORD' \
     echo 'Unused tenant default password must not be seeded or injected into public parameters' >&2
     exit 1
 fi
-grep -F "'sys_syspublicparam_view'" "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null \
+grep -F "'sys_syspublicparam_view'" "${ROOT}/sql/02_data.sql" >/dev/null \
     || { echo 'Legacy public parameter reads need a seeded view permission' >&2; exit 1; }
-grep -F 'VALUES (1, 2214,' "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null \
+grep -F 'VALUES (1, 2214,' "${ROOT}/sql/02_data.sql" >/dev/null \
     || { echo 'Seed administrator must receive the legacy public parameter view permission' >&2; exit 1; }
 
 if grep -F 'gen_datasource_config' "${ROOT}/deploy/mysql/05_runtime_secrets.sh" \
-    "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null; then
+    "${ROOT}/sql/02_data.sql" >/dev/null; then
     echo 'Default dynamic datasource seed must not bypass Jasypt encryption' >&2
     exit 1
 fi
@@ -315,7 +315,7 @@ if grep -E 'RABBITMQ_PASSWORD:guest|MYSQL_PASSWORD:(bixi|123456)|MINIO_SECRET_KE
     exit 1
 fi
 
-if grep -F "'root', '123456', 'mysql'" "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null; then
+if grep -F "'root', '123456', 'mysql'" "${ROOT}/sql/02_data.sql" >/dev/null; then
     echo 'Database seed contains a known default password' >&2
     exit 1
 fi
@@ -413,7 +413,7 @@ if [ -n "${legacy_docker}" ]; then
     exit 1
 fi
 
-if grep -En "https?://(127\\.0\\.0\\.1|localhost)" "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null; then
+if grep -En "https?://(127\\.0\\.0\\.1|localhost)" "${ROOT}/sql/02_data.sql" >/dev/null; then
     echo 'Database seed contains a hard-coded local HTTP address' >&2
     exit 1
 fi

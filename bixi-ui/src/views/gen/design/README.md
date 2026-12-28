@@ -9,7 +9,7 @@
 
 当前处理：
 
-- 菜单 9006（`/gen/design/index`，父菜单 9000）及角色授权已下线：全新库不再播种（`bixi-project-documents/sql/02_data.sql` 已移除对应两行），既有库执行 `bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql`（可重复执行；菜单 ID 被改作他用或仍有子菜单时停止）。原始补丁与背景说明保留在 `.audit/sql-patches/remove_gen_design_menu.sql` / `.md`。
+- 菜单 9006（`/gen/design/index`，父菜单 9000）及角色授权已下线：全新库不再播种（`sql/02_data.sql` 已移除对应两行），既有库执行 `sql/migrations/20261227_remove_gen_design_menu.sql`（可重复执行；菜单 ID 被改作他用或仍有子菜单时停止）。原始补丁与背景说明保留在 `.audit/sql-patches/remove_gen_design_menu.sql` / `.md`。
 - 已删除仅被设计器使用的 API 封装（`useGeneratorVFormApi`、`useGeneratorVFormSfcApi`、`useFormConfSaveApi`、`fetchFormList`、`fetchFormById`、`delFormObj`）以及 `form.vue`。
 - `index.vue` 保留为纯静态下线提示页：旧库尚未清菜单缓存时访问旧路由不会报空白/404，也不发起任何网络请求。
 - 归入 `bixi-ui/tests/gen-design-removed.test.mjs` 的合同测试，禁止前端再引用这些缺失接口或设计器。

@@ -15,7 +15,7 @@
     { "kind": "service", "outputPath": "${apiPath}/src/main/java/${packagePath}/${moduleName}/api/service/${ClassName}Service.java", "resource": "service.java.vm" },
     { "kind": "service-impl", "outputPath": "${backendPath}/src/main/java/${packagePath}/${moduleName}/service/impl/${ClassName}ServiceImpl.java", "resource": "service-impl.java.vm" },
     { "kind": "controller", "outputPath": "${backendPath}/src/main/java/${packagePath}/${moduleName}/controller/${ClassName}Controller.java", "resource": "controller.java.vm" },
-    { "kind": "menu-sql", "outputPath": "bixi-project-documents/sql/generated/${moduleName}_${functionName}_menu.sql", "resource": "menu.sql.vm" },
+    { "kind": "menu-sql", "outputPath": "sql/generated/${moduleName}_${functionName}_menu.sql", "resource": "menu.sql.vm" },
     { "kind": "frontend-api", "outputPath": "${frontendPath}/src/api/${moduleName}/${functionName}.ts", "resource": "api.ts.vm" },
     { "kind": "frontend-list", "outputPath": "${frontendPath}/src/views/${moduleName}/${functionName}/index.vue", "resource": "index.vue.vm" },
     { "kind": "frontend-form", "outputPath": "${frontendPath}/src/views/${moduleName}/${functionName}/form.vue", "resource": "form.vue.vm" }

@@ -13,7 +13,7 @@ from local_test_preflight import ensure_local_test_preflight
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SQL = ROOT / "bixi-project-documents/sql"
+SQL = ROOT / "sql"
 CONTAINER = "bixi-command-migration-test-" + uuid.uuid4().hex[:12]
 IMAGE = os.environ.get("WORKFLOW_TEST_MYSQL_IMAGE", "mysql:8.0.45")
 

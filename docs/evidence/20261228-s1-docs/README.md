@@ -5,7 +5,7 @@
 - 分支：`ai/s1-docs`（父提交 `a1a0aed`，环境重写历史后的快照；S0 的文件删除已包含在该树中）
 - 工作树：开始前干净
 - 范围：`.docs/` → `docs/`（原结构）、`bixi-project-documents/{plans,validation,tools}` 与 `docs/superpowers/` 搬迁、`docs/{adr,audits,evidence}` 占位、引用与 `.gitignore` 修正
-- 明确不做：SQL 路径（留 `bixi-project-documents/sql/`）、生成器配置、pom、Java 测试、acceptance
+- 明确不做：SQL 路径（该轮保留在原 `bixi-project-documents/sql/`，已于 S1b 迁至根 `sql/`）、生成器配置、pom、Java 测试、acceptance
 
 ## 搬迁结果
 

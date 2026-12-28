@@ -32,7 +32,7 @@
 
 ## 升级与边界
 
-已有数据库按[增量升级说明](../bixi-project-documents/sql/migrations/README.md)执行迁移并清理对应权限缓存，不重放全量初始化 SQL。工作流默认为关闭；开发新库显式启用时才允许自动建引擎表，生产保持 `WORKFLOW_SCHEMA_UPDATE=false`。
+已有数据库按[增量升级说明](../sql/migrations/README.md)执行迁移并清理对应权限缓存，不重放全量初始化 SQL。工作流默认为关闭；开发新库显式启用时才允许自动建引擎表，生产保持 `WORKFLOW_SCHEMA_UPDATE=false`。
 
 本次集成不是整个路线图完成声明。工作流后续异步接入、集群和多租户等内容继续遵循[工作流进度](workflow/PROGRESS.md)。[会话存储与撤销计划](security/SESSION_PLAN.md)属于后续开发批次，仍在活动开发工作区实施和验证；本次没有导入其尚未完成双模验收的会话存储重构和相关测试。后续开发产生的新改动需独立验收后再合入 main。
 

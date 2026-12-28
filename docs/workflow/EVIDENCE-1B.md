@@ -12,7 +12,7 @@
 - 扩展状态由引擎的流程完成事件更新；兼容普通/terminate/error/escalation 完成事件。旧节点监听器保留兼容入口，不再把单个并行分支结束当作整个流程完成。无模型监听器和并行分支分别有真实回归。
 - 委派后受托人通过 `/workflow/task/resolve` 交回原办理人，不能代替原办理人直接审批；新一轮委派以当前办理人为 owner，覆盖永久转办和重新认领后的情形。
 - 旧请假/报销 BPMN 改用实际 Spring 监听器；新增独立 `demo_leave_approval` 及图形坐标，审批人由业务调用方传入。重复部署相同资源的集成用例启用 Flowable 去重。
-- 规范 SQL 补齐九张表的 22 个继承字段；提供[可重复执行的增量迁移](../../bixi-project-documents/sql/migrations/README.md)。MyBatis 填充保留显式业务状态，创建/更新操作者和删除默认值的原有规则保留。
+- 规范 SQL 补齐九张表的 22 个继承字段；提供[可重复执行的增量迁移](../../sql/migrations/README.md)。MyBatis 填充保留显式业务状态，创建/更新操作者和删除默认值的原有规则保留。
 - 删除原先 mock 被测 Service 自身的 `WorkflowServiceTest`，由真实实现集成测试替代。`make workflow-test` 扩展到全部 Workflow 测试，新增 `make workflow-mysql-test` 和 GitLab MySQL 双 Profile 作业。
 - 操作日志在请求线程快照当前认证用户 ID；真实异步日志监听器在清空请求/安全上下文后仍向保存契约传入原操作者。此测试只隔离下游日志存储，未 mock 日志生成或监听实现。
 

@@ -91,8 +91,8 @@ mvn -pl bixi-module/bixi-ai-biz -am \
 在正在运行的隔离容器 `bixi-phase2-verify-single-mysql-1`（MySQL `8.4.3`）中创建一次性数据库，使用缺少新增字段的旧版 AI 表结构，依次执行以下两个迁移各两次：
 
 ```text
-bixi-project-documents/sql/migrations/20260926_ai_base_entity_columns.sql
-bixi-project-documents/sql/migrations/20260926_ai_rag_ingestion.sql
+sql/migrations/20260926_ai_base_entity_columns.sql
+sql/migrations/20260926_ai_rag_ingestion.sql
 ```
 
 两轮均成功。最终检查确认 `ai_session`、`ai_message`、`ai_conversation`、`ai_document` 均具备 `status/data_status/remark`，`ai_embedding` 具备 `embedding/chunk_content/status/data_status/remark`，并存在精确列序的 `idx_embedding_document_chunk(document_id,chunk_index,del_flag)`。临时数据库在检查后删除。该结果证明迁移脚本在真实 MySQL 8.4 上可从旧结构升级且重复执行幂等；不代表完整业务数据迁移或真实 DashScope/provider 行为，Cloud AI HTTP 运行态结果见下文。

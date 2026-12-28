@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-const sqlRoot = new URL('../bixi-project-documents/sql/', import.meta.url);
+const sqlRoot = new URL('../sql/', import.meta.url);
 
 test('active public parameter keys are unique per tenant without blocking soft-delete reuse', () => {
 	for (const file of ['01_schema.sql', 'bixi.sql']) {

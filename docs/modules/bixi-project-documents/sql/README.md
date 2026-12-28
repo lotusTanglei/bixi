@@ -19,7 +19,7 @@
 
 `migrations/` 保存按日期和名称排序的增量脚本，覆盖租户、权限、Workflow/Flowable、可靠投递、Quartz、生成器、AI/RAG、通知和示例业务等演进。迁移脚本按文件登记到 `bixi_schema_migration`，同一文件成功后可跳过重复执行。
 
-完整前置条件、迁移顺序和各模块的维护窗口要求见 [`migrations/README.md`](../../../../bixi-project-documents/sql/migrations/README.md)。常用入口：
+完整前置条件、迁移顺序和各模块的维护窗口要求见 [`migrations/README.md`](../../../../sql/migrations/README.md)。常用入口：
 
 ```bash
 make phase2-migration-list
@@ -32,9 +32,9 @@ make phase2-schema-migrate
 
 已有数据库不要重新执行 `01_schema.sql` 到 `04_indexes.sql`。迁移失败时保留已执行的 DDL 和迁移账本，修复报告的结构冲突后按迁移说明重试。
 
-`make phase2-schema-migrate` 和 `make workflow-schema-migrate` 通过 Docker Compose 执行；直接打包部署时停止应用和消费者，使用 MySQL CLI 按 [`migrations/README.md`](../../../../bixi-project-documents/sql/migrations/README.md) 的文件名顺序逐个执行，并在 `bixi_schema_migration` 登记成功文件。
+`make phase2-schema-migrate` 和 `make workflow-schema-migrate` 通过 Docker Compose 执行；直接打包部署时停止应用和消费者，使用 MySQL CLI 按 [`migrations/README.md`](../../../../sql/migrations/README.md) 的文件名顺序逐个执行，并在 `bixi_schema_migration` 登记成功文件。
 
 ## 设计文档
 
-- [`DATABASE.md`](../../../../bixi-project-documents/sql/DATABASE.md)：数据库结构和模块关系。
-- [`DATA_DICTIONARY.md`](../../../../bixi-project-documents/sql/DATA_DICTIONARY.md)：表、字段和取值说明。
+- [`DATABASE.md`](../../../../sql/DATABASE.md)：数据库结构和模块关系。
+- [`DATA_DICTIONARY.md`](../../../../sql/DATA_DICTIONARY.md)：表、字段和取值说明。

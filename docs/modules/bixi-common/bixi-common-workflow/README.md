@@ -13,7 +13,7 @@ Flowable 工作流公共配置模块，提供条件自动配置、运行属性�
 
 - cloud 和 single 的 Workflow 默认关闭；启用条件由部署应用和 `bixi-workflow-biz` 共同决定。
 - 本模块不负责跨服务可靠投递。outbox/inbox、Rabbit/local transport 和恢复接口由 Workflow/UPMS 业务模块配置。
-- 已有数据库不应依赖应用自动建表，存量库按 `bixi-project-documents/sql/migrations/` 的受控迁移执行。
+- 已有数据库不应依赖应用自动建表，存量库按 `sql/migrations/` 的受控迁移执行。
 
 ## 关键文件
 

@@ -1723,8 +1723,8 @@ async function resolveDeferredMigration(value) {
 	}
 	assertPathWithinRoot(canonical, 'resolved deferred migration path');
 	const relativePath = relative(root, canonical);
-	assert(relativePath.startsWith('bixi-project-documents/sql/migrations/') && relativePath.endsWith('.sql'),
-		'deferred migration must be a SQL file under bixi-project-documents/sql/migrations');
+	assert(relativePath.startsWith('sql/migrations/') && relativePath.endsWith('.sql'),
+		'deferred migration must be a SQL file under sql/migrations');
 	const metadata = await stat(canonical);
 	assert(metadata.isFile(), 'deferred migration must be a regular file');
 	return { absolutePath: canonical, relativePath };

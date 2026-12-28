@@ -42,7 +42,7 @@ UPMS（统一权限管理）业务实现。Controller、Service、Mapper、实�
 ## 配置与数据库
 
 - `BIXI_RELIABLE_ENABLED` 默认关闭；cloud 的 Rabbit 适配还需要 `BIXI_RELIABLE_RABBIT_ENABLED=true`。
-- 模块表结构、菜单、权限和增量迁移位于 `bixi-project-documents/sql`，存量库按迁移说明执行，不要整体重放初始化脚本。
+- 模块表结构、菜单、权限和增量迁移位于 `sql`，存量库按迁移说明执行，不要整体重放初始化脚本。
 
 ## 包路径
 

@@ -14,15 +14,15 @@
 
 ## File Structure
 
-- Modify: `bixi-project-documents/sql/README.md`
+- Modify: `sql/README.md`
   - Correct table counts, script inventory, execution order, and known module coverage.
-- Modify: `bixi-project-documents/sql/DATABASE.md`
+- Modify: `sql/DATABASE.md`
   - Align schema descriptions with actual table definitions and remove inaccurate universal field claims.
-- Modify: `bixi-project-documents/sql/DATA_DICTIONARY.md`
+- Modify: `sql/DATA_DICTIONARY.md`
   - Align `sys_role` and generator table field names with current SQL/entities.
-- Modify: `bixi-project-documents/sql/03_constraints.sql`
+- Modify: `sql/03_constraints.sql`
   - Fix or defer self-referential foreign keys that conflict with root `parent_id` values.
-- Modify: `bixi-project-documents/sql/04_indexes.sql`
+- Modify: `sql/04_indexes.sql`
   - Replace stale column names and avoid duplicate/wrong indexes.
 - Modify: `bixi-module/bixi-upms-biz/src/main/resources/mapper/SysUserMapper.xml`
   - Replace stale `sys_role` column names in user role joins.
@@ -61,13 +61,13 @@ Add this structure:
 
 ## Verified Inputs
 
-- `bixi-project-documents/sql/01_schema.sql`
-- `bixi-project-documents/sql/03_constraints.sql`
-- `bixi-project-documents/sql/04_indexes.sql`
-- `bixi-project-documents/sql/02_data.sql`
-- `bixi-project-documents/sql/README.md`
-- `bixi-project-documents/sql/DATABASE.md`
-- `bixi-project-documents/sql/DATA_DICTIONARY.md`
+- `sql/01_schema.sql`
+- `sql/03_constraints.sql`
+- `sql/04_indexes.sql`
+- `sql/02_data.sql`
+- `sql/README.md`
+- `sql/DATABASE.md`
+- `sql/DATA_DICTIONARY.md`
 - Java entities and MyBatis mapper XML files that reference SQL tables.
 
 ## Findings
@@ -101,9 +101,9 @@ git commit -m "docs: capture database contract audit"
 ### Task 2: Fix Database Documentation Inventory
 
 **Files:**
-- Modify: `bixi-project-documents/sql/README.md`
-- Modify: `bixi-project-documents/sql/DATABASE.md`
-- Modify: `bixi-project-documents/sql/DATA_DICTIONARY.md`
+- Modify: `sql/README.md`
+- Modify: `sql/DATABASE.md`
+- Modify: `sql/DATA_DICTIONARY.md`
 
 - [ ] **Step 1: Update table count and script inventory**
 
@@ -151,7 +151,7 @@ Replace `sys_role` field rows so the dictionary uses these names:
 Run:
 
 ```bash
-rg -n "update_generator_templates|UPDATE_TEMPLATES_GUIDE|role_name|role_code|role_desc|所有表.*tenant_id|所有表.*del_flag" bixi-project-documents/sql
+rg -n "update_generator_templates|UPDATE_TEMPLATES_GUIDE|role_name|role_code|role_desc|所有表.*tenant_id|所有表.*del_flag" sql
 ```
 
 Expected: no output, except SQL comments only if they explicitly describe a migration from old fields to current fields.
@@ -159,7 +159,7 @@ Expected: no output, except SQL comments only if they explicitly describe a migr
 - [ ] **Step 5: Commit**
 
 ```bash
-git add bixi-project-documents/sql/README.md bixi-project-documents/sql/DATABASE.md bixi-project-documents/sql/DATA_DICTIONARY.md
+git add sql/README.md sql/DATABASE.md sql/DATA_DICTIONARY.md
 git commit -m "docs: align database documentation with schema"
 ```
 
@@ -167,8 +167,8 @@ git commit -m "docs: align database documentation with schema"
 
 **Files:**
 - Modify: `bixi-module/bixi-upms-biz/src/main/resources/mapper/SysUserMapper.xml`
-- Modify: `bixi-project-documents/sql/03_constraints.sql`
-- Modify: `bixi-project-documents/sql/04_indexes.sql`
+- Modify: `sql/03_constraints.sql`
+- Modify: `sql/04_indexes.sql`
 
 - [ ] **Step 1: Update mapper role column references**
 
@@ -213,7 +213,7 @@ Do not create `idx_role_code` if `01_schema.sql` already defines that index name
 Run:
 
 ```bash
-rg -n "role_name|role_code|role_desc" bixi-module bixi-project-documents/sql/03_constraints.sql bixi-project-documents/sql/04_indexes.sql
+rg -n "role_name|role_code|role_desc" bixi-module sql/03_constraints.sql sql/04_indexes.sql
 ```
 
 Expected: no executable SQL or mapper references to missing physical columns. Aliases like `AS role_name` are acceptable only in mapper `SELECT` clauses.
@@ -221,14 +221,14 @@ Expected: no executable SQL or mapper references to missing physical columns. Al
 - [ ] **Step 5: Commit**
 
 ```bash
-git add bixi-module/bixi-upms-biz/src/main/resources/mapper/SysUserMapper.xml bixi-project-documents/sql/03_constraints.sql bixi-project-documents/sql/04_indexes.sql
+git add bixi-module/bixi-upms-biz/src/main/resources/mapper/SysUserMapper.xml sql/03_constraints.sql sql/04_indexes.sql
 git commit -m "fix: align role SQL columns with schema"
 ```
 
 ### Task 4: Fix Generator Index Script
 
 **Files:**
-- Modify: `bixi-project-documents/sql/04_indexes.sql`
+- Modify: `sql/04_indexes.sql`
 
 - [ ] **Step 1: Replace missing datasource column**
 
@@ -249,7 +249,7 @@ CREATE INDEX idx_gen_datasource_config_type_status ON gen_datasource_config(ds_t
 Run:
 
 ```bash
-rg -n "CREATE TABLE `gen_datasource_config`|`ds_type`|`db_type`" bixi-project-documents/sql/01_schema.sql bixi-project-documents/sql/04_indexes.sql
+rg -n "CREATE TABLE `gen_datasource_config`|`ds_type`|`db_type`" sql/01_schema.sql sql/04_indexes.sql
 ```
 
 Expected: `gen_datasource_config` contains `ds_type`; no index on `gen_datasource_config(db_type, status)` remains.
@@ -257,15 +257,15 @@ Expected: `gen_datasource_config` contains `ds_type`; no index on `gen_datasourc
 - [ ] **Step 3: Commit**
 
 ```bash
-git add bixi-project-documents/sql/04_indexes.sql
+git add sql/04_indexes.sql
 git commit -m "fix: correct generator datasource indexes"
 ```
 
 ### Task 5: Make Foreign Key Constraints Executable
 
 **Files:**
-- Modify: `bixi-project-documents/sql/03_constraints.sql`
-- Modify: `bixi-project-documents/sql/README.md`
+- Modify: `sql/03_constraints.sql`
+- Modify: `sql/README.md`
 
 - [ ] **Step 1: Decide root parent strategy**
 
@@ -307,7 +307,7 @@ In `README.md`, add:
 Run:
 
 ```bash
-rg -n "fk_sys_menu_parent|fk_sys_dept_parent" bixi-project-documents/sql/03_constraints.sql
+rg -n "fk_sys_menu_parent|fk_sys_dept_parent" sql/03_constraints.sql
 ```
 
 Expected: no executable `ALTER TABLE ... FOREIGN KEY` statements for those two names.
@@ -315,7 +315,7 @@ Expected: no executable `ALTER TABLE ... FOREIGN KEY` statements for those two n
 - [ ] **Step 5: Commit**
 
 ```bash
-git add bixi-project-documents/sql/03_constraints.sql bixi-project-documents/sql/README.md
+git add sql/03_constraints.sql sql/README.md
 git commit -m "fix: make database constraints match root data"
 ```
 
@@ -666,10 +666,10 @@ Use a local MySQL instance or container. Execute:
 
 ```bash
 mysql -uroot -p -e "DROP DATABASE IF EXISTS bixi_verify; CREATE DATABASE bixi_verify DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
-mysql -uroot -p bixi_verify < bixi-project-documents/sql/01_schema.sql
-mysql -uroot -p bixi_verify < bixi-project-documents/sql/02_data.sql
-mysql -uroot -p bixi_verify < bixi-project-documents/sql/03_constraints.sql
-mysql -uroot -p bixi_verify < bixi-project-documents/sql/04_indexes.sql
+mysql -uroot -p bixi_verify < sql/01_schema.sql
+mysql -uroot -p bixi_verify < sql/02_data.sql
+mysql -uroot -p bixi_verify < sql/03_constraints.sql
+mysql -uroot -p bixi_verify < sql/04_indexes.sql
 ```
 
 Expected: every command exits with status 0.
@@ -687,7 +687,7 @@ Expected: `50`.
 - [ ] **Step 3: Commit SQL execution fixes if needed**
 
 ```bash
-git add bixi-project-documents/sql
+git add sql
 git commit -m "fix: make database scripts executable"
 ```
 

@@ -132,7 +132,7 @@
         <testResources>
             <testResource><directory>src/test/resources</directory></testResource>
             <testResource>
-                <directory>${project.basedir}/../../bixi-project-documents/sql</directory>
+                <directory>${project.basedir}/../../sql</directory>
                 <targetPath>sql</targetPath>
                 <includes><include>01_schema.sql</include></includes>
             </testResource>

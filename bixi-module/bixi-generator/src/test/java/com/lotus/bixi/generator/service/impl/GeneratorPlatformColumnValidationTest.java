@@ -122,7 +122,7 @@ class GeneratorPlatformColumnValidationTest {
 		properties.setApiPath("api");
 		properties.setBackendPath("biz");
 		properties.setFrontendPath("ui");
-		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "bixi-project-documents/sql"));
+		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "sql"));
 
 		GenTableColumnService columns = mock(GenTableColumnService.class);
 		LambdaQueryChainWrapper<GenTableColumn> query = mock(LambdaQueryChainWrapper.class, RETURNS_SELF);

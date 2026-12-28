@@ -219,7 +219,7 @@ BIXI_FAULT_ENV_FILE="${env_file}" \
 BIXI_FAULT_PROJECT="${project}" \
 BIXI_FAULT_REPORT_FILE="${report_dir}/report.json" \
 BIXI_FAULT_GATEWAY_PORT="${gateway_port}" \
-BIXI_FAULT_DEFERRED_MIGRATION=bixi-project-documents/sql/migrations/20260922_workflow_recovery_audit.sql \
+BIXI_FAULT_DEFERRED_MIGRATION=sql/migrations/20260922_workflow_recovery_audit.sql \
 NACOS_NAMESPACE="${NACOS_NAMESPACE}" \
 node "${ROOT}/scripts/workflow-cluster-failover.mjs"
 

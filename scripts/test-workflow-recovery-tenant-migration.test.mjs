@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const migration = readFileSync(new URL(
-	'../bixi-project-documents/sql/migrations/20260929_workflow_recovery_tenant_scope.sql',
+	'../sql/migrations/20260929_workflow_recovery_tenant_scope.sql',
 	import.meta.url), 'utf8');
 
 test('recovery audit tenant migration preserves historical replay identity', () => {

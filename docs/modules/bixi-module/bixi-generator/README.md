@@ -34,7 +34,7 @@
 
 生成器独立服务使用 `BixiGeneratorApplication`，cloud 默认监听 `5002`，Gateway 路由前缀为 `/gen`。single 包含同一实现，`generator.enabled` 默认值为 `true`，可通过 `GENERATOR_ENABLED=false` 关闭生成器控制器和服务。
 
-生成写入由 `generator.project-root` 和 `generator.allowed-output-roots` 约束；Compose 将项目输出目录挂载到 `/data/generator-output`，对应环境变量为 `GENERATOR_PROJECT_ROOT` 和 `GENERATOR_OUTPUT_PATH`。生成文件可能写入 backend、API、frontend 或 `bixi-project-documents/sql` 目录，使用前应确认挂载路径和写入权限。
+生成写入由 `generator.project-root` 和 `generator.allowed-output-roots` 约束；Compose 将项目输出目录挂载到 `/data/generator-output`，对应环境变量为 `GENERATOR_PROJECT_ROOT` 和 `GENERATOR_OUTPUT_PATH`。生成文件可能写入 backend、API、frontend 或 `sql` 目录，使用前应确认挂载路径和写入权限。
 
 ## 固定来源模板更新
 
@@ -48,5 +48,5 @@
 
 - 生成器元数据表（`gen_table`、`gen_table_column`、`gen_template`、`gen_group`、`gen_field_type`、`gen_datasource_config`）全部带 `tenant_id` 并受 `BixiTenantLineHandler` 租户过滤；唯一键为租户内唯一：`gen_table(tenant_id, table_name, ds_name)`、`gen_group(tenant_id, active_group_name)`、`gen_field_type(tenant_id, column_type)`。
 - `gen_template_group` 没有 `tenant_id` 列，是拦截器唯一豁免的 `gen_*` 表；所有读写入口必须先经当前租户的 `gen_group` / `gen_template` 校验归属（见 `GenTemplateGroupServiceImpl`）。
-- `gen_field_type` 是租户级字典（可由租户管理员通过 `codegen_field_type_*` 权限维护）。既有库执行 `bixi-project-documents/sql/migrations/20261227_generator_tenant_isolation.sql`；之后新建的租户在首次导入/同步生成表或打开字段类型页时，从默认租户（1）复制一份初始字典（`GenFieldTypeServiceImpl.ensureTenantDictionary()`）。
+- `gen_field_type` 是租户级字典（可由租户管理员通过 `codegen_field_type_*` 权限维护）。既有库执行 `sql/migrations/20261227_generator_tenant_isolation.sql`；之后新建的租户在首次导入/同步生成表或打开字段类型页时，从默认租户（1）复制一份初始字典（`GenFieldTypeServiceImpl.ensureTenantDictionary()`）。
 - **被生成表必须包含 BaseEntity 平台必需列**：`id`、`create_by`、`update_by`、`create_time`、`update_time`、`del_flag`、`status`、`data_status`、`tenant_id`、`remark`。`GeneratorServiceImpl` 在 preview/code/download 生成前校验主表（及父子表子表）字段，缺列即抛出 `IllegalArgumentException` 并列出缺失列；不支持为缺少平台列（例如非租户共享表）的表生成代码。

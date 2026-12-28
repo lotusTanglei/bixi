@@ -141,7 +141,7 @@ sql/
   README.md         表清单（脚本生成）与迁移说明
 ```
 
-- 文档树只有 `docs/` 与根 `sql/`；旧的 `.docs/` 已并入 `docs/`，`bixi-project-documents/` 只剩 `sql/`（S1 暂留），`docs/superpowers/` 已迁入 `docs/plans/archive/`。
+- 文档树只有 `docs/` 与根 `sql/`；旧的 `.docs/` 已并入 `docs/`，`bixi-project-documents/` 已整体上提为根 `sql/`（S1b），`docs/superpowers/` 已迁入 `docs/plans/archive/`。
 - 归属判断：能被代码推翻的进 `docs/`；一次执行的输出进 `docs/evidence/`；schema 与种子进 `sql/`。
 
 ### 3.2 命名
@@ -266,8 +266,8 @@ Evidence: docs/evidence/20261228-upms/
 | `bixi-project-documents/plans/*.md` | `docs/plans/` |
 | `bixi-project-documents/validation/*.md` | `docs/audits/` |
 | `bixi-project-documents/tools/start-tools.sh` | `scripts/start-tools.sh` |
-| `bixi-project-documents/sql/{01..04,migrations}` | `sql/`（S1 原样搬迁），S2 再转为 `sql/migrations/V1..V4` 与后续版本 |
-| `bixi-project-documents/sql/DATABASE.md`、`DATA_DICTIONARY.md` | 合并为 `sql/README.md` 的表清单与说明 |
+| `sql/{01..04,migrations}` | `sql/`（S1 原样搬迁），S2 再转为 `sql/migrations/V1..V4` 与后续版本 |
+| `sql/DATABASE.md`、`DATA_DICTIONARY.md` | 合并为 `sql/README.md` 的表清单与说明 |
 | `docs/superpowers/{specs,plans}` | `docs/plans/archive/` |
 | `test-evidence/<scope>-<date>/` | `docs/evidence/<date>-<scope>/`，只留 README 与关键输出 |
 

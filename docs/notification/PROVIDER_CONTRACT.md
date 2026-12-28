@@ -155,7 +155,7 @@ codegraph sync .
 
 ### 迁移与恢复
 
-新表由 `bixi-project-documents/sql/migrations/20261113_notice_delivery_ledger.sql` 增量创建，规范新库同时写入 `01_schema.sql`。迁移先在停写维护窗口运行，重复执行只核对兼容结构和唯一索引，不覆盖现有 `sys_notice`/`sys_user_notice` 数据。回滚需先降级应用并归档台账，确认归档后才可人工删除 `sys_notice_delivery_ledger`；回滚不会删除既有通知数据。正式迁移、回滚和恢复验证必须在隔离数据库完成，当前工作包不连接真实业务库。
+新表由 `sql/migrations/20261113_notice_delivery_ledger.sql` 增量创建，规范新库同时写入 `01_schema.sql`。迁移先在停写维护窗口运行，重复执行只核对兼容结构和唯一索引，不覆盖现有 `sys_notice`/`sys_user_notice` 数据。回滚需先降级应用并归档台账，确认归档后才可人工删除 `sys_notice_delivery_ledger`；回滚不会删除既有通知数据。正式迁移、回滚和恢复验证必须在隔离数据库完成，当前工作包不连接真实业务库。
 
 ### A3 验证边界
 
@@ -177,4 +177,4 @@ A4 在 A3 台账上增加运营查询和证据边界，不改变发送状态机�
 
 `NoticeMessageDTO` 新增 `sourceEventId`（源事件稳定幂等键，最长 128 字符）。当消息不带 `noticeId` 时，消费者必须携带非空 `sourceEventId`，否则抛 `IllegalArgumentException`，不再静默地每次新建通知。消费者先按 `tenant_id + source_event_id` 查询已有通知并复用；并发创建撞上唯一键时捕获 `DuplicateKeyException` 后重查复用，因此 Rabbit 重试和多实例 fan-out 只会产生一条 `sys_notice` 与一套收件人。带 `noticeId` 的既有路径保持不变。
 
-持久化由 `sys_notice.source_event_id`（`varchar(128)`、`utf8mb4_bin`、可空）与唯一键 `uk_sys_notice_source_event (tenant_id, source_event_id)` 保证；人工创建的通知该列为 NULL，不受唯一约束影响。全新库由 `01_schema.sql` 提供，既有库执行 `bixi-project-documents/sql/migrations/20261227_notice_source_event.sql`（校验列/索引定义、拒绝既有重复值、可重复执行）。`sourceEventId` 只在消费者创建已发布通知时写入，管理端编辑接口不能声明或修改该键。
+持久化由 `sys_notice.source_event_id`（`varchar(128)`、`utf8mb4_bin`、可空）与唯一键 `uk_sys_notice_source_event (tenant_id, source_event_id)` 保证；人工创建的通知该列为 NULL，不受唯一约束影响。全新库由 `01_schema.sql` 提供，既有库执行 `sql/migrations/20261227_notice_source_event.sql`（校验列/索引定义、拒绝既有重复值、可重复执行）。`sourceEventId` 只在消费者创建已发布通知时写入，管理端编辑接口不能声明或修改该键。

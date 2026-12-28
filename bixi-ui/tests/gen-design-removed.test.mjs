@@ -74,7 +74,7 @@ test('FRONTEND-02 generator preview/code APIs remain available', () => {
 });
 
 test('FRONTEND-02 new database seed no longer ships the retired menu entry', () => {
-	const dataSql = readFileSync(join(repoRoot, 'bixi-project-documents/sql/02_data.sql'), 'utf8');
+	const dataSql = readFileSync(join(repoRoot, 'sql/02_data.sql'), 'utf8');
 	const statements = (table) =>
 		[...dataSql.matchAll(new RegExp(`INSERT\\s+(?:IGNORE\\s+)?INTO\\s+${table}\\b[\\s\\S]*?;`, 'g'))]
 			.map((match) => match[0])
@@ -88,7 +88,7 @@ test('FRONTEND-02 new database seed no longer ships the retired menu entry', () 
 
 test('FRONTEND-02 existing databases get a guarded, repeatable retirement migration', () => {
 	const migration = readFileSync(
-		join(repoRoot, 'bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql'),
+		join(repoRoot, 'sql/migrations/20261227_remove_gen_design_menu.sql'),
 		'utf8'
 	);
 	assert.match(migration, /CREATE PROCEDURE bixi_migrate_remove_gen_design_menu_20261227/);

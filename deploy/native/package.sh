@@ -76,9 +76,9 @@ if [ "$mode" = cloud ]; then cp -R "$root/deploy/native/service-env" "$output/op
 cp "$root/deploy/native/preflight.sh" "$root/deploy/native/init-db.sh" \
     "$root/deploy/native/publish-nacos.sh" "$root/deploy/native/bixi.env.example" \
     "$root/deploy/native/README.md" "$output/ops/"
-cp "$root"/bixi-project-documents/sql/0[1-4]_*.sql "$output/sql/"
+cp "$root"/sql/0[1-4]_*.sql "$output/sql/"
 for migration in common_7_1_0 engine_7_1_0 history_7_1_0 runtime_properties; do
-    cp "$root/bixi-project-documents/sql/migrations/20260922_flowable_$migration.sql" \
+    cp "$root/sql/migrations/20260922_flowable_$migration.sql" \
         "$output/sql/migrations/"
 done
 printf 'commit=%s\nversion=%s\nmode=%s\nnamespace=bixi-prod\n' \

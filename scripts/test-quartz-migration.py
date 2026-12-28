@@ -12,7 +12,7 @@ from local_test_preflight import ensure_local_test_preflight
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MIGRATION = ROOT / "bixi-project-documents/sql/migrations/20260926_quartz_retry_history.sql"
+MIGRATION = ROOT / "sql/migrations/20260926_quartz_retry_history.sql"
 CONTAINER = "bixi-quartz-migration-test-" + uuid.uuid4().hex[:12]
 IMAGE = os.environ.get("QUARTZ_TEST_MYSQL_IMAGE", "mysql:8.4.3")
 

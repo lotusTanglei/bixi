@@ -27,7 +27,7 @@ Both modes must share the same Controller, Service, Mapper, entity, SQL contract
 | `bixi-gateway` | Cloud-only routing, filtering, and rate limiting. |
 | `bixi-single` | Single-process composition root. No copied business implementation. |
 | `bixi-ui` | Shared Vue 3 frontend; backend menus provide dynamic routes. |
-| `bixi-project-documents/sql` | Ordered schema, data, constraint, and index initialization. |
+| `sql` | Ordered schema, data, constraint, and index initialization. |
 
 ## Dependency Rules
 

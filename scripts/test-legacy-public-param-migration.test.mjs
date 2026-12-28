@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-const migration = await readFile(new URL('../bixi-project-documents/sql/migrations/20261115_legacy_public_param_permission.sql', import.meta.url), 'utf8');
+const migration = await readFile(new URL('../sql/migrations/20261115_legacy_public_param_permission.sql', import.meta.url), 'utf8');
 
 test('legacy public parameter permission migration guards identity and administrator grant', () => {
 	assert.match(migration, /information_schema\.tables/);

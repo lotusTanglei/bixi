@@ -23,5 +23,4 @@
 
 ## 尚未搬迁
 
-- `bixi-project-documents/sql/` 暂留原位（被生成器配置、pom 与 17 个测试引用），单独一轮迁到根 `sql/`。
 - 历史证据仍在 `test-evidence/`，后续并入 `evidence/`。

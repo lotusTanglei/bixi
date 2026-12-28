@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
-const dataSql = await readFile(new URL('../bixi-project-documents/sql/02_data.sql', import.meta.url), 'utf8');
-const dictMenuSql = await readFile(new URL('../bixi-project-documents/sql/generated/acceptance_dictAggregate_menu.sql', import.meta.url), 'utf8');
-const paramMenuSql = await readFile(new URL('../bixi-project-documents/sql/generated/acceptance_publicParam_menu.sql', import.meta.url), 'utf8');
-const migrationSql = await readFile(new URL('../bixi-project-documents/sql/migrations/20261005_acceptance_menus.sql', import.meta.url), 'utf8');
+const dataSql = await readFile(new URL('../sql/02_data.sql', import.meta.url), 'utf8');
+const dictMenuSql = await readFile(new URL('../sql/generated/acceptance_dictAggregate_menu.sql', import.meta.url), 'utf8');
+const paramMenuSql = await readFile(new URL('../sql/generated/acceptance_publicParam_menu.sql', import.meta.url), 'utf8');
+const migrationSql = await readFile(new URL('../sql/migrations/20261005_acceptance_menus.sql', import.meta.url), 'utf8');
 
 const dictMenus = [
 	[7200, null, '/acceptance/dictAggregate/index'],

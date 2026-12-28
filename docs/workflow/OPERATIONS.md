@@ -107,7 +107,7 @@ make verify-single
 
 `WORKFLOW_SCHEMA_UPDATE=false` 为安全默认值。仅对可丢弃的开发库可显式改为 true 让 Flowable 初始化表；生产应使用与 Flowable 7.1.0 对应的受控迁移，先完成数据库变更再启用副本。`scripts/migrate-workflow-schema.sh` 负责停机确认、顺序执行和迁移登记；跨旧版本升级兼容、自动回滚和完整生产演练仍未完成，不能据此宣称第二阶段退出条件已满足。
 
-关闭开关不会删除 ACT_* 或工作流扩展表。仓库初始化 SQL 含破坏性重建操作，已有库禁止整体重放。扩展表继承字段的升级使用[独立增量迁移](../../bixi-project-documents/sql/migrations/README.md)。旧 BPMN 的抽象监听器引用已修正；新增 `demo_leave_approval` 可在启用后的类路径自动部署中加载。重复部署及审批基础的证据见 [1B 记录](EVIDENCE-1B.md)，四组实际运行结果见 [阶段一报告](EVIDENCE-STAGE1.md)。
+关闭开关不会删除 ACT_* 或工作流扩展表。仓库初始化 SQL 含破坏性重建操作，已有库禁止整体重放。扩展表继承字段的升级使用[独立增量迁移](../../sql/migrations/README.md)。旧 BPMN 的抽象监听器引用已修正；新增 `demo_leave_approval` 可在启用后的类路径自动部署中加载。重复部署及审批基础的证据见 [1B 记录](EVIDENCE-1B.md)，四组实际运行结果见 [阶段一报告](EVIDENCE-STAGE1.md)。
 
 ## 模式迁移与恢复边界
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
-const migration = await readFile(new URL('../bixi-project-documents/sql/migrations/20261115_browser_oauth_client.sql', import.meta.url), 'utf8');
+const migration = await readFile(new URL('../sql/migrations/20261115_browser_oauth_client.sql', import.meta.url), 'utf8');
 
 test('browser OAuth migration is guarded, repeatable, and secret-neutral', () => {
 	assert.match(migration, /information_schema\.tables/);
