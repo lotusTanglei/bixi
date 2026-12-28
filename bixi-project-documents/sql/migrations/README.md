@@ -19,6 +19,8 @@ make phase2-schema-migrate
 
 脚本只在每个 SQL 成功后写入迁移账本；任一文件失败立即停止，已完成的账本记录和数据库结构保留供修复后继续。`make workflow-schema-migrate` 保留原有仅 Workflow/Rabbit 批次语义，适合只维护工作流的窗口。全量批次包含安全权限、生成器、Quartz、AI/RAG、通知以及 Workflow 迁移，避免只执行 Workflow 批次而遗漏运行时所需字段。迁移脚本不会启动或重启应用，也不会自动清理 Redis 权限缓存；按各模块下文的缓存和回滚说明操作。
 
+`20261228_seata_undo_log.sql` 是 Seata AT 模式的独立迁移，可随全量批次执行，也可单独在需要启用分布式事务的库执行。它只创建/校验 `undo_log`，不修改业务表；每个参与全局事务的物理库都需要有这张表。Seata 默认关闭，未启用时执行该迁移也不会改变现有行为。启用步骤和风险见 [bixi-common-seata](../../../.docs/modules/bixi-common/bixi-common-seata/README.md)。
+
 ### 不使用 Docker 的执行方式
 
 `scripts/migrate-workflow-schema.sh` 和 `make phase2-schema-migrate` 使用 `docker compose exec mysql`，只适用于 Compose。直接部署时先停止所有 JAR、Workflow/UPMS 消费者、通知消费者、Generator 写入和 Quartz 调度节点，完成数据库备份，并保持 `WORKFLOW_SCHEMA_UPDATE=false`；然后使用本机或数据库主机的 MySQL CLI，按 `make phase2-migration-list` 输出的文件名顺序逐个执行迁移 SQL。每个文件成功后在 `bixi_schema_migration` 写入文件名，失败时保留已执行的 DDL 和账本记录，修复后从下一个未登记文件继续。迁移 SQL 可能包含 `DELIMITER` 和过程 DDL，不能改用应用启动自动建表。

@@ -5,7 +5,7 @@
 **数据库类型**: MySQL 8.0.16+（必须执行 `CHECK` 约束）
 **字符集**: utf8mb4
 **排序规则**: utf8mb4_unicode_ci
-**总表数**: 64 个
+**总表数**: 68 个（含 Seata `undo_log`）
 
 ### 表分布
 
@@ -17,10 +17,22 @@
 | AI 模块 | `ai_*` | 会话、消息、文档、向量等 |
 | 代码生成 | `gen_*` | 数据源、字段配置、模板等 |
 | 定时任务 | `sys_job*`, `QRTZ_*` | 系统任务表和 Quartz 原生表 |
+| 分布式事务 | `undo_log` | Seata AT 模式回滚日志，仅启用 Seata 的库需要 |
 
-当前完整建表脚本 `01_schema.sql` 包含 64 张表，其中包含系统基础表、代码生成表、表单表、工作流表、AI 表、定时任务表以及 Quartz 原生表。
+当前完整建表脚本 `01_schema.sql` 包含 68 张表，其中包含系统基础表、代码生成表、表单表、工作流表、AI 表、定时任务表、Quartz 原生表以及 Seata `undo_log`。
 
 `01` 至 `04` 是**全新空库**的一次性初始化顺序，不是可重放的迁移。`01_schema.sql` 包含 `DROP TABLE`，严禁对已有数据或部分导入的数据库执行。
+
+### Seata undo_log 升级
+
+`undo_log` 是 Seata AT 模式的回滚日志表，每个参与全局事务的物理库都需要一张。全新空库由 `01_schema.sql` 创建；已有库**不要重放初始化脚本**，执行增量迁移：
+
+```bash
+mysql -h <host> -u <user> -p <database> \
+  < bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql
+```
+
+脚本可重复执行：结构与唯一键兼容时跳过，冲突时报错，不覆盖已有数据。默认 cloud/single 共用一个业务库时只需执行一次；使用独立数据源的服务需要在其数据库分别执行。Seata 能力默认关闭，启用步骤见 [bixi-common-seata 文档](../../.docs/modules/bixi-common/bixi-common-seata/README.md)。
 
 ---
 

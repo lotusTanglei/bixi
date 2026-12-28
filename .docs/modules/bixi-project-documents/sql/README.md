@@ -32,6 +32,17 @@ make phase2-schema-migrate
 
 已有数据库不要重新执行 `01_schema.sql` 到 `04_indexes.sql`。迁移失败时保留已执行的 DDL 和迁移账本，修复报告的结构冲突后按迁移说明重试。
 
+### Seata undo_log
+
+`01_schema.sql` 包含 Seata AT 模式的 `undo_log` 表，只对全新空库生效。已有库启用 Seata 前执行：
+
+```bash
+mysql -h <host> -u <user> -p <database> \
+  < bixi-project-documents/sql/migrations/20261228_seata_undo_log.sql
+```
+
+每个参与全局事务的物理库都需要执行一次；默认共用一个业务库时只需一次。脚本可重复执行，结构冲突时会报错而不是覆盖。Seata 默认关闭，启用方式和风险见 [bixi-common-seata](../bixi-common/bixi-common-seata/README.md)。
+
 `make phase2-schema-migrate` 和 `make workflow-schema-migrate` 通过 Docker Compose 执行；直接打包部署时停止应用和消费者，使用 MySQL CLI 按 [`migrations/README.md`](../../../../bixi-project-documents/sql/migrations/README.md) 的文件名顺序逐个执行，并在 `bixi_schema_migration` 登记成功文件。
 
 ## 设计文档

@@ -53,3 +53,38 @@ management:
     web:
       exposure:
         include: health,info,metrics,loggers,logfile,dynamictp
+
+# Seata 分布式事务：能力已就绪，默认关闭。
+# 使用前必须引入 bixi-common-seata、为每个参与库执行 undo_log 迁移，
+# 再把 SEATA_ENABLED 设为 true，并确认 seata-server 已注册到 Nacos。
+seata:
+  enabled: ${SEATA_ENABLED:false}
+  tx-service-group: ${SEATA_TX_SERVICE_GROUP:bixi_tx_group}
+  enable-auto-data-source-proxy: ${SEATA_AUTO_DATA_SOURCE_PROXY:true}
+  data-source-proxy-mode: ${SEATA_DATA_SOURCE_PROXY_MODE:AT}
+  use-jdk-proxy: ${SEATA_USE_JDK_PROXY:true}
+  service:
+    vgroup-mapping:
+      bixi_tx_group: ${SEATA_VGROUP_MAPPING:default}
+    grouplist:
+      default: ${SEATA_SERVER_ADDR:127.0.0.1:8091}
+    disable-global-transaction: false
+  registry:
+    type: ${SEATA_REGISTRY_TYPE:nacos}
+    nacos:
+      application: ${SEATA_REGISTRY_APPLICATION:seata-server}
+      server-addr: ${NACOS_HOST}:${NACOS_PORT:8848}
+      namespace: ${NACOS_NAMESPACE}
+      group: ${SEATA_REGISTRY_GROUP:SEATA_GROUP}
+      cluster: ${SEATA_REGISTRY_CLUSTER:default}
+      username: ${NACOS_USERNAME}
+      password: ${NACOS_PASSWORD}
+  config:
+    type: ${SEATA_CONFIG_TYPE:nacos}
+    nacos:
+      server-addr: ${NACOS_HOST}:${NACOS_PORT:8848}
+      namespace: ${NACOS_NAMESPACE}
+      group: ${SEATA_CONFIG_GROUP:SEATA_GROUP}
+      data-id: ${SEATA_CONFIG_DATA_ID:seataServer.properties}
+      username: ${NACOS_USERNAME}
+      password: ${NACOS_PASSWORD}

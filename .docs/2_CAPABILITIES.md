@@ -83,7 +83,7 @@
 - [ ] XSS 防护 — 请求参数和 JSON 内容的 XSS 过滤清洗
 - [ ] 配置加密 — 基于 Jasypt 的敏感配置项加密存储
 - [ ] Feign 服务调用 — 微服务间 OpenFeign 远程调用，自动传递认证头
-- [ ] 分布式事务 — 基于 Seata 的分布式事务支持
+- [ ] 分布式事务 — 基于 Seata 的分布式事务支持（能力已就绪，默认关闭，未生产验证）
 - [ ] Excel 导入导出 — 基于 EasyExcel 的数据导入导出
 - [ ] 双模部署 — 通过 Maven Profile 切换微服务模式和单体模式
 - [ ] Docker 容器化 — Dockerfile 支持容器化部署

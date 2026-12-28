@@ -1,0 +1,16 @@
+server:
+  port: 18081
+
+spring:
+  application:
+    name: seata-demo-order
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:127.0.0.1}:${MYSQL_PORT:3306}/bixi_seata_order?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Shanghai&characterEncoding=utf8
+    username: ${MYSQL_USERNAME:root}
+    password: ${MYSQL_PASSWORD:seata-demo}
+
+seata:
+  application-id: seata-demo-order
+
+demo:
+  stock-url: ${STOCK_URL:http://127.0.0.1:18082}

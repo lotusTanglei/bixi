@@ -1,0 +1,2 @@
+SKIPPED: missing docker; cannot run the Seata rollback demo.
+EXIT=0
