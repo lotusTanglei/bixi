@@ -10,10 +10,19 @@ const dataSql = read('sql/migrations/V2__seed.sql');
 const ciYaml = read('.gitlab-ci.yml');
 const dockerfile = read('deploy/docker/frontend.Dockerfile');
 
-const menuSql = [...dataSql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_menu\b[\s\S]*?;/g)]
-	.map((match) => match[0]).join('\n');
-const roleMenuSql = [...dataSql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_role_menu\b[\s\S]*?;/g)]
-	.map((match) => match[0]).join('\n');
+// 验收影子域的权限行不在生产基线里，由 sql/dev/acceptance_seed.sql 在开关打开时加载；
+// 这里把两者合并检查，避免把 dev-only 权限误判成「种子缺权限」。
+const devSeedSql = readdirSync(join(root, 'sql/dev'))
+	.filter((name) => name.endsWith('.sql'))
+	.map((name) => read(`sql/dev/${name}`))
+	.join('\n');
+
+const menuSql = [dataSql, devSeedSql]
+	.map((sql) => [...sql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_menu\b[\s\S]*?;/g)].map((match) => match[0]).join('\n'))
+	.join('\n');
+const roleMenuSql = [dataSql, devSeedSql]
+	.map((sql) => [...sql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_role_menu\b[\s\S]*?;/g)].map((match) => match[0]).join('\n'))
+	.join('\n');
 
 const addedMenus = [
 	[2220, 'sensitive_word_view', 2000], [2221, 'sensitive_word_add', 2000],

@@ -130,9 +130,24 @@
 | `biz-to-biz` | `bixi-module` 下业务实现模块之间只允许 `<scope>test</scope>` 依赖 | 无（`bixi-workflow-biz -> bixi-upms-biz` 为 test 作用域，用于跨 owner 集成测试） |
 | `entry-business-code` | `bixi-auth`、`bixi-gateway` 主源码不得出现 controller/mapper/entity/service.impl 等业务分层 | 无 |
 | `api-implementation` | `bixi-module/*-api` 主源码不得出现 `@Service`/`@Mapper`/`ServiceImpl` 等实现 | 无 |
-| `acceptance-location`、`acceptance-reference`、`acceptance-mapping` | `com.lotus.bixi.acceptance` 影子域只能存在于 `bixi-upms-api` 与 `bixi-upms-biz`，不得被业务代码引用，请求前缀不得与生产控制器重复 | `BixiUPMSApplication`（组合根必须扫描影子域，原因写在脚本 allowlist 中） |
+| `acceptance-location`、`acceptance-reference`、`acceptance-mapping` | `com.lotus.bixi.acceptance` 影子域只能存在于 `bixi-upms-api` 与 `bixi-upms-biz`，不得被业务代码引用，请求前缀不得与生产控制器重复 | 无（影子域已改为 `@AutoConfiguration` 按开关装配，组合根不再引用；见下节） |
 
 例外只能写在脚本内的 allowlist（`<规则>|<路径>|<原因>`），新增例外必须在评审中说明为什么不能修。
+
+### 4.1 验收影子域（默认关闭）
+
+`/dictAggregate`、`/publicParam` 只服务于 `scripts/acceptance*.mjs` 的黑盒验收，不属于产品功能：
+
+| 关注点 | 约定 |
+| --- | --- |
+| 装配开关 | `bixi.acceptance.enabled` / `BIXI_ACCEPTANCE_ENABLED`，默认 `false`；关闭时 controller、service、mapper 都不装配，端点返回 404 |
+| 装配方式 | `com.lotus.bixi.acceptance.config.AcceptanceAutoConfiguration`（`@ConditionalOnProperty` + 组件扫描 + `@MapperScan`），注册在 `AutoConfiguration.imports`，组合根不再扫描该包 |
+| 双模一致 | single 的 `com.lotus.bixi` 宽扫描会扫到这些类，因此 controller/service 上同样标注 `@ConditionalOnProperty`，两种形态行为一致 |
+| 权限与种子 | 15 条 `acceptance_*` 权限在 `sql/dev/acceptance_seed.sql`，不进 `V1–V4`；`scripts/bixi.sh acceptance-seed` 在开关打开时幂等加载 |
+| UI | 产品 UI 不提供该影子域页面，菜单树里没有任何 `/acceptance/*` 路由 |
+| 启动方式 | `make start-cloud-acceptance` / `make start-single-acceptance`；`start-*-release` 强制关闭 |
+
+`node scripts/acceptance-isolation.test.mjs` 把上述约定固化为会失败的检查（含 yml/compose 默认值、自动配置装配、release 强制关闭、dev 种子守卫，以及设置 `BIXI_ACCEPTANCE_PROBE_ORIGIN` 时的 404 探针）。
 
 
 ## 5. 核心执行流程
@@ -170,8 +185,8 @@ make frontend-ci
 这两条后端命令分别激活 `cloud` 和 `single` Profile，执行编译和单元测试。运行级验收使用同一脚本验证登录、用户信息、菜单、示例任务权限、CRUD、非法请求和操作日志：
 
 ```bash
-make start-cloud && make verify-cloud
-make start-single && make verify-single
+make start-cloud-acceptance && make verify-cloud
+make start-single-acceptance && make verify-single
 ```
 
 GitLab CI 的 `accept_dual_mode` 作业按上述顺序验证两种模式。

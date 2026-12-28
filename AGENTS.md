@@ -79,6 +79,6 @@ make frontend-ci
 - `make guardrails` passes: every `@HasPermission`/`v-auth` string exists in `V2` seed, every leaf menu resolves to a page under `bixi-ui/src/views`, and documented table/index/permission counts match `V1–V4`.
 - Cloud and single use one business implementation.
 - Permissions and audit logging are exercised, not only declared.
-- Both `make verify-cloud` and `make verify-single` pass for shared behavior.
+- Both `make verify-cloud` and `make verify-single` pass for shared behavior. Start the stack with `make start-cloud-acceptance` / `make start-single-acceptance` first: the `acceptance` shadow domain (`/dictAggregate`, `/publicParam`) is dev-only and returns 404 unless `BIXI_ACCEPTANCE_ENABLED=true`.
 - Documentation and examples describe current commands and current limitations.
 - `codegraph sync .` and `git diff --check` pass before handoff.

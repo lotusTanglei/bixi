@@ -23,6 +23,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @RestController("acceptanceSysPublicParamController")
+@ConditionalOnProperty(name = "bixi.acceptance.enabled", havingValue = "true")
 @RequiredArgsConstructor
 @RequestMapping("/publicParam")
 public class SysPublicParamController {

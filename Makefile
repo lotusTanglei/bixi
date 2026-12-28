@@ -5,7 +5,7 @@ JAVA_17_HOME ?= $(shell if [ -x /usr/libexec/java_home ]; then /usr/libexec/java
 JAVA_ENV := $(if $(JAVA_17_HOME),JAVA_HOME="$(JAVA_17_HOME)",)
 MVN := $(JAVA_ENV) mvn
 
-.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check guardrails backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test release-package-static-test native-backup-static-test stage3-observability-static-test stage3-decision-static-test
+.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release start-cloud-acceptance start-single-acceptance acceptance-seed verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check guardrails backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test release-package-static-test native-backup-static-test stage3-observability-static-test stage3-decision-static-test
 
 init-env:
 	./scripts/bixi.sh init-env
@@ -27,6 +27,16 @@ start-cloud-release:
 
 start-single-release:
 	./scripts/bixi.sh start-single-release
+
+# 验收影子域默认关闭，这两个目标显式开启开关并补 dev 种子；生产用普通 start-* 即可。
+start-cloud-acceptance:
+	BIXI_ACCEPTANCE_ENABLED=true ./scripts/bixi.sh start-cloud
+
+start-single-acceptance:
+	BIXI_ACCEPTANCE_ENABLED=true ./scripts/bixi.sh start-single
+
+acceptance-seed:
+	BIXI_ACCEPTANCE_ENABLED=true ./scripts/bixi.sh acceptance-seed
 
 verify-cloud:
 	BIXI_MODE=cloud node ./scripts/acceptance.mjs
@@ -96,6 +106,7 @@ guardrails:
 	node ./scripts/check-permission-consistency.mjs
 	node ./scripts/check-menu-pages.mjs
 	node ./scripts/check-schema-docs.mjs
+	node --test scripts/acceptance-controller-contract.test.mjs scripts/acceptance-menu-contract.test.mjs scripts/acceptance-isolation.test.mjs
 
 local-test-preflight-static-test:
 	node --test scripts/test-local-test-preflight.test.mjs scripts/test-local-resource-preflight.test.mjs scripts/test-disposable-test-preflight.test.mjs

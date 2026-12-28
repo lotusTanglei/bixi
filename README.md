@@ -189,7 +189,7 @@ make credentials
 
 启动完成后访问 <http://localhost:8080>，API 统一前缀为 <http://localhost:8080/api>。`make credentials` 会打印本地管理员登录信息。
 
-`make verify-cloud` 会真实验证健康检查、登录、用户信息、菜单、示例任务权限、CRUD、非法请求和操作日志；Workflow 默认关闭时还会检查对应菜单隐藏和接口不可用。`make verify-cloud` 和 `make verify-single` 需要宿主机安装 `redis-cli` 并能连接验收环境的 Redis，以写入一次性图片验证码测试数据；外部 Redis 可通过 `REDIS_HOST`、`REDIS_PORT` 和 `REDIS_DATABASE` 指定。
+`make verify-cloud` 会真实验证健康检查、登录、用户信息、菜单、示例任务权限、CRUD、非法请求和操作日志；Workflow 默认关闭时还会检查对应菜单隐藏和接口不可用。验收套件依赖 dev-only 的验收影子域（`/dictAggregate`、`/publicParam`），默认关闭，必须用 `make start-cloud-acceptance`（或 `make start-single-acceptance`）启动后再跑 `make verify-*`；普通 `make start-cloud` 不会装配这些端点，请求返回 404。`make verify-cloud` 和 `make verify-single` 需要宿主机安装 `redis-cli` 并能连接验收环境的 Redis，以写入一次性图片验证码测试数据；外部 Redis 可通过 `REDIS_HOST`、`REDIS_PORT` 和 `REDIS_DATABASE` 指定。
 
 ### 2. 切换单体模式
 

@@ -20,6 +20,7 @@ import { parseInserts, rowsOf } from './lib/sql-insert-parser.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SEED = join(ROOT, 'sql/migrations/V2__seed.sql');
+const DEV_SEED_DIR = join(ROOT, 'sql/dev');
 const SKIP_DIRS = new Set(['.git', '.codegraph', 'node_modules', 'target', 'dist', 'build', '.idea', '.vscode']);
 const verbose = process.argv.includes('--verbose');
 
@@ -141,15 +142,50 @@ for (const menu of rowsOf(parseInserts(readFileSync(SEED, 'utf8')), 'sys_menu'))
 	}
 }
 
+// 开发/验收专用种子（sql/dev/*.sql）不进 Flyway 基线，但里面的权限仍是可授予的：
+// acceptance 影子域默认关闭，跑验收时由 scripts/bixi.sh acceptance-seed 加载。
+const devPermissions = new Map();
+for (const name of readdirSync(DEV_SEED_DIR).filter((entry) => entry.endsWith('.sql')).sort()) {
+	const text = readFileSync(join(DEV_SEED_DIR, name), 'utf8');
+	for (const menu of rowsOf(parseInserts(text), 'sys_menu')) {
+		if ((menu.del_flag ?? '0') !== '0') continue;
+		const permission = menu.permission;
+		if (!permission || permission === 'NULL') continue;
+		if (!devPermissions.has(permission)) {
+			devPermissions.set(permission, { file: `sql/dev/${name}`, id: menu.id, name: menu.name });
+		}
+	}
+}
+
+// 反向约束：dev 专用的权限与路由不得出现在 V1–V4 基线里，否则又被带进生产种子。
+const prodSeedText = readFileSync(SEED, 'utf8');
+const leakedDevPermissions = [...devPermissions.keys()].filter((permission) =>
+	[...seedPermissions.keys()].includes(permission)
+		|| new RegExp(`'${permission.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`).test(prodSeedText));
+const leakedDevRoutes = [...prodSeedText.matchAll(/'(\/acceptance\/[^']*)'/g)].map((match) => match[1]);
+
 const usages = [...backendUsages(javaMainSources(), collectStringConstants(javaMainSources())), ...frontendUsages(frontendSources())];
 
-const missing = usages.filter((usage) => !seedPermissions.has(usage.permission));
+const grantable = (permission) => seedPermissions.has(permission) || devPermissions.has(permission);
+const missing = usages.filter((usage) => !grantable(usage.permission));
 const referenced = new Set(usages.map((usage) => usage.permission));
 const extra = [...seedPermissions.keys()].filter((permission) => !referenced.has(permission)).sort();
+const devOnlyReferenced = [...devPermissions.keys()].filter((permission) => referenced.has(permission)).sort();
 
 console.log('权限一致性检查');
 console.log(`  种子权限行（V2__seed.sql 有效菜单）：${seedPermissions.size}`);
+console.log(`  dev 专用权限行（sql/dev/*.sql）：${devPermissions.size}，其中被代码引用 ${devOnlyReferenced.length} 个`);
 console.log(`  代码引用：后端 ${usages.filter((u) => u.source === 'backend').length} 处，前端 ${usages.filter((u) => u.source === 'frontend').length} 处`);
+
+if (leakedDevPermissions.length > 0 || leakedDevRoutes.length > 0) {
+	console.error('\n越界：dev 专用权限/路由出现在生产基线里');
+	for (const permission of leakedDevPermissions) {
+		console.error(`  权限串 ${permission}（应只存在于 sql/dev/*.sql）`);
+	}
+	for (const route of leakedDevRoutes) {
+		console.error(`  路由 ${route}（验收影子域不建菜单、不进产品 UI）`);
+	}
+}
 
 if (missing.length > 0) {
 	console.error(`\n缺失 ${missing.length} 处：代码引用但种子没有权限行（这些接口对任何角色都是 403）`);
@@ -167,9 +203,9 @@ if (extra.length > 0) {
 	}
 }
 
-if (missing.length > 0) {
-	console.error('\n结论：失败 —— 先补种子菜单/按钮权限行，或删除无人能通过的注解。');
+if (missing.length > 0 || leakedDevPermissions.length > 0 || leakedDevRoutes.length > 0) {
+	console.error('\n结论：失败 —— 补种子菜单/按钮权限行，或把 dev 专用权限与路由移回 sql/dev/。');
 	process.exit(1);
 }
 
-console.log('\n结论：通过 —— 所有代码引用的权限串都能在种子中授予。');
+console.log('\n结论：通过 —— 所有代码引用的权限串都能在种子或 dev 种子中授予。');

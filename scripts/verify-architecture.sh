@@ -57,8 +57,8 @@ ALLOWLIST="$TMP_DIR/allowlist"
 : >"$VIOLATIONS"
 
 # 每条：<规则>|<相对路径>|<原因>。只允许这里列出，新增必须写清为什么不能修。
+# 当前为空：acceptance 影子域已改为 @AutoConfiguration 按开关装配，组合根不再引用它。
 cat >"$ALLOWLIST" <<'EOF'
-acceptance-reference|bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/BixiUPMSApplication.java|UPMS 组合根必须扫描 acceptance 影子域的 controller 与 mapper，否则验收契约应用无法装配；收敛方案见 docs/evidence/20261228-p1-security/README.md §7
 EOF
 
 business_modules() {
@@ -165,11 +165,18 @@ if [ -n "$acceptance_mappings" ]; then
     done
 fi
 
-# 过滤 allowlist 并输出报告
-awk -F'|' '
-    NR == FNR { allowed[$1 "|" $2] = $3; next }
+# 过滤 allowlist 并输出报告。allowlist 为空时 `NR == FNR` 会把第一条违规当成白名单吞掉，
+# 因此改为在 BEGIN 里显式读取 allowlist（空文件也不会漏报第一条违规）。
+awk -F'|' -v allowfile="$ALLOWLIST" '
+    BEGIN {
+        while ((getline line < allowfile) > 0) {
+            if (line == "") continue;
+            split(line, parts, "|");
+            allowed[parts[1] "|" parts[2]] = parts[3];
+        }
+    }
     { key = $1 "|" $2; if (key in allowed) { printf "ALLOWED|%s|%s|%s\n", $1, $2, allowed[key] } else { printf "FAILED|%s|%s|%s\n", $1, $2, $3 } }
-' "$ALLOWLIST" "$VIOLATIONS" | sort >"$TMP_DIR/report"
+' "$VIOLATIONS" | sort >"$TMP_DIR/report"
 
 allowed_count=$(grep -c '^ALLOWED|' "$TMP_DIR/report" || true)
 failed_count=$(grep -c '^FAILED|' "$TMP_DIR/report" || true)

@@ -102,6 +102,9 @@ upgrade_env() {
     fi
     append_env_if_missing BIXI_RELIABLE_ENABLED false
     append_env_if_missing BIXI_RELIABLE_RABBIT_ENABLED false
+    # 验收影子域（/dictAggregate、/publicParam）只服务 scripts/acceptance*.mjs 的黑盒验收。
+    # 默认关闭；需要跑验收时用 make start-cloud-acceptance / start-single-acceptance 显式开启。
+    append_env_if_missing BIXI_ACCEPTANCE_ENABLED false
     append_env_if_missing BIXI_HTTPS_ENABLED false
     append_env_if_missing BIXI_HTTPS_PORT 443
     append_env_if_missing BIXI_TLS_DIR ''
@@ -159,10 +162,16 @@ init_env() {
 
 load_env() {
     init_env
+    # 验收开关允许被命令行覆盖：make start-cloud-acceptance 需要压过 .env 里的默认 false。
+    acceptance_enabled_override="${BIXI_ACCEPTANCE_ENABLED:-}"
     set -a
     # shellcheck disable=SC1090
     . "${ENV_FILE}"
     set +a
+    if [ -n "${acceptance_enabled_override}" ]; then
+        BIXI_ACCEPTANCE_ENABLED="${acceptance_enabled_override}"
+        export BIXI_ACCEPTANCE_ENABLED
+    fi
 }
 
 validate_runtime_contract() {
@@ -470,6 +479,21 @@ apply_runtime_secrets() {
     compose exec -T mysql sh /opt/bixi/runtime-secrets.sh
 }
 
+# 验收影子域默认不装配，权限行也不进 Flyway 基线：只有显式开启时才补 dev 种子，
+# 让 /dictAggregate 与 /publicParam 能被管理员角色调用（语句幂等，可重复执行）。
+apply_acceptance_seed() {
+    if [ "${BIXI_ACCEPTANCE_ENABLED:-false}" != 'true' ]; then
+        info 'acceptance shadow domain is disabled; skipping dev acceptance seed'
+        return
+    fi
+    [ -f "${ROOT}/sql/dev/acceptance_seed.sql" ] || fail 'missing sql/dev/acceptance_seed.sql'
+    info 'applying dev acceptance seed (sql/dev/acceptance_seed.sql)'
+    compose exec -T mysql sh -c \
+        'MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" exec mysql -uroot --default-character-set=utf8mb4 "${MYSQL_DATABASE}"' \
+        < "${ROOT}/sql/dev/acceptance_seed.sql" \
+        || fail 'dev acceptance seed failed'
+}
+
 stop_https_services() {
     BIXI_TLS_DIR=/tmp BIXI_HTTPS_PORT=443 docker compose --env-file "${ENV_FILE}" \
         -f "${COMPOSE_FILE}" -f "${ROOT}/compose.https.yaml" \
@@ -629,6 +653,9 @@ show_credentials() {
 start_cloud() {
     if [ "${RELEASE_START}" = 'true' ]; then
         doctor_release cloud
+        # 冻结镜像启动永远不装配验收影子域，即使 .env 或命令行打开了开关。
+        BIXI_ACCEPTANCE_ENABLED=false
+        export BIXI_ACCEPTANCE_ENABLED
     else
         doctor cloud
         load_env
@@ -679,6 +706,7 @@ start_cloud() {
     wait_for_url auth "http://localhost:${GATEWAY_PORT}/auth/actuator/health"
     wait_for_url upms "http://localhost:${GATEWAY_PORT}/admin/actuator/health"
     apply_runtime_secrets
+    apply_acceptance_seed
     wait_for_url generator "http://localhost:${GATEWAY_PORT}/gen/actuator/health"
     wait_for_url quartz "http://localhost:${GATEWAY_PORT}/job/actuator/health"
     if [ -n "${ai_services}" ]; then
@@ -701,6 +729,8 @@ start_cloud() {
 start_single() {
     if [ "${RELEASE_START}" = 'true' ]; then
         doctor_release single
+        BIXI_ACCEPTANCE_ENABLED=false
+        export BIXI_ACCEPTANCE_ENABLED
     else
         doctor single
         load_env
@@ -721,6 +751,7 @@ start_single() {
     compose --profile single up --detach --no-build mysql redis single frontend-single
     wait_for_url single "http://localhost:${SINGLE_PORT}/admin/actuator/health"
     apply_runtime_secrets
+    apply_acceptance_seed
     compose --profile single exec -T frontend-single nginx -s reload
     wait_for_url frontend "http://localhost:${BIXI_HTTP_PORT}/healthz"
     if [ "${BIXI_HTTPS_ENABLED:-false}" = 'true' ]; then
@@ -776,6 +807,7 @@ Commands:
   start-single   Build, start, and health-check the single deployment
   start-cloud-release  Start cloud from frozen digest-pinned images
   start-single-release Start single from frozen digest-pinned images
+  acceptance-seed Apply the dev-only acceptance seed (sql/dev/acceptance_seed.sql)
   status         Show container status
   diagnose       Probe all cloud and single health endpoints
   logs           Follow container logs
@@ -795,6 +827,7 @@ case "${command}" in
     start-single) start_single ;;
     start-cloud-release) RELEASE_START=true; start_cloud ;;
     start-single-release) RELEASE_START=true; start_single ;;
+    acceptance-seed) load_env; require_docker; apply_acceptance_seed ;;
     status) load_env; require_docker; compose --profile cloud --profile ai --profile single --profile workflow ps ;;
     diagnose) diagnose ;;
     logs) load_env; require_docker; compose --profile cloud --profile ai --profile single --profile workflow logs --follow --tail=200 ;;

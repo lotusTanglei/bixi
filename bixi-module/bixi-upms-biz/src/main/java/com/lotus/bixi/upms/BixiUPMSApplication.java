@@ -26,12 +26,11 @@ import org.springframework.context.annotation.ComponentScan;
 @EnableDiscoveryClient
 @ConditionalOnProperty(name = "bixi.deployment.mode", havingValue = "cloud", matchIfMissing = true)
 @SpringBootApplication
-@ComponentScan(basePackages = {"com.lotus.bixi.upms", "com.lotus.bixi.acceptance"})
+@ComponentScan(basePackages = {"com.lotus.bixi.upms"})
 @MapperScan({
         "com.lotus.bixi.upms.mapper",
         "com.lotus.bixi.upms.demo.mapper",
-        "com.lotus.bixi.upms.demo.leave.mapper",
-        "com.lotus.bixi.acceptance.mapper"
+        "com.lotus.bixi.upms.demo.leave.mapper"
 })
 public class BixiUPMSApplication {
 

@@ -303,6 +303,8 @@ services:
     environment:
       <<: *backend-environment
       BIXI_DEPLOYMENT_MODE: cloud
+      # 验收影子域（/dictAggregate、/publicParam）默认关闭，只有验收运行显式开启。
+      BIXI_ACCEPTANCE_ENABLED: ${BIXI_ACCEPTANCE_ENABLED:-false}
       GENERATOR_ENABLED: ${GENERATOR_ENABLED:-true}
       NACOS_HOST: nacos
       NACOS_PORT: 8848
@@ -509,6 +511,8 @@ services:
     environment:
       <<: *backend-environment
       BIXI_DEPLOYMENT_MODE: single
+      # 验收影子域（/dictAggregate、/publicParam）默认关闭，只有验收运行显式开启。
+      BIXI_ACCEPTANCE_ENABLED: ${BIXI_ACCEPTANCE_ENABLED:-false}
       OAUTH_BROWSER_CLIENT_SECRET: ${OAUTH_BROWSER_CLIENT_SECRET}
       BIXI_SBA_CLIENT_ENABLED: "false"
       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health

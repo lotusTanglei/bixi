@@ -33,7 +33,9 @@
 | V1 表内索引 | 80 |
 | V3 唯一约束 | 27 |
 | V4 性能索引 | 85 |
-| 有效菜单权限 | 154 |
+| 有效菜单权限 | 139 |
+
+验收影子域（`/dictAggregate`、`/publicParam`）的按钮权限不进基线，放在 `sql/dev/acceptance_seed.sql`，由 `scripts/bixi.sh acceptance-seed` 在开关打开时加载，因此不计入上表。
 
 ---
 

@@ -43,6 +43,8 @@ sql/
 ├── README.md                      # 本文件（数据库概览与 Flyway 说明）
 ├── DATABASE.md                    # 数据库设计文档
 ├── DATA_DICTIONARY.md             # 数据字典
+├── dev/                           # 开发/验收专用种子（不进 Flyway，生产不加载）
+│   └── acceptance_seed.sql        # 验收影子域的按钮权限
 ├── generated/                     # 生成器输出的菜单 SQL
 └── migrations/                    # Flyway 唯一手写目录
     ├── README.md                  # 迁移规则与执行者约定
@@ -51,6 +53,8 @@ sql/
     ├── V3__constraints.sql        # 外键、CHECK、额外唯一约束
     └── V4__indexes.sql            # 性能索引
 ```
+
+`sql/dev/` 是唯一允许存在「非生产种子」的目录：里面的内容由部署脚本按开关显式加载，不参与 Flyway 版本管理，也不得出现 `sys_menu.path` 形式的产品路由。目前只有 `acceptance_seed.sql`，由 `scripts/bixi.sh acceptance-seed` 在 `BIXI_ACCEPTANCE_ENABLED=true` 时执行。
 
 Compose 的运行时密钥由 `scripts/bixi.sh` 在迁移执行者（`bixi-upms` 或 `bixi-single`）健康后调用 `deploy/mysql/05_runtime_secrets.sh` 写入；Ubuntu 原生部署在应用首次启动完成迁移后运行发行包内的 `ops/init-db.sh` 注入。
 

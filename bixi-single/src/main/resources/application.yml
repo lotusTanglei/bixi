@@ -37,6 +37,9 @@ spring:
 bixi:
   deployment:
     mode: single
+  acceptance:
+    # 验收影子域（/dictAggregate、/publicParam）只在黑盒验收时开启，生产必须保持 false。
+    enabled: ${BIXI_ACCEPTANCE_ENABLED:false}
   notice:
     default-channel: ${NOTICE_DEFAULT_CHANNEL:IN_APP}
     receipt:

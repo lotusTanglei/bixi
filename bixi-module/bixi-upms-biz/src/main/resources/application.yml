@@ -39,6 +39,9 @@ spring:
 
 # 匿名短信限流：默认值刻意保守，可用环境变量覆盖。
 bixi:
+  acceptance:
+    # 验收影子域（/dictAggregate、/publicParam）只在黑盒验收时开启，生产必须保持 false。
+    enabled: ${BIXI_ACCEPTANCE_ENABLED:false}
   sms:
     rate-limit:
       ip-max-per-window: ${SMS_RATE_LIMIT_IP_MAX:10}
