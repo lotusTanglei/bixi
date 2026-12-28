@@ -77,7 +77,7 @@ Bixi 企业平台（Java 17 + Vue 3）正在实现 Flowable 7.1.0 工作流引�
 
 ### 禁止操作
 - ✗ 自动提交、推送、外部部署
-- ✗ 编辑 `.docs/.chiwen.state.json`
+- ✗ 编辑 `docs/.chiwen.state.json`
 - ✗ 改动 Flowable 7.1.0 版本
 - ✗ 使用 localhost Feign 环回
 - ✗ 在 `bixi-common/*` 依赖 `*-biz` 模块
@@ -210,7 +210,7 @@ bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo/leave/
 
 ### 文档与计划
 ```
-.docs/workflow/
+docs/workflow/
 ├── PROGRESS.md                      # 开发进度（本文档的权威来源）
 ├── REQUEST.md                       # 完整需求
 ├── DESIGN.md                        # 架构设计

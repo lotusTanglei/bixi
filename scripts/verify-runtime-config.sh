@@ -52,9 +52,9 @@ scripts/migrate-workflow-schema.sh
 scripts/test-phase2-migration-runner.test.mjs
 scripts/test-phase2-delivery-config.test.mjs
 AGENTS.md
-.docs/1_ARCHITECTURE.md
-.docs/5_AI_DEVELOPMENT.md
-.docs/6_RELEASE_BASELINE.md
+docs/1_ARCHITECTURE.md
+docs/5_AI_DEVELOPMENT.md
+docs/6_RELEASE_BASELINE.md
 .gitlab-ci.yml
 "
 
@@ -449,12 +449,12 @@ bash -n "${ROOT}/scripts/test-quartz-jdbc-failover.sh"
 grep -F 'QuartzJdbcFailoverIntegrationTest' "${ROOT}/scripts/test-quartz-jdbc-failover.sh" >/dev/null
 
 for section in '架构地图与职责' '编码规范' '常用命令' '新增业务' '修复缺陷' '拆分服务'; do
-    grep -F "${section}" "${ROOT}/.docs/5_AI_DEVELOPMENT.md" >/dev/null \
+    grep -F "${section}" "${ROOT}/docs/5_AI_DEVELOPMENT.md" >/dev/null \
         || { echo "Missing AI development context section: ${section}" >&2; exit 1; }
 done
 
 for section in '安全基线' '启动与验收' '升级与回滚' '已知限制'; do
-    grep -F "${section}" "${ROOT}/.docs/6_RELEASE_BASELINE.md" >/dev/null \
+    grep -F "${section}" "${ROOT}/docs/6_RELEASE_BASELINE.md" >/dev/null \
         || { echo "Missing release baseline section: ${section}" >&2; exit 1; }
 done
 

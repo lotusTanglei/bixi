@@ -154,4 +154,4 @@ make runtime-config-check
 git diff --check
 ```
 
-不修改 `.docs/.chiwen.state.json`。本轮提交可在上述门禁通过后创建；推送仍需维护者确认。
+不修改 `docs/.chiwen.state.json`。本轮提交可在上述门禁通过后创建；推送仍需维护者确认。

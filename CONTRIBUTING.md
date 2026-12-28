@@ -1,8 +1,8 @@
 # 贡献指南（CONTRIBUTING）
 
-> 人读入口。机器契约见 [AGENTS.md](AGENTS.md)；完整规范见 [《bixi 编码与文档留存规范（最终版）》](bixi-project-documents/plans/2026-12-28-coding-and-documentation-standards-draft.md)。
+> 人读入口。机器契约见 [AGENTS.md](AGENTS.md)；完整规范见 [《bixi 编码与文档留存规范（最终版）》](docs/plans/2026-12-28-coding-and-documentation-standards-draft.md)。
 >
-> S1 目录重构后，规范正文迁至 [`docs/plans/`](docs/)，文档树统一为 [`docs/`](docs/)（`adr / plans / audits / evidence`），SQL 统一到 `sql/migrations/`。在 S1 完成前，本文链接仍指向当前位置。
+> 文档树已统一为 [`docs/`](docs/)（`adr / plans / audits / evidence` 等）。SQL 暂留 `bixi-project-documents/sql/`，按规范第 5 节 S2 单独迁到根 `sql/` 并由 Flyway 接管。
 
 ## 1. 先读什么
 
@@ -43,6 +43,8 @@
 - 权限指令固定 `v-auth / v-auths / v-auth-all`；前端隐藏不是边界，后端注解才是（2.5.9–2.5.10）。
 
 ### SQL / Flyway
+
+> 现状：SQL 仍在 `bixi-project-documents/sql/`，Flyway 尚未接入；以下条款在 S2 落地后生效，落地前严禁对已有数据的库重放 `01_schema.sql`。
 
 - 唯一手写目录 `sql/migrations/`，命名 `V<n>__<snake_case>.sql`，序号连续不复用（2.6.1–2.6.2）。
 - 只前滚，不改已执行版本；回滚靠备份或新增修复版本（2.6.3）。

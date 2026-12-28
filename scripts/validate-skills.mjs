@@ -13,8 +13,8 @@ const requiredDocuments = [
 // Keep this deliberate list in step with the reference implementation and guide.
 const projectReferences = [
   ['AGENTS.md', 'file'],
-  ['.docs/1_ARCHITECTURE.md', 'file'],
-  ['.docs/5_AI_DEVELOPMENT.md', 'file'],
+  ['docs/1_ARCHITECTURE.md', 'file'],
+  ['docs/5_AI_DEVELOPMENT.md', 'file'],
   ['bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo', 'directory'],
   ['bixi-ui/src/views/demo/task', 'directory'],
   ['bixi-ui/src/api/demo/task.ts', 'file'],

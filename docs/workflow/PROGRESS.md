@@ -6,7 +6,7 @@
 
 开发进度粗估：按本清单阶段权重，Flowable 路线图整体约 **80%**，阶段一 100%、阶段二约 99%（真实 MySQL/Rabbit 自动任务链路、broker/consumer 重启、发送成功后 mark-delivered 故障窗口、真实 timer 超时后的迟到结果/补偿收敛、登记/补偿竞争、ACK 前进程崩溃、四组运行矩阵，以及旧轮次/未知 schema/同 eventId 不同 payload 矩阵已通过；完整结果丢失组合矩阵和完整阶段报告仍未完成，见 [EVIDENCE-2G.md](EVIDENCE-2G.md)）、阶段三约 **95%**（已完成 lock-owner/租约配置绑定、Flowable/Outbox/Inbox 运行诊断 API/UI、双副本 Compose、显式异步边界、v2/v3 并存、受控迁移、真实双副本异步 Job/Timer Job 的 SIGKILL、8 秒锁过期接管、节点恢复、最终业务收敛、优雅停机后存活副本继续处理新流程，以及真实 MySQL 存量 v2 实例维护窗口；剩余证据项为性能/容量报告和执行中任务的优雅停机 drain 量化，见 [EVIDENCE-3B.md](EVIDENCE-3B.md)）、阶段四约 **25%**（4A 候选身份和 4F 表单版本/BPMN 上传已完成并通过双模验收，4B 及其余审批扩展尚未完成）。百分比只表示本 Flowable 清单的需求完成度估计，不是整个项目第二阶段 A/B/C 的完成度、测试通过率或生产可用性。
 
-完整需求见 [REQUEST.md](REQUEST.md)，架构见 [DESIGN.md](DESIGN.md)。每次续接先核对本文件、Git 工作区及实际测试结果；不能将已编译等同于运行验收。用户明确禁止自动提交、推送和外部部署，禁止改动 `.docs/.chiwen.state.json`。
+完整需求见 [REQUEST.md](REQUEST.md)，架构见 [DESIGN.md](DESIGN.md)。每次续接先核对本文件、Git 工作区及实际测试结果；不能将已编译等同于运行验收。用户明确禁止自动提交、推送和外部部署，禁止改动 `docs/.chiwen.state.json`。
 
 续接环境核查（2026-09-22）：主工作树中的已集成源码、清单和保存的证据是当前权威依据；已失效或不存在的 `/tmp` 副本、日志及运行会话不作为可复查证据。四阶段目标不变。
 

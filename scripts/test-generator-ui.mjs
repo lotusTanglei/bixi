@@ -74,8 +74,8 @@ test('phase-two generator and Quartz permissions are seeded and migratable', () 
 test('fixed-source updates have a clean-schema uniqueness guard and operator contract', () => {
 	const schema = readFileSync(new URL('../bixi-project-documents/sql/01_schema.sql', import.meta.url), 'utf8');
 	const migrationUrl = new URL('../bixi-project-documents/sql/migrations/20260924_generator_template_group_uniqueness.sql', import.meta.url);
-	const operationsUrl = new URL('../.docs/generator/FIXED-SOURCE-UPDATES.md', import.meta.url);
-	const manifestUrl = new URL('../.docs/generator/examples/template-update-manifest.json.template', import.meta.url);
+	const operationsUrl = new URL('../docs/generator/FIXED-SOURCE-UPDATES.md', import.meta.url);
+	const manifestUrl = new URL('../docs/generator/examples/template-update-manifest.json.template', import.meta.url);
 	assert.ok(existsSync(migrationUrl), 'existing databases need an active template-group uniqueness migration');
 	assert.ok(existsSync(operationsUrl), 'fixed-source update operations must be documented');
 	assert.ok(existsSync(manifestUrl), 'a manifest template must be available without fake source pins');

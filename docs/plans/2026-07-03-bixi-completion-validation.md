@@ -1,6 +1,6 @@
 # Bixi Completion Validation Implementation Plan
 
-> **历史实施计划**：当前开发范围和状态以 [项目状态总账](../../.docs/PROJECT_STATUS.md) 为准；本文保留原始验证计划，不作为当前切片清单。
+> **历史实施计划**：当前开发范围和状态以 [项目状态总账](../../docs/PROJECT_STATUS.md) 为准；本文保留原始验证计划，不作为当前切片清单。
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -50,7 +50,7 @@
 ### Task 1: Capture The Current Database Drift
 
 **Files:**
-- Create: `bixi-project-documents/validation/database-contract-audit.md`
+- Create: `docs/audits/database-contract-audit.md`
 
 - [ ] **Step 1: Create a focused audit document**
 
@@ -86,7 +86,7 @@ Add this structure:
 Run:
 
 ```bash
-rg -n "[T]BD|TO[D]O|待确[认]|稍[后]|以[后]" bixi-project-documents/validation/database-contract-audit.md
+rg -n "[T]BD|TO[D]O|待确[认]|稍[后]|以[后]" docs/audits/database-contract-audit.md
 ```
 
 Expected: no output.
@@ -94,7 +94,7 @@ Expected: no output.
 - [ ] **Step 3: Commit**
 
 ```bash
-git add bixi-project-documents/validation/database-contract-audit.md
+git add docs/audits/database-contract-audit.md
 git commit -m "docs: capture database contract audit"
 ```
 
@@ -694,7 +694,7 @@ git commit -m "fix: make database scripts executable"
 ### Task 13: Produce Final Completion Report
 
 **Files:**
-- Create: `bixi-project-documents/validation/completion-report.md`
+- Create: `docs/audits/completion-report.md`
 
 - [ ] **Step 1: Record exact verification results**
 
@@ -738,7 +738,7 @@ Use this format:
 Run:
 
 ```bash
-rg -n "[T]BD|TO[D]O|待确[认]|以[后]|稍[后]|看情[况]" bixi-project-documents/validation/completion-report.md
+rg -n "[T]BD|TO[D]O|待确[认]|以[后]|稍[后]|看情[况]" docs/audits/completion-report.md
 ```
 
 Expected: no output.
@@ -746,7 +746,7 @@ Expected: no output.
 - [ ] **Step 3: Commit**
 
 ```bash
-git add bixi-project-documents/validation/completion-report.md
+git add docs/audits/completion-report.md
 git commit -m "docs: add completion validation report"
 ```
 

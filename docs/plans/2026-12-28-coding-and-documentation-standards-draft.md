@@ -23,7 +23,7 @@
 | 方向 | 结论 |
 | --- | --- |
 | 数据库演进 | **Flyway**：`sql/migrations/` 唯一手写目录，版本号严格递增，单一执行者 |
-| 目录 | **`docs/` + 根 `sql/`**：删除 `.docs/` 与 `bixi-project-documents/` |
+| 目录 | **`docs/` + 根 `sql/`**：删除 `docs/` 与 `bixi-project-documents/` |
 | AI 留痕 | **分支前缀 + commit trailer 都做**，不设 CI 强制校验 |
 
 ## 1. 现有约定：继承与丢弃
@@ -41,8 +41,8 @@
 | `01→02→03→04` 由 compose 挂载按文件名顺序初始化 | 丢弃 | 由 Flyway 的 V1–V4 承担（S2） |
 | `migrations/` + 日期文件名 + `*workflow*` 通配选文件的自研 runner | 丢弃 | Flyway 接管，删除 runner 与 make 目标（S2） |
 | `bixi.sql / bixi_ai.sql / bixi_workflow.sql / bixi_form.sql / bixi_gen.sql / bixi_job.sql` | 丢弃 | 与 01 重复且已漂移（01 实测 67 个 `CREATE TABLE`，`sql/README.md` 写 64；`bixi.sql` 18 vs 16）。S1 |
-| `.docs/` 中 chiwen 自动生成的 `0_INDEX / 1_ARCHITECTURE / 2_CAPABILITIES / 5_CHANGELOG` | 丢弃 | 自动生成≠可验证：已出现 `v-hasPermi/v-hasRole`（实际 `v-auth/v-auths/v-auth-all`）与表数错误。S1 |
-| `.docs/` 与 `bixi-project-documents/` 双文档树 | 丢弃 | 合并进 `docs/`（S1） |
+| `docs/` 中 chiwen 自动生成的 `0_INDEX / 1_ARCHITECTURE / 2_CAPABILITIES / 5_CHANGELOG` | 丢弃 | 自动生成≠可验证：已出现 `v-hasPermi/v-hasRole`（实际 `v-auth/v-auths/v-auth-all`）与表数错误。S1 |
+| `docs/` 与 `bixi-project-documents/` 双文档树 | 丢弃 | 合并进 `docs/`（S1） |
 | `.gitignore` 忽略 `docs/`，但该目录 9 个文件已被跟踪且被根 README 链接 | 丢弃 | 新 `docs/` 全量跟踪（S1） |
 | `bixi-ui/src/views/acceptance/*` + `sql/generated/acceptance_*_menu.sql` | 丢弃 | 验收脚手架混进产品 UI 与种子数据（S0） |
 | `bixi-ui/src/main.js`、`components/HelloWorld.vue` | 丢弃 | 脚手架残留：`index.html:26` 加载 `main.ts`；HelloWorld 无引用（S0） |
@@ -141,7 +141,7 @@ sql/
   README.md         表清单（脚本生成）与迁移说明
 ```
 
-- 不再有 `.docs/`、`bixi-project-documents/`、`docs/superpowers/` 层级。
+- 文档树只有 `docs/` 与根 `sql/`；旧的 `.docs/` 已并入 `docs/`，`bixi-project-documents/` 只剩 `sql/`（S1 暂留），`docs/superpowers/` 已迁入 `docs/plans/archive/`。
 - 归属判断：能被代码推翻的进 `docs/`；一次执行的输出进 `docs/evidence/`；schema 与种子进 `sql/`。
 
 ### 3.2 命名
@@ -223,11 +223,11 @@ Evidence: docs/evidence/20261228-upms/
 
 ### S1 目录搬迁：docs/ + sql/（先搬不改语义）
 
-1. 新建 `docs/{adr,plans,audits,evidence}`；按第 6 节映射表迁移 `.docs/` 与 `bixi-project-documents/`。
+1. 新建 `docs/{adr,plans,audits,evidence}`；按第 6 节映射表迁移 `docs/` 与 `bixi-project-documents/`。
 2. `sql/` 上提到根：暂时保留 `sql/01–04` 与 `sql/migrations/`（原文件不动），只改 compose 挂载的 5 行路径；S2 再转换版本号。
 3. 删除 6 个分模块 `bixi*.sql`；修正 `sql/README.md` 的表数与引用（表数改由脚本生成）。
-4. `.docs/5_AI_DEVELOPMENT.md` 的有效条款并入 `CONTRIBUTING.md` 与 `AGENTS.md` 后删除该文件。
-5. 修正 `.gitignore`：跟踪 `docs/`，放开必要脚本；删除 `.docs/`、`bixi-project-documents/` 目录。
+4. `docs/5_AI_DEVELOPMENT.md` 的有效条款并入 `CONTRIBUTING.md` 与 `AGENTS.md` 后删除该文件。
+5. 修正 `.gitignore`：跟踪 `docs/`，放开必要脚本；删除 `docs/`、`bixi-project-documents/` 目录。
 6. 更新全部引用：`compose.yaml` 挂载、`deploy/`、`scripts/`、`.gitlab-ci.yml`、`README.md`、`AGENTS.md`、`CONTRIBUTING.md`。
 7. 验证：`make doctor`、双模启动与 `verify-*`、`grep` 确认无残留旧路径、README 无失效链接。
 
@@ -253,19 +253,19 @@ Evidence: docs/evidence/20261228-upms/
 
 ## 6. 文档迁移映射
 
-| 现有路径 | 去向 |
+| 原路径（S1 前） | 当前去向 |
 | --- | --- |
-| `.docs/4_DECISIONS.md` | 拆成 `docs/adr/0001-*.md`、`0002-*.md`，保留原文与日期 |
-| `.docs/3_ROADMAP.md` | `docs/plans/roadmap.md` |
-| `.docs/6_RELEASE_BASELINE.md`、`7_MAIN_INTEGRATION.md`、`RELEASE_1_0_0_LEDGER.md`、`PROJECT_STATUS.md` | `docs/plans/` |
-| `.docs/BLACKBOX_TEST_PLAN.md`、`COMPATIBILITY_MATRIX.md`、`EXTENSION_DECISION_GATE.md`、`PHASE_1B_DESIGN.md` | `docs/plans/`（已过期的直接删） |
-| `.docs/workflow/`、`security/`、`generator/`、`quartz/`、`notification/`、`modules/` | 有效内容进 `docs/plans/<domain>/`，纯进度流水删除 |
-| `.docs/0_INDEX.md`、`1_ARCHITECTURE.md`、`2_CAPABILITIES.md`、`5_CHANGELOG.md`、`.chiwen.state.json` | 删除（生成物，不可验证） |
-| `.docs/5_AI_DEVELOPMENT.md` | 有效条款并入 `CONTRIBUTING.md` / `AGENTS.md` 后删除（S1） |
-| `.docs/users/` | 删除（个人空间不入库） |
+| `.docs/4_DECISIONS.md` | 现为 `docs/4_DECISIONS.md`；后续拆成 `docs/adr/0001-*.md` |
+| `.docs/3_ROADMAP.md` | 现为 `docs/3_ROADMAP.md` |
+| `.docs/6_RELEASE_BASELINE.md`、`7_MAIN_INTEGRATION.md`、`RELEASE_1_0_0_LEDGER.md`、`PROJECT_STATUS.md` | 现位于 `docs/` |
+| `.docs/BLACKBOX_TEST_PLAN.md`、`COMPATIBILITY_MATRIX.md`、`EXTENSION_DECISION_GATE.md`、`PHASE_1B_DESIGN.md` | 现位于 `docs/`；过期的直接删 |
+| `.docs/workflow/`、`security/`、`generator/`、`quartz/`、`notification/`、`modules/` | 现位于 `docs/`；纯进度流水后续删除 |
+| `.docs/0_INDEX.md`、`1_ARCHITECTURE.md`、`2_CAPABILITIES.md`、`5_CHANGELOG.md`、`.chiwen.state.json` | 现位于 `docs/`，作为生成物保留，后续清理 |
+| `.docs/5_AI_DEVELOPMENT.md` | 现为 `docs/5_AI_DEVELOPMENT.md`；有效条款并入 `CONTRIBUTING.md` / `AGENTS.md` 后删除 |
+| `.docs/users/` | 现为 `docs/users/`；个人空间不入库 |
 | `bixi-project-documents/plans/*.md` | `docs/plans/` |
 | `bixi-project-documents/validation/*.md` | `docs/audits/` |
-| `bixi-project-documents/tools/start-tools.sh` | `scripts/`（否则被 `.gitignore` 忽略） |
+| `bixi-project-documents/tools/start-tools.sh` | `scripts/start-tools.sh` |
 | `bixi-project-documents/sql/{01..04,migrations}` | `sql/`（S1 原样搬迁），S2 再转为 `sql/migrations/V1..V4` 与后续版本 |
 | `bixi-project-documents/sql/DATABASE.md`、`DATA_DICTIONARY.md` | 合并为 `sql/README.md` 的表清单与说明 |
 | `docs/superpowers/{specs,plans}` | `docs/plans/archive/` |

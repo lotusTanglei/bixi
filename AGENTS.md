@@ -3,9 +3,9 @@
 ## Start Here
 
 1. If `.codegraph/` exists, run `codegraph explore "<question or symbols>"` before text search or broad file reads.
-2. Read `.docs/1_ARCHITECTURE.md` before changing module boundaries.
-3. Read `.docs/5_AI_DEVELOPMENT.md` for task templates and the definition of done.
-4. Do not edit `.docs/.chiwen.state.json`; it is user-maintained generated state.
+2. Read `docs/1_ARCHITECTURE.md` before changing module boundaries.
+3. Read `docs/5_AI_DEVELOPMENT.md` for task templates and the definition of done.
+4. Do not edit `docs/.chiwen.state.json`; it is user-maintained generated state.
 
 ## Project Shape
 

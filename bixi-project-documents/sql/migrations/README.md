@@ -91,7 +91,7 @@ cloud 模式的 Rabbit 通知消息还必须携带发布租户的 `tenantId`。�
 
 启用生成器固定来源在线更新前，已有数据库执行 `20260924_generator_template_group_uniqueness.sql`。迁移为 `gen_group` 增加只映射未删除记录的生成列和唯一索引，使相同 revision 的并发安装最多产生一个活动模板组，同时允许逻辑删除后重新安装。
 
-在维护窗口暂停模板组写入并备份 `gen_group`、`gen_template`、`gen_template_group` 后执行。脚本会先拒绝重复的未删除组名，也会拒绝同名但不兼容的列或索引；不会删除、重命名或自动合并既有组。脚本可重复执行。应用回退时保留该约束即可。来源发布和应用配置步骤见 [固定来源模板更新](../../../.docs/generator/FIXED-SOURCE-UPDATES.md)。
+在维护窗口暂停模板组写入并备份 `gen_group`、`gen_template`、`gen_template_group` 后执行。脚本会先拒绝重复的未删除组名，也会拒绝同名但不兼容的列或索引；不会删除、重命名或自动合并既有组。脚本可重复执行。应用回退时保留该约束即可。来源发布和应用配置步骤见 [固定来源模板更新](../../../docs/generator/FIXED-SOURCE-UPDATES.md)。
 
 ## 第二阶段生成器与 Quartz 权限
 

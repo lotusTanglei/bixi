@@ -83,7 +83,7 @@ Bixi 容器时只终止本次测试，不会停止或清理已有容器。外部
 `BIXI_LOCAL_PREFLIGHT_SKIP=true` 绕过这些脚本的门禁；绕过必须写入运行证据，不能把该次运行当作
 个人电脑资源适配证据。
 
-执行前确认 `docker info` 能响应并保留至少 10 GiB 磁盘空间；出现 OOM、`SIGBUS`、`no space left on device` 或 `Environment blocked` 时停止追加容器，并把该次运行记为环境阻塞。完整重启脚本默认只运行 `single`，避免个人 Docker VM 同时承载两套应用；在 CI 或专用机器上需要完整矩阵时显式设置 `FULL_RESTART_MODES=cloud,single`，也可单独设置 `FULL_RESTART_MODES=cloud`。Workflow 双副本故障演练启动前会强制调用 `scripts/local-test-preflight.sh cluster`，默认要求至少 8 GiB Docker VM 内存；仅在 CI/专用机器已有独立资源配额时才显式设置 `WORKFLOW_CLUSTER_PREFLIGHT_SKIP=true` 或通用的 `BIXI_LOCAL_PREFLIGHT_SKIP=true`，并把该绕过记录在运行证据中。证据目录位于 `.docs/workflow/runtime-evidence/`。
+执行前确认 `docker info` 能响应并保留至少 10 GiB 磁盘空间；出现 OOM、`SIGBUS`、`no space left on device` 或 `Environment blocked` 时停止追加容器，并把该次运行记为环境阻塞。完整重启脚本默认只运行 `single`，避免个人 Docker VM 同时承载两套应用；在 CI 或专用机器上需要完整矩阵时显式设置 `FULL_RESTART_MODES=cloud,single`，也可单独设置 `FULL_RESTART_MODES=cloud`。Workflow 双副本故障演练启动前会强制调用 `scripts/local-test-preflight.sh cluster`，默认要求至少 8 GiB Docker VM 内存；仅在 CI/专用机器已有独立资源配额时才显式设置 `WORKFLOW_CLUSTER_PREFLIGHT_SKIP=true` 或通用的 `BIXI_LOCAL_PREFLIGHT_SKIP=true`，并把该绕过记录在运行证据中。证据目录位于 `docs/workflow/runtime-evidence/`。
 
 使用 Java 17。Makefile 在 macOS 自动选取 Java 17，直接调用 Maven 时需自行设置 JAVA_HOME。
 

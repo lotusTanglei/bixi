@@ -19,7 +19,7 @@ Java 17 · Spring Boot 3 · Vue 3 · cloud / single 双模式
 
 Bixi（碧玺）是一套面向企业后台和 SaaS 场景的前后端开发脚手架，后端基于 Java 17、Spring Boot 3.4、Spring Cloud Alibaba 构建，前端基于 Vue 3、TypeScript 和 Vite 构建。
 
-当前维护范围（2026-11-11，文档声明）：完善既有能力、回归验证和证据绑定；**发行暂不处理**。当前维护结果见[项目状态总账](.docs/PROJECT_STATUS.md)，历史本机预验证不能代替当前提交或四环境发行证据。
+当前维护范围（2026-11-11，文档声明）：完善既有能力、回归验证和证据绑定；**发行暂不处理**。当前维护结果见[项目状态总账](docs/PROJECT_STATUS.md)，历史本机预验证不能代替当前提交或四环境发行证据。
 
 项目支持两种部署形态：
 
@@ -64,7 +64,7 @@ Bixi（碧玺）是一套面向企业后台和 SaaS 场景的前后端开发脚�
 - `bixi-quartz`：定时任务
 - `bixi-workflow-biz`：工作流，默认关闭，通过 `workflow.enabled=true` 按需启用
 
-`bixi-ai-biz` 在 cloud 中作为独立服务运行，是否启动由 `AI_ENABLED` 控制；single 复用同一业务实现，`AI_ENABLED` 默认值为 `false`，设置为 `true` 后按需装配。Monitor 仍保持独立运行。Workflow 在 single 中复用已聚合的同一业务实现，在 cloud 中作为独立服务运行；启停配置和当前交付边界见[工作流运行说明](.docs/workflow/OPERATIONS.md)。
+`bixi-ai-biz` 在 cloud 中作为独立服务运行，是否启动由 `AI_ENABLED` 控制；single 复用同一业务实现，`AI_ENABLED` 默认值为 `false`，设置为 `true` 后按需装配。Monitor 仍保持独立运行。Workflow 在 single 中复用已聚合的同一业务实现，在 cloud 中作为独立服务运行；启停配置和当前交付边界见[工作流运行说明](docs/workflow/OPERATIONS.md)。
 
 ---
 
@@ -245,7 +245,7 @@ make workflow-test
 make ci-gate
 ```
 
-`make generator-ci` 和 `make workflow-test` 分别验证代码生成器与 Workflow 重点链路。AI 开发约束、模块职责、常用命令和任务模板见 [AGENTS.md](AGENTS.md) 与 [.docs/5_AI_DEVELOPMENT.md](.docs/5_AI_DEVELOPMENT.md)。v1.0.0 的发行边界和验收状态分别见[发行规格](docs/superpowers/specs/2026-10-14-stable-release-design.md)与[发行验收总账](.docs/RELEASE_1_0_0_LEDGER.md)。
+`make generator-ci` 和 `make workflow-test` 分别验证代码生成器与 Workflow 重点链路。AI 开发约束、模块职责、常用命令和任务模板见 [AGENTS.md](AGENTS.md) 与 [docs/5_AI_DEVELOPMENT.md](docs/5_AI_DEVELOPMENT.md)。v1.0.0 的发行边界和验收状态分别见[发行规格](docs/plans/archive/specs/2026-10-14-stable-release-design.md)与[发行验收总账](docs/RELEASE_1_0_0_LEDGER.md)。
 
 ---
 
@@ -379,16 +379,16 @@ make ci-gate
 
 ## 文档入口
 
-- [架构说明](.docs/1_ARCHITECTURE.md)
-- [AI 开发约束](.docs/5_AI_DEVELOPMENT.md)
+- [架构说明](docs/1_ARCHITECTURE.md)
+- [AI 开发约束](docs/5_AI_DEVELOPMENT.md)
 - [数据库脚本说明](bixi-project-documents/sql/README.md)
 - [开发期数据库增量迁移说明（非 v1.0.0 升级路径）](bixi-project-documents/sql/migrations/README.md)
 - [数据字典](bixi-project-documents/sql/DATA_DICTIONARY.md)
 - [环境变量模板](.env.example)
 - [AI 辅助开发契约](AGENTS.md)
-- [历史第一阶段发布基线（0.0.3）](.docs/6_RELEASE_BASELINE.md)
-- [Workflow 运行说明](.docs/workflow/OPERATIONS.md)
-- [Workflow 进度与验证记录](.docs/workflow/PROGRESS.md)
+- [历史第一阶段发布基线（0.0.3）](docs/6_RELEASE_BASELINE.md)
+- [Workflow 运行说明](docs/workflow/OPERATIONS.md)
+- [Workflow 进度与验证记录](docs/workflow/PROGRESS.md)
 - [许可证](LICENSE)
 
 ---
@@ -411,8 +411,8 @@ make ci-gate
 
 - v1.0.0 仅支持全新空库首装；非空库不得运行初始化脚本。开发期已有数据库的[增量迁移说明](bixi-project-documents/sql/migrations/README.md)仅供历史维护参考，不属于本版受支持的升级路径。
 - AI、Email、Webhook、SMS 和 WeChat 的外部供应商能力需要对应配置；仓库内的构建或接口测试不等于第三方实际送达。
-- Workflow 默认关闭。启用后必须满足可靠投递配置；模式切换和恢复应按 [Workflow 运行说明](.docs/workflow/OPERATIONS.md) 执行。
-- 静态门禁和模块测试不能替代双模 HTTP 验收、外部中间件验证或生产级高可用演练，实际覆盖范围以[进度与验证记录](.docs/workflow/PROGRESS.md)为准。
+- Workflow 默认关闭。启用后必须满足可靠投递配置；模式切换和恢复应按 [Workflow 运行说明](docs/workflow/OPERATIONS.md) 执行。
+- 静态门禁和模块测试不能替代双模 HTTP 验收、外部中间件验证或生产级高可用演练，实际覆盖范围以[进度与验证记录](docs/workflow/PROGRESS.md)为准。
 
 ---
 

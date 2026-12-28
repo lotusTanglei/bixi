@@ -10,7 +10,7 @@
 | A3 状态机 | 已验证 | **有证据**：`bixi-module/bixi-upms-api/src/main/java/com/lotus/bixi/upms/api/entity/NoticeDeliveryLedger.java:20-55` 定义 `PENDING/SENT/FAILED/UNKNOWN`、`MAX_ATTEMPTS=3`；`.../service/impl/NoticeDeliveryLedgerServiceImpl.java:47-181` 实现唯一 event ID、CAS attempt、状态转换和脱敏；`NoticeDeliveryLedgerTest`、`NoticeDeliveryReconciliationTest` | 状态机单元证据不等于完整 HTTP 证据 |
 | A3 审计与权限 | 已实现未验收 | **有证据**：`.../NoticeDeliveryLedgerTransition.java:11-29` 为不可变转换行；`.../NoticeDeliveryReconciliationController.java:31-63` 使用 `sys_notice_view`/`sys_notice_send`；`.../NoticeDeliveryReconciliationServiceImpl.java:28-106` 重复执行租户检查 | 完整 cloud/single HTTP、生产 RBAC 配置仍未执行 |
 | cloud/single 复用 | 已验证 | **有证据**：`PublishedNoticeNotifier`、`NoticeDeliveryLedgerServiceImpl`、`NoticeDeliveryReconciliationServiceImpl` 位于 upms-biz；A3 双模定向测试各 11/11 | 真实进程装配和网络路径未执行 |
-| A2 HMAC/event ID | 已验证 | **有证据**：`.docs/notification/PROVIDER_CONTRACT.md` A2 章节；`WebhookSigningTest`、`examples/webhook-receiver/receiver.test.mjs` | 真实供应商回执和密钥轮换不在范围 |
+| A2 HMAC/event ID | 已验证 | **有证据**：`docs/notification/PROVIDER_CONTRACT.md` A2 章节；`WebhookSigningTest`、`examples/webhook-receiver/receiver.test.mjs` | 真实供应商回执和密钥轮换不在范围 |
 | 迁移首次/重复/回滚 | 已验证（隔离库） | **有证据**：`bixi-project-documents/sql/migrations/20261113_notice_delivery_ledger.sql`、`.../migrations/README.md`；A3 隔离 MySQL 记录 | 真实业务库禁止连接；归档/恢复操作仍需 A4 演练 |
 | 运营批次查询 | 已实现未验收 | **有证据**：`NoticeDeliveryReconciliationServiceImpl` 提供 tenant-context、时间窗、状态/渠道、分页和 provider-neutral 摘要；Controller 暴露 `/page`、`/metrics` | 完整 cloud/single HTTP 和生产 RBAC 仍未执行 |
 | 回执分类 | 已实现未验收 | **有证据**：`NoticeReceiptClassification`、`NoticeReceiptService` 将回执归一为成功/失败/未知；重复回执沿用 CAS | 真实供应商签名回执适配仍待外部契约；A2 receiver 不是回执证据 |
@@ -102,7 +102,7 @@
 - **有证据**：A3 focused cloud/single、A1/A2 通知回归、隔离 MySQL 迁移记录（见 `PROVIDER_CONTRACT.md` 与迁移 README）。
 - **已实现未验收**：运营查询、人工确认/重试入口的完整 HTTP、JSON 脱敏和分页组合；`scripts/notice-delivery-blackbox.mjs` 可在隔离运行时执行。
 - **环境阻塞**：真实应用 HTTP、生产数据库、真实供应商、四环境发行门禁；若本轮环境不可用，必须保存失败点和日志路径。
-- A4 机器可读证据清单建议写入 `.docs/notification/A4-evidence.json`，每项包括 `slice,mode,command,exitCode,testCount,startedAt,endedAt,result,log`。
+- A4 机器可读证据清单建议写入 `docs/notification/A4-evidence.json`，每项包括 `slice,mode,command,exitCode,testCount,startedAt,endedAt,result,log`。
 
 ## 后续依赖（建议，待确认）
 

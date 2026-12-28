@@ -69,7 +69,7 @@ git diff --check
 
 The executable generated-service test dynamically compiles the rendered API/biz sources, invokes the generated service through Spring transaction advice, and covers successful create/update/delete, complete replacement, permission all-of behavior, cross-tenant and cross-parent denial before writes, and rollback after parent or child failures. Its in-memory store models active rows and logical-delete tombstones; a mutation that removes `child.setId(null)` fails the replacement scenario.
 
-Independent specification and code-quality reviews both approved the final Task 4 implementation. No commit or push was performed, and `.docs/.chiwen.state.json` was not changed.
+Independent specification and code-quality reviews both approved the final Task 4 implementation. No commit or push was performed, and `docs/.chiwen.state.json` was not changed.
 
 ## Task 5: Import/Export Delivery Contract
 

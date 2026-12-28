@@ -1,7 +1,7 @@
 .git
 .codegraph
 .idea
-.docs/.chiwen.state.json
+docs/.chiwen.state.json
 **/target
 bixi-ui/node_modules
 bixi-ui/dist

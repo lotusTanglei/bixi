@@ -100,7 +100,7 @@ Evidence: [EVIDENCE-STAGE2.md](EVIDENCE-STAGE2.md#task-6-fixed-source-template-u
 **Files:**
 - Modify: `bixi-project-documents/sql/02_data.sql` and migrations only for stable catalog metadata/permissions.
 - Modify: `scripts/acceptance.mjs`.
-- Create: `scripts/generator-acceptance.mjs` and `.docs/generator/EVIDENCE-STAGE2.md`.
+- Create: `scripts/generator-acceptance.mjs` and `docs/generator/EVIDENCE-STAGE2.md`.
 
 - [ ] Initialize an empty MySQL database with ordered SQL and assert the built-in catalog is usable without manual reseeding.
 - [ ] Generate one table and one parent-child pair into a temporary worktree, compile cloud/single, build the shared frontend, and run CRUD/permission/audit/import/export assertions.

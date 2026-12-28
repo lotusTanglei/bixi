@@ -11,7 +11,7 @@
 
 | 命令 | 退出码 | 结果 |
 | --- | ---: | --- |
-| `grep -rn "src/main\.js"`（排除 `.docs/`、`node_modules/`） | 0 | 无匹配 |
+| `grep -rn "src/main\.js"`（排除 `docs/`、`node_modules/`） | 0 | 无匹配 |
 | `grep -rn "HelloWorld"`（同上） | 0 | 无匹配 |
 | `node --test scripts/acceptance-menu-contract.test.mjs` | 0 | 3/3 通过（确认未触碰的验收契约仍成立） |
 | `node --test bixi-ui/tests/*.mjs` | 1 | 16 通过 / 4 失败，4 例均报 `Cannot find module 'typescript'`（`node_modules` 未安装，与本次删除无关） |
@@ -25,7 +25,7 @@
 
 ## 通过项
 
-- 两个被删文件在 `.docs/` 之外无任何引用（`index.html:26` 加载的是 `/src/main.ts`；`components/index.ts` 为具名导出，不含 `HelloWorld`）。
+- 两个被删文件在 `docs/` 之外无任何引用（`index.html:26` 加载的是 `/src/main.ts`；`components/index.ts` 为具名导出，不含 `HelloWorld`）。
 - 验收菜单契约测试通过，说明本次删除没有波及 acceptance 链路。
 
 ## 未执行项
@@ -39,5 +39,5 @@
 
 ## 已知限制
 
-- `.docs/modules/bixi-ui/src/README.md` 仍把 `main.js` 描述为"JavaScript 应用入口（兼容）"，属生成文档漂移；该目录在 S1 整体删除，本阶段不追改。
-- `.docs/1_ARCHITECTURE.md` 等生成文档中的模块清单未同步，同理留到 S1。
+- `docs/modules/bixi-ui/src/README.md` 仍把 `main.js` 描述为"JavaScript 应用入口（兼容）"，属生成文档漂移；该目录在 S1 整体删除，本阶段不追改。
+- `docs/1_ARCHITECTURE.md` 等生成文档中的模块清单未同步，同理留到 S1。

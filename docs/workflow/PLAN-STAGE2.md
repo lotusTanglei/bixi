@@ -8,7 +8,7 @@
 
 **Tech Stack:** Java 17、Spring Boot 3.4.1、本地 Spring 事务、MyBatis-Plus/JdbcTemplate、Flowable 7.1.0、MySQL 8、现有 Spring AMQP/RabbitMQ、Vue 3/TypeScript。
 
-日期：2026-09-21。状态：实施中；阶段一及阶段二 2A 已完成验收，2B/2C 正在推进。未完成的复选项不代表已通过验收。继续遵守 `.docs/workflow/REQUEST.md`、`DESIGN.md`、`PROGRESS.md`；不编辑 `.docs/.chiwen.state.json`。
+日期：2026-09-21。状态：实施中；阶段一及阶段二 2A 已完成验收，2B/2C 正在推进。未完成的复选项不代表已通过验收。继续遵守 `docs/workflow/REQUEST.md`、`DESIGN.md`、`PROGRESS.md`；不编辑 `docs/.chiwen.state.json`。
 
 ---
 
@@ -329,7 +329,7 @@ public <T> T executeNew(CommandInput input, Class<T> resultType, Supplier<T> wor
 
 ### 2A-4 调用方、UI、迁移和交付证据（负责人：集成/UI；接口稳定后执行）
 
-**修改文件**：`bixi-ui/src/api/workflow/process.ts`、`task.ts`；`bixi-ui/src/views/workflow/process/start-dialog.vue`、`process-dialog.vue`、`instance.vue`；`bixi-ui/src/views/workflow/task/approve-dialog.vue`、`transfer-dialog.vue`、`list.vue`；`bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo/leave/service/LeaveRequestService.java`（仅补阶段一内部 requestId）；`scripts/acceptance.mjs`、`scripts/test-workflow-mysql.sh`；`.docs/workflow/PROGRESS.md`、新增 `.docs/workflow/EVIDENCE-2A.md`。
+**修改文件**：`bixi-ui/src/api/workflow/process.ts`、`task.ts`；`bixi-ui/src/views/workflow/process/start-dialog.vue`、`process-dialog.vue`、`instance.vue`；`bixi-ui/src/views/workflow/task/approve-dialog.vue`、`transfer-dialog.vue`、`list.vue`；`bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo/leave/service/LeaveRequestService.java`（仅补阶段一内部 requestId）；`scripts/acceptance.mjs`、`scripts/test-workflow-mysql.sh`；`docs/workflow/PROGRESS.md`、新增 `docs/workflow/EVIDENCE-2A.md`。
 
 - [x] 用 `rg` 清点所有写 API 调用及测试 fixture，一次意图保存 UUID；超时后展示“查询本次结果”和“重试本次操作”。未确认上次结果时不要自动换 ID。客户端刷新保留待确认 requestId（按当前用户+操作资源存 sessionStorage），成功后清理。
 - [x] 先补 requestId 必填的契约测试，再更新调用方。`LeaveRequestService.submit` 的过渡请求 ID 精确定义为 `UUID.nameUUIDFromBytes(("upms:leave:start:" + reserved.getId() + ":" + reserved.getRound()).getBytes(StandardCharsets.UTF_8)).toString()`；业务轮次不变则 ID 不变。它只解决同步 start 的标识，不解决业务提交恢复，也不让异常自动重提；2C 切换到持久化 commandId。
@@ -397,7 +397,7 @@ make backend-single-ci
 - [ ] 对账只走各模块自己的持久化查询及传输无关 API：START 比较业务命令与 Workflow 命令/实例；自动任务比较 operationId 的登记结果；终态比较完整身份/轮次。确认缺 Outbox 可在源事务按相同 dedup_key 修复，矛盾状态只生成明确差异记录，禁止直接改 ACT_* 或强行覆写终态。
 - [ ] 恢复页提供 owner/类型/状态/时间/业务 ID 筛选、分页、重试原因确认、加载/失败/空态和窄屏布局；详情跳转命令、流程、申请、自动任务。轮询仅对等待记录启用，有上限并可手动刷新。
 - [ ] 扩展 `scripts/acceptance.mjs` 共用业务断言，新增 `scripts/workflow-faults.mjs` 编排故障步骤；注入点仅来自 `src/test` 的 test profile 进程屏障或网络代理，不在生产 HTTP API 暴露 kill/pause 钩子。
-- [ ] 同一验收运行按下表执行，四组启停、真实传输与 SQL 断言完成后再运行共同门禁，保存 `.docs/workflow/EVIDENCE-STAGE2.md`，更新 `PROGRESS.md`、`OPERATIONS.md`、`DESIGN.md` 和 ADR。命令/运行环境/恢复时间/实际断言数各自记录，不把计划值写成观测值。
+- [ ] 同一验收运行按下表执行，四组启停、真实传输与 SQL 断言完成后再运行共同门禁，保存 `docs/workflow/EVIDENCE-STAGE2.md`，更新 `PROGRESS.md`、`OPERATIONS.md`、`DESIGN.md` 和 ADR。命令/运行环境/恢复时间/实际断言数各自记录，不把计划值写成观测值。
 
 ## 8. 故障注入验收矩阵
 

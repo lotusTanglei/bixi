@@ -38,4 +38,4 @@ Lua 通过原始 byte[] 操作，保留项目 JDK 序列化的授权对象；元
 
 管理红测已执行：`LocalTokenManagementServiceTest` 五项均失败，`AuthenticationSecurityChainTest` 新增独立 ID 用例失败，合计 22 项中 6 failures、0 errors。中断前临时日志丢失，源码仍在；恢复后应重新运行并保存日志到忽略的本机工作目录。
 
-不会提交或推送；不会停止其他任务的容器或修改 `.docs/.chiwen.state.json`。
+不会提交或推送；不会停止其他任务的容器或修改 `docs/.chiwen.state.json`。
