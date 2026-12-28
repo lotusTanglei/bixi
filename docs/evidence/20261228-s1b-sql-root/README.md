@@ -69,7 +69,9 @@ sql/
 | `node scripts/test-legacy-public-param-migration.test.mjs` | 0 | pass |
 | `node scripts/test-workflow-recovery-tenant-migration.test.mjs` | 1 | **基线已失败**（见 §6） |
 | `node bixi-ui/tests/gen-design-removed.test.mjs` | 1 | 3/6 通过，第 3 例**基线已失败**（见 §6） |
-| `git diff --check` | 0 | 无空白错误 |
+| `git diff --check` | 0 | 工作树无空白错误 |
+
+> `git diff --check` 对"新增 `.patch` 文件"的那次提交会报 trailing whitespace——这是 diff 文件自身的格式（`+ ` 空行、缩进前空格），既有 `docs/plans/2026-12-28-s1-docs.patch` 在 `b22b8bf` 中加入时同样触发（`git show --check b22b8bf` 可复现）。代码与文档改动本身无空白问题。
 
 ## 6. 既有失败（与本次改动无关，已用基线 worktree 复核）
 

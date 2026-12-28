@@ -1,0 +1,2256 @@
+From 9e3f4c3893a4320ed36213b6edc182f300320896 Mon Sep 17 00:00:00 2001
+From: traeagent <traeagent@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 17:58:08 +0800
+Subject: [PATCH] refactor(sql)!: move bixi-project-documents/sql to repository
+ root sql/
+
+Move the whole SQL tree (01-04 baseline, migrations/, generated/, data
+dictionaries) from bixi-project-documents/sql/ to sql/ and delete the old
+directory. No Flyway introduction, no SQL content change, no SQL executed.
+
+Reference updates: generator whitelist and menu-sql catalog outputPath,
+two pom testResource directories, 17 Java tests, 26 scripts, compose
+initdb mounts, deploy/native/package.sh, README/AGENTS/CONTRIBUTING and
+docs/skills references.
+
+The six legacy bixi*.sql snapshots are kept: three executable checks read
+them directly (public-param-schema, quartz schema, AI schema contract),
+so deleting them needs a separate decision.
+
+AI-Assisted: true
+Reviewed-By: pending
+Evidence: docs/evidence/20261228-s1b-sql-root/README.md
+---
+ AGENTS.md                                     |   2 +-
+ CONTRIBUTING.md                               |   4 +-
+ README.md                                     |  12 +-
+ .../LocalProcessRestartIntegrationTest.java   |   2 +-
+ .../mq/reliable/MysqlInboxTestSupport.java    |   2 +-
+ .../mq/reliable/MysqlOutboxTestSupport.java   |   2 +-
+ .../RabbitAckCrashIntegrationTest.java        |   2 +-
+ .../RabbitBrokerRestartIntegrationTest.java   |   2 +-
+ .../RabbitOwnerEndpointIntegrationTest.java   |   2 +-
+ .../RabbitProcessRestartIntegrationTest.java  |   2 +-
+ ...ReliableIdempotencySchemaContractTest.java |   8 +-
+ .../bixi/ai/schema/AiSchemaContractTest.java  |  12 +-
+ .../BixiGeneratorDefaultProperties.java       |   2 +-
+ .../generator/default-v1/catalog.json         |   2 +-
+ ...GeneratorPlatformColumnValidationTest.java |   2 +-
+ .../impl/GeneratorServiceImplTest.java        |   2 +-
+ .../output/GeneratorOutputPolicyTest.java     |   2 +-
+ .../GeneratedImportExportContractTest.java    |   2 +-
+ .../GeneratedParentChildContractTest.java     |   2 +-
+ bixi-module/bixi-upms-biz/pom.xml             |   2 +-
+ bixi-module/bixi-workflow-biz/pom.xml         |   2 +-
+ ...otificationReliabilityIntegrationTest.java |   2 +-
+ ...pmsAutomaticTaskRabbitIntegrationTest.java |   2 +-
+ bixi-ui/src/views/gen/design/README.md        |   2 +-
+ bixi-ui/tests/gen-design-removed.test.mjs     |   4 +-
+ compose.yaml                                  |   8 +-
+ deploy/native/package.sh                      |   4 +-
+ docs/1_ARCHITECTURE.md                        |   4 +-
+ docs/6_RELEASE_BASELINE.md                    |   2 +-
+ docs/7_MAIN_INTEGRATION.md                    |   2 +-
+ docs/README.md                                |   1 -
+ docs/audits/database-contract-audit.md        |  14 +--
+ docs/evidence/20261228-s1-docs/README.md      |   2 +-
+ docs/evidence/20261228-s1b-sql-root/README.md | 107 ++++++++++++++++++
+ docs/generator/FIXED-SOURCE-UPDATES.md        |   2 +-
+ docs/generator/PLAN-STAGE2.md                 |   2 +-
+ .../bixi-common-workflow/README.md            |   2 +-
+ .../bixi-module/bixi-generator/README.md      |   4 +-
+ .../modules/bixi-module/bixi-quartz/README.md |   4 +-
+ .../bixi-module/bixi-upms-biz/README.md       |   2 +-
+ .../bixi-module/bixi-workflow-biz/README.md   |   4 +-
+ docs/modules/bixi-project-documents/README.md |  43 ++++---
+ .../bixi-project-documents/sql/README.md      |   8 +-
+ docs/notification/A4-gap-ledger.md            |   2 +-
+ docs/notification/PROVIDER_CONTRACT.md        |   4 +-
+ .../2026-07-03-bixi-completion-validation.md  |  66 +++++------
+ ...oding-and-documentation-standards-draft.md |   6 +-
+ docs/workflow/EVIDENCE-1B.md                  |   2 +-
+ docs/workflow/EVIDENCE-C-BLACKBOX.md          |   4 +-
+ docs/workflow/LEAVE_STAGE1.md                 |   2 +-
+ docs/workflow/OPERATIONS.md                   |   2 +-
+ docs/workflow/PLAN-STAGE2.md                  |   6 +-
+ scripts/acceptance-menu-contract.test.mjs     |   8 +-
+ scripts/bixi.sh                               |   8 +-
+ scripts/migrate-workflow-schema.sh            |   8 +-
+ scripts/ops-contract-regression.test.mjs      |  10 +-
+ scripts/public-param-schema.test.mjs          |   2 +-
+ ...test-active-natural-key-migration.test.mjs |   2 +-
+ .../test-browser-client-migration.test.mjs    |   2 +-
+ scripts/test-generator-migration.py           |   2 +-
+ scripts/test-generator-ui.mjs                 |  10 +-
+ ...est-legacy-public-param-migration.test.mjs |   2 +-
+ scripts/test-quartz-migration.py              |   2 +-
+ scripts/test-quartz-schema.mjs                |   8 +-
+ scripts/test-security-menu-migration.py       |   2 +-
+ ...st-workflow-business-occurrence-schema.mjs |   4 +-
+ scripts/test-workflow-cluster-failover.sh     |   2 +-
+ scripts/test-workflow-command-migration.py    |   2 +-
+ scripts/test-workflow-menu-migration.py       |   2 +-
+ ...orkflow-recovery-tenant-migration.test.mjs |   2 +-
+ scripts/test-workflow-ui.mjs                  |   2 +-
+ scripts/validate-skills.mjs                   |   8 +-
+ scripts/validate-skills.test.mjs              |   6 +-
+ scripts/verify-runtime-config.sh              |  18 +--
+ scripts/workflow-cluster-failover.mjs         |   4 +-
+ scripts/workflow-cluster-failover.test.mjs    |   2 +-
+ skills/bixi-context/SKILL.md                  |   8 +-
+ skills/bixi-feature/SKILL.md                  |   8 +-
+ .../sql => sql}/01_schema.sql                 |   0
+ .../sql => sql}/02_data.sql                   |   0
+ .../sql => sql}/03_constraints.sql            |   0
+ .../sql => sql}/04_indexes.sql                |   0
+ .../sql => sql}/DATABASE.md                   |   0
+ .../sql => sql}/DATA_DICTIONARY.md            |   0
+ {bixi-project-documents/sql => sql}/README.md |   0
+ {bixi-project-documents/sql => sql}/bixi.sql  |   0
+ .../sql => sql}/bixi_ai.sql                   |   0
+ .../sql => sql}/bixi_form.sql                 |   0
+ .../sql => sql}/bixi_gen.sql                  |   0
+ .../sql => sql}/bixi_job.sql                  |   0
+ .../sql => sql}/bixi_workflow.sql             |   0
+ .../acceptance_dictAggregate_menu.sql         |   0
+ .../generated/acceptance_publicParam_menu.sql |   0
+ .../20260921_demo_leave_request.sql           |   0
+ .../migrations/20260921_idempotency.sql       |   0
+ .../20260921_phase1b_tenant_backfill.sql      |   0
+ .../migrations/20260921_reliable_inbox.sql    |   0
+ .../migrations/20260921_reliable_outbox.sql   |   0
+ .../20260921_reliable_quarantine.sql          |   0
+ .../20260921_security_permissions.sql         |   0
+ .../20260921_workflow_base_entity_columns.sql |   0
+ .../20260921_workflow_business_round.sql      |   0
+ .../migrations/20260921_workflow_menus.sql    |   0
+ .../20260921_workflow_stage2_start.sql        |   0
+ .../20260921_workflow_start_request_hash.sql  |   0
+ .../20260922_flowable_common_7_1_0.sql        |   0
+ .../20260922_flowable_engine_7_1_0.sql        |   0
+ .../20260922_flowable_history_7_1_0.sql       |   0
+ .../20260922_flowable_runtime_properties.sql  |   0
+ .../20260922_workflow_business_task.sql       |   0
+ .../20260922_workflow_recovery_audit.sql      |   0
+ .../20260923_demo_leave_command.sql           |   0
+ .../20260923_phase1b_tenant_unique_scope.sql  |   0
+ ...24_generator_template_group_uniqueness.sql |   0
+ .../20260924_phase2_permissions.sql           |   0
+ .../20260924_reliable_quarantine_owner.sql    |   0
+ .../20260924_workflow_business_occurrence.sql |   0
+ .../20260924_workflow_form_binding.sql        |   0
+ .../20260924_workflow_form_menus.sql          |   0
+ .../20260925_quartz_tenant_scope.sql          |   0
+ .../20260926_ai_base_entity_columns.sql       |   0
+ .../migrations/20260926_ai_menus.sql          |   0
+ .../migrations/20260926_ai_rag_ingestion.sql  |   0
+ .../20260926_demo_leave_recovery_menus.sql    |   0
+ .../migrations/20260926_notice_channels.sql   |   0
+ .../migrations/20260926_notice_delivery.sql   |   0
+ .../20260926_quartz_retry_history.sql         |   0
+ .../20260926_workflow_recovery_request.sql    |   0
+ .../migrations/20260928_ai_model_config.sql   |   0
+ .../migrations/20260928_notice_receipts.sql   |   0
+ ...0260929_workflow_recovery_tenant_scope.sql |   0
+ .../migrations/20261005_acceptance_menus.sql  |   0
+ .../20261113_notice_delivery_ledger.sql       |   0
+ ...0261115_active_natural_key_constraints.sql |   0
+ .../20261115_browser_oauth_client.sql         |   0
+ ...0261115_legacy_public_param_permission.sql |   0
+ .../20261227_dept_relation_backfill.sql       |   0
+ .../20261227_generator_tenant_isolation.sql   |   0
+ .../20261227_notice_source_event.sql          |   0
+ .../20261227_quartz_clear_global_pause.sql    |   0
+ .../20261227_remove_gen_design_menu.sql       |   0
+ .../sql => sql}/migrations/README.md          |   6 +-
+ test-evidence/verify-20261111/README.md       |   2 +-
+ 143 files changed, 318 insertions(+), 213 deletions(-)
+ create mode 100644 docs/evidence/20261228-s1b-sql-root/README.md
+ rename {bixi-project-documents/sql => sql}/01_schema.sql (100%)
+ rename {bixi-project-documents/sql => sql}/02_data.sql (100%)
+ rename {bixi-project-documents/sql => sql}/03_constraints.sql (100%)
+ rename {bixi-project-documents/sql => sql}/04_indexes.sql (100%)
+ rename {bixi-project-documents/sql => sql}/DATABASE.md (100%)
+ rename {bixi-project-documents/sql => sql}/DATA_DICTIONARY.md (100%)
+ rename {bixi-project-documents/sql => sql}/README.md (100%)
+ rename {bixi-project-documents/sql => sql}/bixi.sql (100%)
+ rename {bixi-project-documents/sql => sql}/bixi_ai.sql (100%)
+ rename {bixi-project-documents/sql => sql}/bixi_form.sql (100%)
+ rename {bixi-project-documents/sql => sql}/bixi_gen.sql (100%)
+ rename {bixi-project-documents/sql => sql}/bixi_job.sql (100%)
+ rename {bixi-project-documents/sql => sql}/bixi_workflow.sql (100%)
+ rename {bixi-project-documents/sql => sql}/generated/acceptance_dictAggregate_menu.sql (100%)
+ rename {bixi-project-documents/sql => sql}/generated/acceptance_publicParam_menu.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_demo_leave_request.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_idempotency.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_phase1b_tenant_backfill.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_reliable_inbox.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_reliable_outbox.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_reliable_quarantine.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_security_permissions.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_workflow_base_entity_columns.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_workflow_business_round.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_workflow_menus.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_workflow_stage2_start.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260921_workflow_start_request_hash.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260922_flowable_common_7_1_0.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260922_flowable_engine_7_1_0.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260922_flowable_history_7_1_0.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260922_flowable_runtime_properties.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260922_workflow_business_task.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260922_workflow_recovery_audit.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260923_demo_leave_command.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260923_phase1b_tenant_unique_scope.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260924_generator_template_group_uniqueness.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260924_phase2_permissions.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260924_reliable_quarantine_owner.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260924_workflow_business_occurrence.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260924_workflow_form_binding.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260924_workflow_form_menus.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260925_quartz_tenant_scope.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260926_ai_base_entity_columns.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260926_ai_menus.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260926_ai_rag_ingestion.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260926_demo_leave_recovery_menus.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260926_notice_channels.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260926_notice_delivery.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260926_quartz_retry_history.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260926_workflow_recovery_request.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260928_ai_model_config.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260928_notice_receipts.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20260929_workflow_recovery_tenant_scope.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261005_acceptance_menus.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261113_notice_delivery_ledger.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261115_active_natural_key_constraints.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261115_browser_oauth_client.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261115_legacy_public_param_permission.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261227_dept_relation_backfill.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261227_generator_tenant_isolation.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261227_notice_source_event.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261227_quartz_clear_global_pause.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/20261227_remove_gen_design_menu.sql (100%)
+ rename {bixi-project-documents/sql => sql}/migrations/README.md (99%)
+
+diff --git a/AGENTS.md b/AGENTS.md
+index 102e3c5..bcc54b5 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -27,7 +27,7 @@ Both modes must share the same Controller, Service, Mapper, entity, SQL contract
+ | `bixi-gateway` | Cloud-only routing, filtering, and rate limiting. |
+ | `bixi-single` | Single-process composition root. No copied business implementation. |
+ | `bixi-ui` | Shared Vue 3 frontend; backend menus provide dynamic routes. |
+-| `bixi-project-documents/sql` | Ordered schema, data, constraint, and index initialization. |
++| `sql` | Ordered schema, data, constraint, and index initialization. |
+ 
+ ## Dependency Rules
+ 
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index 8a821d8..926bad8 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -2,7 +2,7 @@
+ 
+ > 人读入口。机器契约见 [AGENTS.md](AGENTS.md)；完整规范见 [《bixi 编码与文档留存规范（最终版）》](docs/plans/2026-12-28-coding-and-documentation-standards-draft.md)。
+ >
+-> 文档树已统一为 [`docs/`](docs/)（`adr / plans / audits / evidence` 等）。SQL 暂留 `bixi-project-documents/sql/`，按规范第 5 节 S2 单独迁到根 `sql/` 并由 Flyway 接管。
++> 文档树已统一为 [`docs/`](docs/)（`adr / plans / audits / evidence` 等），SQL 已上提到根 [`sql/`](sql/)。Flyway 接管与 `V1–V4` 基线转换在规范第 5 节 S2 完成，当前仍用 `01–04` + `migrations/` 的既有 runner。
+ 
+ ## 1. 先读什么
+ 
+@@ -44,7 +44,7 @@
+ 
+ ### SQL / Flyway
+ 
+-> 现状：SQL 仍在 `bixi-project-documents/sql/`，Flyway 尚未接入；以下条款在 S2 落地后生效，落地前严禁对已有数据的库重放 `01_schema.sql`。
++> 现状：SQL 已在根 `sql/`，Flyway 尚未接入；以下条款在 S2 落地后生效，落地前严禁对已有数据的库重放 `01_schema.sql`。
+ 
+ - 唯一手写目录 `sql/migrations/`，命名 `V<n>__<snake_case>.sql`，序号连续不复用（2.6.1–2.6.2）。
+ - 只前滚，不改已执行版本；回滚靠备份或新增修复版本（2.6.3）。
+diff --git a/README.md b/README.md
+index 43446a3..fa40c12 100644
+--- a/README.md
++++ b/README.md
+@@ -155,7 +155,7 @@ bixi/
+ │   └── bixi-workflow-api / biz   # Workflow API 与业务服务
+ ├── bixi-single/                  # 单体模式入口
+ ├── bixi-ui/                      # Vue 3 管理前端
+-├── bixi-project-documents/sql/   # 数据库脚本与数据字典
++├── sql/   # 数据库脚本与数据字典
+ ├── .env.example                  # 环境变量模板
+ ├── Makefile                      # 常用构建命令
+ └── pom.xml                       # Maven 根配置
+@@ -286,7 +286,7 @@ single 模式下 AI 默认关闭；需要 DashScope 能力时设置 `AI_ENABLED=
+ | `BIXI_RELIABLE_RABBIT_ENABLED` | `false` | Workflow 开启时必须为 `true` | 可保持 `false`，使用本地持久化适配 | 仅 cloud 使用 Rabbit 可靠适配 |
+ | `WORKFLOW_SCHEMA_UPDATE` | `false` | 仅可丢弃的新库可临时开启 | 仅可丢弃的新库可临时开启 | 开发期存量库使用受控迁移；v1.0.0 只支持空库首装 |
+ 
+-Workflow 开关修改后需要重启应用。v1.0.0 使用空库初始化；[增量迁移说明](bixi-project-documents/sql/migrations/README.md)及 `make phase2-migration-list`、`make phase2-schema-migrate` 仅供开发期已有数据库维护参考，不属于本版生产升级路径。
++Workflow 开关修改后需要重启应用。v1.0.0 使用空库初始化；[增量迁移说明](sql/migrations/README.md)及 `make phase2-migration-list`、`make phase2-schema-migrate` 仅供开发期已有数据库维护参考，不属于本版生产升级路径。
+ 
+ ### 微服务模式 Nacos 配置
+ 
+@@ -381,9 +381,9 @@ make ci-gate
+ 
+ - [架构说明](docs/1_ARCHITECTURE.md)
+ - [AI 开发约束](docs/5_AI_DEVELOPMENT.md)
+-- [数据库脚本说明](bixi-project-documents/sql/README.md)
+-- [开发期数据库增量迁移说明（非 v1.0.0 升级路径）](bixi-project-documents/sql/migrations/README.md)
+-- [数据字典](bixi-project-documents/sql/DATA_DICTIONARY.md)
++- [数据库脚本说明](sql/README.md)
++- [开发期数据库增量迁移说明（非 v1.0.0 升级路径）](sql/migrations/README.md)
++- [数据字典](sql/DATA_DICTIONARY.md)
+ - [环境变量模板](.env.example)
+ - [AI 辅助开发契约](AGENTS.md)
+ - [历史第一阶段发布基线（0.0.3）](docs/6_RELEASE_BASELINE.md)
+@@ -409,7 +409,7 @@ make ci-gate
+ 
+ ## 当前限制
+ 
+-- v1.0.0 仅支持全新空库首装；非空库不得运行初始化脚本。开发期已有数据库的[增量迁移说明](bixi-project-documents/sql/migrations/README.md)仅供历史维护参考，不属于本版受支持的升级路径。
++- v1.0.0 仅支持全新空库首装；非空库不得运行初始化脚本。开发期已有数据库的[增量迁移说明](sql/migrations/README.md)仅供历史维护参考，不属于本版受支持的升级路径。
+ - AI、Email、Webhook、SMS 和 WeChat 的外部供应商能力需要对应配置；仓库内的构建或接口测试不等于第三方实际送达。
+ - Workflow 默认关闭。启用后必须满足可靠投递配置；模式切换和恢复应按 [Workflow 运行说明](docs/workflow/OPERATIONS.md) 执行。
+ - 静态门禁和模块测试不能替代双模 HTTP 验收、外部中间件验证或生产级高可用演练，实际覆盖范围以[进度与验证记录](docs/workflow/PROGRESS.md)为准。
+diff --git a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/LocalProcessRestartIntegrationTest.java b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/LocalProcessRestartIntegrationTest.java
+index 269fb5e..d25f37d 100644
+--- a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/LocalProcessRestartIntegrationTest.java
++++ b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/LocalProcessRestartIntegrationTest.java
+@@ -142,7 +142,7 @@ class LocalProcessRestartIntegrationTest {
+         }
+         Path current = Path.of(System.getProperty("user.dir"));
+         for (int depth = 0; depth <= 5 && current != null; depth++) {
+-            Path candidate = current.resolve("bixi-project-documents/sql/migrations").resolve(fileName);
++            Path candidate = current.resolve("sql/migrations").resolve(fileName);
+             if (Files.isRegularFile(candidate)) return candidate;
+             current = current.getParent();
+         }
+diff --git a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/MysqlInboxTestSupport.java b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/MysqlInboxTestSupport.java
+index c3bd7a0..ef4e64f 100644
+--- a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/MysqlInboxTestSupport.java
++++ b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/MysqlInboxTestSupport.java
+@@ -15,7 +15,7 @@ abstract class MysqlInboxTestSupport extends MysqlOutboxTestSupport {
+     @BeforeEach
+     void prepareInbox() {
+         Path outboxSchema = Path.of(System.getProperty("outbox.test.schema",
+-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"));
++                "../../sql/migrations/20260921_reliable_outbox.sql"));
+         new ResourceDatabasePopulator(new FileSystemResource(outboxSchema.resolveSibling("20260921_reliable_inbox.sql"))).execute(dataSource);
+         jdbc.execute("TRUNCATE TABLE reliable_inbox");
+         jdbc.execute("CREATE TABLE IF NOT EXISTS inbox_test_business (target_owner VARCHAR(64) COLLATE ascii_bin, event_id CHAR(36) COLLATE ascii_bin, value INT NOT NULL, PRIMARY KEY(target_owner,event_id)) ENGINE=InnoDB DEFAULT CHARSET=ascii");
+diff --git a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/MysqlOutboxTestSupport.java b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/MysqlOutboxTestSupport.java
+index 6695748..8882896 100644
+--- a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/MysqlOutboxTestSupport.java
++++ b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/MysqlOutboxTestSupport.java
+@@ -32,7 +32,7 @@ abstract class MysqlOutboxTestSupport {
+         store = new JdbcOutboxStore(dataSource, manager, properties);
+         assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.0.");
+         new ResourceDatabasePopulator(new FileSystemResource(Path.of(System.getProperty("outbox.test.schema",
+-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"))))
++                "../../sql/migrations/20260921_reliable_outbox.sql"))))
+                 .execute(dataSource);
+         jdbc.execute("CREATE TABLE IF NOT EXISTS outbox_test_business (id INT PRIMARY KEY) ENGINE=InnoDB");
+         jdbc.execute("TRUNCATE TABLE reliable_outbox");
+diff --git a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitAckCrashIntegrationTest.java b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitAckCrashIntegrationTest.java
+index b6dd7c8..dfa6bc7 100644
+--- a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitAckCrashIntegrationTest.java
++++ b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitAckCrashIntegrationTest.java
+@@ -212,7 +212,7 @@ class RabbitAckCrashIntegrationTest {
+     private static Path schemaPath(String fileName) {
+         Path current = Path.of(System.getProperty("user.dir"));
+         for (int depth = 0; depth <= 5; depth++) {
+-            Path candidate = current.resolve("bixi-project-documents/sql/migrations").resolve(fileName);
++            Path candidate = current.resolve("sql/migrations").resolve(fileName);
+             if (Files.isRegularFile(candidate)) return candidate;
+             current = current.getParent();
+             if (current == null) break;
+diff --git a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitBrokerRestartIntegrationTest.java b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitBrokerRestartIntegrationTest.java
+index cdafad5..5dd56b7 100644
+--- a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitBrokerRestartIntegrationTest.java
++++ b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitBrokerRestartIntegrationTest.java
+@@ -28,7 +28,7 @@ class RabbitBrokerRestartIntegrationTest extends MysqlInboxTestSupport {
+     @BeforeEach
+     void prepareQuarantine() {
+         Path schema = Path.of(System.getProperty("outbox.test.schema",
+-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"));
++                "../../sql/migrations/20260921_reliable_outbox.sql"));
+         new ResourceDatabasePopulator(new FileSystemResource(schema.resolveSibling("20260921_reliable_quarantine.sql")))
+                 .execute(dataSource);
+         jdbc.execute("TRUNCATE TABLE reliable_quarantine");
+diff --git a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitOwnerEndpointIntegrationTest.java b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitOwnerEndpointIntegrationTest.java
+index 76e47e9..4e4ab91 100644
+--- a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitOwnerEndpointIntegrationTest.java
++++ b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitOwnerEndpointIntegrationTest.java
+@@ -24,7 +24,7 @@ class RabbitOwnerEndpointIntegrationTest extends MysqlInboxTestSupport {
+     @BeforeEach
+     void prepareQuarantine() {
+         Path schema = Path.of(System.getProperty("outbox.test.schema",
+-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"));
++                "../../sql/migrations/20260921_reliable_outbox.sql"));
+         new ResourceDatabasePopulator(new FileSystemResource(schema.resolveSibling(TEST_SCHEMA)))
+                 .execute(dataSource);
+         jdbc.execute("TRUNCATE TABLE reliable_quarantine");
+diff --git a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitProcessRestartIntegrationTest.java b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitProcessRestartIntegrationTest.java
+index ddce7a6..f6a56a5 100644
+--- a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitProcessRestartIntegrationTest.java
++++ b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/RabbitProcessRestartIntegrationTest.java
+@@ -120,7 +120,7 @@ class RabbitProcessRestartIntegrationTest {
+         Path workingDirectory = Path.of(System.getProperty("user.dir"));
+         Path current = workingDirectory;
+         for (int depth = 0; depth <= 5; depth++) {
+-            Path candidate = current.resolve("bixi-project-documents/sql/migrations").resolve(fileName);
++            Path candidate = current.resolve("sql/migrations").resolve(fileName);
+             if (Files.isRegularFile(candidate)) {
+                 return candidate;
+             }
+diff --git a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/ReliableIdempotencySchemaContractTest.java b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/ReliableIdempotencySchemaContractTest.java
+index 2a5304d..9cf3e52 100644
+--- a/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/ReliableIdempotencySchemaContractTest.java
++++ b/bixi-common/bixi-common-mq/src/test/java/com/lotus/bixi/common/mq/reliable/ReliableIdempotencySchemaContractTest.java
+@@ -35,9 +35,9 @@ class ReliableIdempotencySchemaContractTest {
+     @Test
+     void canonicalSchemaAndMigrationDefineTheSameIdempotencyTable() throws IOException {
+         Path root = repositoryRoot();
+-        String schema = Files.readString(root.resolve("bixi-project-documents/sql/01_schema.sql"), StandardCharsets.UTF_8);
++        String schema = Files.readString(root.resolve("sql/01_schema.sql"), StandardCharsets.UTF_8);
+         String migration = Files.readString(
+-                root.resolve("bixi-project-documents/sql/migrations/20260921_idempotency.sql"), StandardCharsets.UTF_8);
++                root.resolve("sql/migrations/20260921_idempotency.sql"), StandardCharsets.UTF_8);
+ 
+         assertThat(schema).contains("DROP TABLE IF EXISTS `" + TABLE + "`;");
+         List<String> schemaColumns = columnDefinitions(createTableBody(schema), "schema");
+@@ -92,10 +92,10 @@ class ReliableIdempotencySchemaContractTest {
+     private static Path repositoryRoot() {
+         Path current = Path.of("").toAbsolutePath();
+         for (int depth = 0; current != null && depth < 8; depth++, current = current.getParent()) {
+-            if (Files.isRegularFile(current.resolve("bixi-project-documents/sql/01_schema.sql"))) {
++            if (Files.isRegularFile(current.resolve("sql/01_schema.sql"))) {
+                 return current;
+             }
+         }
+-        throw new IllegalStateException("Cannot locate bixi-project-documents/sql/01_schema.sql from " + Path.of("").toAbsolutePath());
++        throw new IllegalStateException("Cannot locate sql/01_schema.sql from " + Path.of("").toAbsolutePath());
+     }
+ }
+diff --git a/bixi-module/bixi-ai-biz/src/test/java/com/lotus/bixi/ai/schema/AiSchemaContractTest.java b/bixi-module/bixi-ai-biz/src/test/java/com/lotus/bixi/ai/schema/AiSchemaContractTest.java
+index 39fe461..1ea90a5 100644
+--- a/bixi-module/bixi-ai-biz/src/test/java/com/lotus/bixi/ai/schema/AiSchemaContractTest.java
++++ b/bixi-module/bixi-ai-biz/src/test/java/com/lotus/bixi/ai/schema/AiSchemaContractTest.java
+@@ -41,13 +41,13 @@ class AiSchemaContractTest {
+ 
+     @Test
+     void canonicalAiSchemasContainEveryBaseEntityColumn() throws IOException {
+-        assertSchema(Path.of("bixi-project-documents", "sql", "01_schema.sql"));
+-        assertSchema(Path.of("bixi-project-documents", "sql", "bixi_ai.sql"));
++        assertSchema(Path.of("sql", "01_schema.sql"));
++        assertSchema(Path.of("sql", "bixi_ai.sql"));
+     }
+ 
+     @Test
+     void existingDatabaseMigrationAddsTheSameInheritedColumnsIdempotently() throws IOException {
+-        String migration = Files.readString(locate(Path.of("bixi-project-documents", "sql", "migrations",
++        String migration = Files.readString(locate(Path.of("sql", "migrations",
+                 "20260926_ai_base_entity_columns.sql")));
+         assertThat(migration)
+                 .contains("DROP PROCEDURE IF EXISTS")
+@@ -69,7 +69,7 @@ class AiSchemaContractTest {
+                 .contains("ALTER TABLE ai_embedding ADD COLUMN data_status")
+                 .contains("ALTER TABLE ai_embedding ADD COLUMN remark");
+ 
+-        String ingestionMigration = Files.readString(locate(Path.of("bixi-project-documents", "sql", "migrations",
++        String ingestionMigration = Files.readString(locate(Path.of("sql", "migrations",
+                 "20260926_ai_rag_ingestion.sql")));
+         assertThat(ingestionMigration)
+                 .contains("ALTER TABLE ai_embedding ADD COLUMN embedding")
+@@ -77,7 +77,7 @@ class AiSchemaContractTest {
+                 .contains("DROP PROCEDURE IF EXISTS")
+                 .contains("CALL bixi_migrate_ai_rag_ingestion_20260926()");
+ 
+-        String modelConfigMigration = Files.readString(locate(Path.of("bixi-project-documents", "sql", "migrations",
++        String modelConfigMigration = Files.readString(locate(Path.of("sql", "migrations",
+                 "20260928_ai_model_config.sql")));
+         assertThat(modelConfigMigration)
+                 .contains("CREATE TABLE ai_model_config")
+@@ -89,7 +89,7 @@ class AiSchemaContractTest {
+ 
+     @Test
+     void modelConfigMigrationProtectsTenantAndBaseEntityContract() throws IOException {
+-        String migration = Files.readString(locate(Path.of("bixi-project-documents", "sql", "migrations",
++        String migration = Files.readString(locate(Path.of("sql", "migrations",
+                 "20260928_ai_model_config.sql")));
+ 
+         // A nullable or differently typed tenant key would let rows escape the
+diff --git a/bixi-module/bixi-generator/src/main/java/com/lotus/bixi/generator/config/BixiGeneratorDefaultProperties.java b/bixi-module/bixi-generator/src/main/java/com/lotus/bixi/generator/config/BixiGeneratorDefaultProperties.java
+index 6143b52..7eb3df9 100644
+--- a/bixi-module/bixi-generator/src/main/java/com/lotus/bixi/generator/config/BixiGeneratorDefaultProperties.java
++++ b/bixi-module/bixi-generator/src/main/java/com/lotus/bixi/generator/config/BixiGeneratorDefaultProperties.java
+@@ -102,7 +102,7 @@ public class BixiGeneratorDefaultProperties implements InitializingBean {
+ 	/**
+ 	 * 允许写入的项目内一级目录
+ 	 */
+-	private List<String> allowedOutputRoots = List.of("bixi-module", "bixi-ui", "bixi-project-documents/sql");
++	private List<String> allowedOutputRoots = List.of("bixi-module", "bixi-ui", "sql");
+ 
+ 	/**
+ 	 * 生成代码的作者
+diff --git a/bixi-module/bixi-generator/src/main/resources/generator/default-v1/catalog.json b/bixi-module/bixi-generator/src/main/resources/generator/default-v1/catalog.json
+index 17b4465..76afacf 100644
+--- a/bixi-module/bixi-generator/src/main/resources/generator/default-v1/catalog.json
++++ b/bixi-module/bixi-generator/src/main/resources/generator/default-v1/catalog.json
+@@ -15,7 +15,7 @@
+     { "kind": "service", "outputPath": "${apiPath}/src/main/java/${packagePath}/${moduleName}/api/service/${ClassName}Service.java", "resource": "service.java.vm" },
+     { "kind": "service-impl", "outputPath": "${backendPath}/src/main/java/${packagePath}/${moduleName}/service/impl/${ClassName}ServiceImpl.java", "resource": "service-impl.java.vm" },
+     { "kind": "controller", "outputPath": "${backendPath}/src/main/java/${packagePath}/${moduleName}/controller/${ClassName}Controller.java", "resource": "controller.java.vm" },
+-    { "kind": "menu-sql", "outputPath": "bixi-project-documents/sql/generated/${moduleName}_${functionName}_menu.sql", "resource": "menu.sql.vm" },
++    { "kind": "menu-sql", "outputPath": "sql/generated/${moduleName}_${functionName}_menu.sql", "resource": "menu.sql.vm" },
+     { "kind": "frontend-api", "outputPath": "${frontendPath}/src/api/${moduleName}/${functionName}.ts", "resource": "api.ts.vm" },
+     { "kind": "frontend-list", "outputPath": "${frontendPath}/src/views/${moduleName}/${functionName}/index.vue", "resource": "index.vue.vm" },
+     { "kind": "frontend-form", "outputPath": "${frontendPath}/src/views/${moduleName}/${functionName}/form.vue", "resource": "form.vue.vm" }
+diff --git a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/impl/GeneratorPlatformColumnValidationTest.java b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/impl/GeneratorPlatformColumnValidationTest.java
+index ddd1a52..6944b50 100644
+--- a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/impl/GeneratorPlatformColumnValidationTest.java
++++ b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/impl/GeneratorPlatformColumnValidationTest.java
+@@ -122,7 +122,7 @@ class GeneratorPlatformColumnValidationTest {
+ 		properties.setApiPath("api");
+ 		properties.setBackendPath("biz");
+ 		properties.setFrontendPath("ui");
+-		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "bixi-project-documents/sql"));
++		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "sql"));
+ 
+ 		GenTableColumnService columns = mock(GenTableColumnService.class);
+ 		LambdaQueryChainWrapper<GenTableColumn> query = mock(LambdaQueryChainWrapper.class, RETURNS_SELF);
+diff --git a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/impl/GeneratorServiceImplTest.java b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/impl/GeneratorServiceImplTest.java
+index 77ab511..5fe79f9 100644
+--- a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/impl/GeneratorServiceImplTest.java
++++ b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/impl/GeneratorServiceImplTest.java
+@@ -61,7 +61,7 @@ class GeneratorServiceImplTest {
+ 		properties.setApiPath("api");
+ 		properties.setBackendPath("biz");
+ 		properties.setFrontendPath("ui");
+-		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "bixi-project-documents/sql"));
++		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "sql"));
+ 
+ 		columns = mock(GenTableColumnService.class);
+ 		LambdaQueryChainWrapper<GenTableColumn> query = mock(LambdaQueryChainWrapper.class, RETURNS_SELF);
+diff --git a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/output/GeneratorOutputPolicyTest.java b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/output/GeneratorOutputPolicyTest.java
+index 4564a93..cfa91c3 100644
+--- a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/output/GeneratorOutputPolicyTest.java
++++ b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/service/output/GeneratorOutputPolicyTest.java
+@@ -84,7 +84,7 @@ class GeneratorOutputPolicyTest {
+ 		return new GeneratorOutputPolicy(projectRoot, List.of(
+ 			Path.of("bixi-module"),
+ 			Path.of("bixi-ui"),
+-			Path.of("bixi-project-documents/sql")
++			Path.of("sql")
+ 		));
+ 	}
+ }
+diff --git a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/template/GeneratedImportExportContractTest.java b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/template/GeneratedImportExportContractTest.java
+index c7a794a..5e4f9e4 100644
+--- a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/template/GeneratedImportExportContractTest.java
++++ b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/template/GeneratedImportExportContractTest.java
+@@ -339,7 +339,7 @@ class GeneratedImportExportContractTest {
+ 		properties.setApiPath("api");
+ 		properties.setBackendPath("biz");
+ 		properties.setFrontendPath("ui");
+-		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "bixi-project-documents/sql"));
++		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "sql"));
+ 
+ 		GenTableColumnService columns = mock(GenTableColumnService.class);
+ 		LambdaQueryChainWrapper<GenTableColumn> query = mock(LambdaQueryChainWrapper.class, RETURNS_SELF);
+diff --git a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/template/GeneratedParentChildContractTest.java b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/template/GeneratedParentChildContractTest.java
+index 08568f3..f9d9fc4 100644
+--- a/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/template/GeneratedParentChildContractTest.java
++++ b/bixi-module/bixi-generator/src/test/java/com/lotus/bixi/generator/template/GeneratedParentChildContractTest.java
+@@ -893,7 +893,7 @@ class GeneratedParentChildContractTest {
+ 		properties.setApiPath("api");
+ 		properties.setBackendPath("biz");
+ 		properties.setFrontendPath("ui");
+-		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "bixi-project-documents/sql"));
++		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "sql"));
+ 
+ 		GenTableColumnService columns = mock(GenTableColumnService.class);
+ 		@SuppressWarnings("unchecked")
+diff --git a/bixi-module/bixi-upms-biz/pom.xml b/bixi-module/bixi-upms-biz/pom.xml
+index 24fd55c..79bc15b 100644
+--- a/bixi-module/bixi-upms-biz/pom.xml
++++ b/bixi-module/bixi-upms-biz/pom.xml
+@@ -132,7 +132,7 @@
+         <testResources>
+             <testResource><directory>src/test/resources</directory></testResource>
+             <testResource>
+-                <directory>${project.basedir}/../../bixi-project-documents/sql</directory>
++                <directory>${project.basedir}/../../sql</directory>
+                 <targetPath>sql</targetPath>
+                 <includes><include>01_schema.sql</include></includes>
+             </testResource>
+diff --git a/bixi-module/bixi-workflow-biz/pom.xml b/bixi-module/bixi-workflow-biz/pom.xml
+index 9b882ef..a3a84e5 100644
+--- a/bixi-module/bixi-workflow-biz/pom.xml
++++ b/bixi-module/bixi-workflow-biz/pom.xml
+@@ -113,7 +113,7 @@
+                 <filtering>true</filtering>
+             </testResource>
+             <testResource>
+-                <directory>${project.basedir}/../../bixi-project-documents/sql</directory>
++                <directory>${project.basedir}/../../sql</directory>
+                 <targetPath>sql</targetPath>
+                 <includes><include>01_schema.sql</include></includes>
+             </testResource>
+diff --git a/bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/service/WorkflowTaskNotificationReliabilityIntegrationTest.java b/bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/service/WorkflowTaskNotificationReliabilityIntegrationTest.java
+index a48ef6e..6137758 100644
+--- a/bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/service/WorkflowTaskNotificationReliabilityIntegrationTest.java
++++ b/bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/service/WorkflowTaskNotificationReliabilityIntegrationTest.java
+@@ -184,7 +184,7 @@ class WorkflowTaskNotificationReliabilityIntegrationTest {
+ 
+     private void installReliableTable(String migration) {
+         Path migrations = Path.of(System.getProperty("reliable.test.migrations",
+-                "../../bixi-project-documents/sql/migrations"));
++                "../../sql/migrations"));
+         new ResourceDatabasePopulator(new FileSystemResource(migrations.resolve(migration))).execute(source);
+     }
+ 
+diff --git a/bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/service/WorkflowUpmsAutomaticTaskRabbitIntegrationTest.java b/bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/service/WorkflowUpmsAutomaticTaskRabbitIntegrationTest.java
+index 98e41ad..03a1cb6 100644
+--- a/bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/service/WorkflowUpmsAutomaticTaskRabbitIntegrationTest.java
++++ b/bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/service/WorkflowUpmsAutomaticTaskRabbitIntegrationTest.java
+@@ -595,7 +595,7 @@ class WorkflowUpmsAutomaticTaskRabbitIntegrationTest {
+ 
+     private void applyReliableSchema(String file) {
+         Path base = Path.of(System.getProperty("outbox.test.schema",
+-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"));
++                "../../sql/migrations/20260921_reliable_outbox.sql"));
+         new ResourceDatabasePopulator(new FileSystemResource(base.resolveSibling(file))).execute(source);
+     }
+ 
+diff --git a/bixi-ui/src/views/gen/design/README.md b/bixi-ui/src/views/gen/design/README.md
+index f5728f7..fe9e1dc 100644
+--- a/bixi-ui/src/views/gen/design/README.md
++++ b/bixi-ui/src/views/gen/design/README.md
+@@ -9,7 +9,7 @@
+ 
+ 当前处理：
+ 
+-- 菜单 9006（`/gen/design/index`，父菜单 9000）及角色授权已下线：全新库不再播种（`bixi-project-documents/sql/02_data.sql` 已移除对应两行），既有库执行 `bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql`（可重复执行；菜单 ID 被改作他用或仍有子菜单时停止）。原始补丁与背景说明保留在 `.audit/sql-patches/remove_gen_design_menu.sql` / `.md`。
++- 菜单 9006（`/gen/design/index`，父菜单 9000）及角色授权已下线：全新库不再播种（`sql/02_data.sql` 已移除对应两行），既有库执行 `sql/migrations/20261227_remove_gen_design_menu.sql`（可重复执行；菜单 ID 被改作他用或仍有子菜单时停止）。原始补丁与背景说明保留在 `.audit/sql-patches/remove_gen_design_menu.sql` / `.md`。
+ - 已删除仅被设计器使用的 API 封装（`useGeneratorVFormApi`、`useGeneratorVFormSfcApi`、`useFormConfSaveApi`、`fetchFormList`、`fetchFormById`、`delFormObj`）以及 `form.vue`。
+ - `index.vue` 保留为纯静态下线提示页：旧库尚未清菜单缓存时访问旧路由不会报空白/404，也不发起任何网络请求。
+ - 归入 `bixi-ui/tests/gen-design-removed.test.mjs` 的合同测试，禁止前端再引用这些缺失接口或设计器。
+diff --git a/bixi-ui/tests/gen-design-removed.test.mjs b/bixi-ui/tests/gen-design-removed.test.mjs
+index 1209a96..53769e0 100644
+--- a/bixi-ui/tests/gen-design-removed.test.mjs
++++ b/bixi-ui/tests/gen-design-removed.test.mjs
+@@ -74,7 +74,7 @@ test('FRONTEND-02 generator preview/code APIs remain available', () => {
+ });
+ 
+ test('FRONTEND-02 new database seed no longer ships the retired menu entry', () => {
+-	const dataSql = readFileSync(join(repoRoot, 'bixi-project-documents/sql/02_data.sql'), 'utf8');
++	const dataSql = readFileSync(join(repoRoot, 'sql/02_data.sql'), 'utf8');
+ 	const statements = (table) =>
+ 		[...dataSql.matchAll(new RegExp(`INSERT\\s+(?:IGNORE\\s+)?INTO\\s+${table}\\b[\\s\\S]*?;`, 'g'))]
+ 			.map((match) => match[0])
+@@ -88,7 +88,7 @@ test('FRONTEND-02 new database seed no longer ships the retired menu entry', ()
+ 
+ test('FRONTEND-02 existing databases get a guarded, repeatable retirement migration', () => {
+ 	const migration = readFileSync(
+-		join(repoRoot, 'bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql'),
++		join(repoRoot, 'sql/migrations/20261227_remove_gen_design_menu.sql'),
+ 		'utf8'
+ 	);
+ 	assert.match(migration, /CREATE PROCEDURE bixi_migrate_remove_gen_design_menu_20261227/);
+diff --git a/compose.yaml b/compose.yaml
+index f62bc52..2dbb087 100644
+--- a/compose.yaml
++++ b/compose.yaml
+@@ -78,10 +78,10 @@ services:
+       - "127.0.0.1:${MYSQL_PORT:-3306}:3306"
+     volumes:
+       - mysql-data:/var/lib/mysql
+-      - ./bixi-project-documents/sql/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+-      - ./bixi-project-documents/sql/02_data.sql:/docker-entrypoint-initdb.d/02_data.sql:ro
+-      - ./bixi-project-documents/sql/03_constraints.sql:/docker-entrypoint-initdb.d/03_constraints.sql:ro
+-      - ./bixi-project-documents/sql/04_indexes.sql:/docker-entrypoint-initdb.d/04_indexes.sql:ro
++      - ./sql/01_schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
++      - ./sql/02_data.sql:/docker-entrypoint-initdb.d/02_data.sql:ro
++      - ./sql/03_constraints.sql:/docker-entrypoint-initdb.d/03_constraints.sql:ro
++      - ./sql/04_indexes.sql:/docker-entrypoint-initdb.d/04_indexes.sql:ro
+       - ./deploy/mysql/05_runtime_secrets.sh:/docker-entrypoint-initdb.d/05_runtime_secrets.sh:ro
+     healthcheck:
+       test: ["CMD-SHELL", "MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+diff --git a/deploy/native/package.sh b/deploy/native/package.sh
+index 42769b2..1e97ecf 100644
+--- a/deploy/native/package.sh
++++ b/deploy/native/package.sh
+@@ -76,9 +76,9 @@ if [ "$mode" = cloud ]; then cp -R "$root/deploy/native/service-env" "$output/op
+ cp "$root/deploy/native/preflight.sh" "$root/deploy/native/init-db.sh" \
+     "$root/deploy/native/publish-nacos.sh" "$root/deploy/native/bixi.env.example" \
+     "$root/deploy/native/README.md" "$output/ops/"
+-cp "$root"/bixi-project-documents/sql/0[1-4]_*.sql "$output/sql/"
++cp "$root"/sql/0[1-4]_*.sql "$output/sql/"
+ for migration in common_7_1_0 engine_7_1_0 history_7_1_0 runtime_properties; do
+-    cp "$root/bixi-project-documents/sql/migrations/20260922_flowable_$migration.sql" \
++    cp "$root/sql/migrations/20260922_flowable_$migration.sql" \
+         "$output/sql/migrations/"
+ done
+ printf 'commit=%s\nversion=%s\nmode=%s\nnamespace=bixi-prod\n' \
+diff --git a/docs/1_ARCHITECTURE.md b/docs/1_ARCHITECTURE.md
+index 914bd4c..7ba41f5 100644
+--- a/docs/1_ARCHITECTURE.md
++++ b/docs/1_ARCHITECTURE.md
+@@ -65,7 +65,7 @@
+ ├─────────────────────────────────────────────────────┤
+ │ bixi-single (单体部署聚合模块，-Psingle 激活)          │  可选部署层
+ ├─────────────────────────────────────────────────────┤
+-│ bixi-project-documents (SQL 脚本、部署文档)            │  项目文档
++│ sql (数据库脚本与数据字典)                           │  项目文档
+ └─────────────────────────────────────────────────────┘
+ ```
+ 
+@@ -101,7 +101,7 @@
+ | 基础设施层 | `bixi-common/bixi-common-workflow/` | Flowable 工作流公共配置和工具类 |
+ | 基础设施层 | `bixi-common/bixi-common-bom/` | Maven BOM，统一管理所有第三方依赖版本 |
+ | 单体部署 | `bixi-single/` | 单体模式聚合模块，通过 `-Psingle` Profile 激活；聚合 Auth、UPMS、Generator、Quartz 及默认关闭的 Workflow，无需网关和注册中心 |
+-| 项目文档 | `bixi-project-documents/` | SQL 初始化脚本、数据字典文档、部署工具脚本 |
++| 数据库脚本 | `sql/` | 初始化脚本、数据字典、增量迁移与生成器菜单脚本 |
+ 
+ ## 4. 双模边界与依赖规则
+ 
+diff --git a/docs/6_RELEASE_BASELINE.md b/docs/6_RELEASE_BASELINE.md
+index 13ec043..591265b 100644
+--- a/docs/6_RELEASE_BASELINE.md
++++ b/docs/6_RELEASE_BASELINE.md
+@@ -41,7 +41,7 @@ make verify-single
+ 
+ **全新环境**：Compose 按 `01_schema -> 02_data -> 03_constraints -> 04_indexes -> 05_runtime_secrets` 自动初始化。
+ 
+-**已有环境**：升级前备份 MySQL 和对象存储；对比 `bixi-project-documents/sql` 后增量执行新增表、菜单、角色关联与索引。初始化脚本含 `DROP TABLE`，禁止直接对已有数据库整体重放。
++**已有环境**：升级前备份 MySQL 和对象存储；对比 `sql` 后增量执行新增表、菜单、角色关联与索引。初始化脚本含 `DROP TABLE`，禁止直接对已有数据库整体重放。
+ 
+ **回滚**：
+ 
+diff --git a/docs/7_MAIN_INTEGRATION.md b/docs/7_MAIN_INTEGRATION.md
+index 1f86f11..a2c4865 100644
+--- a/docs/7_MAIN_INTEGRATION.md
++++ b/docs/7_MAIN_INTEGRATION.md
+@@ -32,7 +32,7 @@
+ 
+ ## 升级与边界
+ 
+-已有数据库按[增量升级说明](../bixi-project-documents/sql/migrations/README.md)执行迁移并清理对应权限缓存，不重放全量初始化 SQL。工作流默认为关闭；开发新库显式启用时才允许自动建引擎表，生产保持 `WORKFLOW_SCHEMA_UPDATE=false`。
++已有数据库按[增量升级说明](../sql/migrations/README.md)执行迁移并清理对应权限缓存，不重放全量初始化 SQL。工作流默认为关闭；开发新库显式启用时才允许自动建引擎表，生产保持 `WORKFLOW_SCHEMA_UPDATE=false`。
+ 
+ 本次集成不是整个路线图完成声明。工作流后续异步接入、集群和多租户等内容继续遵循[工作流进度](workflow/PROGRESS.md)。[会话存储与撤销计划](security/SESSION_PLAN.md)属于后续开发批次，仍在活动开发工作区实施和验证；本次没有导入其尚未完成双模验收的会话存储重构和相关测试。后续开发产生的新改动需独立验收后再合入 main。
+ 
+diff --git a/docs/README.md b/docs/README.md
+index ec7a6be..f8e39af 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -23,5 +23,4 @@
+ 
+ ## 尚未搬迁
+ 
+-- `bixi-project-documents/sql/` 暂留原位（被生成器配置、pom 与 17 个测试引用），单独一轮迁到根 `sql/`。
+ - 历史证据仍在 `test-evidence/`，后续并入 `evidence/`。
+diff --git a/docs/audits/database-contract-audit.md b/docs/audits/database-contract-audit.md
+index ea678be..f4aaf31 100644
+--- a/docs/audits/database-contract-audit.md
++++ b/docs/audits/database-contract-audit.md
+@@ -2,13 +2,13 @@
+ 
+ ## Verified Inputs
+ 
+-- `bixi-project-documents/sql/01_schema.sql`
+-- `bixi-project-documents/sql/03_constraints.sql`
+-- `bixi-project-documents/sql/04_indexes.sql`
+-- `bixi-project-documents/sql/02_data.sql`
+-- `bixi-project-documents/sql/README.md`
+-- `bixi-project-documents/sql/DATABASE.md`
+-- `bixi-project-documents/sql/DATA_DICTIONARY.md`
++- `sql/01_schema.sql`
++- `sql/03_constraints.sql`
++- `sql/04_indexes.sql`
++- `sql/02_data.sql`
++- `sql/README.md`
++- `sql/DATABASE.md`
++- `sql/DATA_DICTIONARY.md`
+ - Java entities and MyBatis mapper XML files that reference SQL tables.
+ 
+ ## Findings
+diff --git a/docs/evidence/20261228-s1-docs/README.md b/docs/evidence/20261228-s1-docs/README.md
+index a36215f..c948cc5 100644
+--- a/docs/evidence/20261228-s1-docs/README.md
++++ b/docs/evidence/20261228-s1-docs/README.md
+@@ -5,7 +5,7 @@
+ - 分支：`ai/s1-docs`（父提交 `a1a0aed`，环境重写历史后的快照；S0 的文件删除已包含在该树中）
+ - 工作树：开始前干净
+ - 范围：`.docs/` → `docs/`（原结构）、`bixi-project-documents/{plans,validation,tools}` 与 `docs/superpowers/` 搬迁、`docs/{adr,audits,evidence}` 占位、引用与 `.gitignore` 修正
+-- 明确不做：SQL 路径（留 `bixi-project-documents/sql/`）、生成器配置、pom、Java 测试、acceptance
++- 明确不做：SQL 路径（该轮保留在原 `bixi-project-documents/sql/`，已于 S1b 迁至根 `sql/`）、生成器配置、pom、Java 测试、acceptance
+ 
+ ## 搬迁结果
+ 
+diff --git a/docs/evidence/20261228-s1b-sql-root/README.md b/docs/evidence/20261228-s1b-sql-root/README.md
+new file mode 100644
+index 0000000..dedc84b
+--- /dev/null
++++ b/docs/evidence/20261228-s1b-sql-root/README.md
+@@ -0,0 +1,107 @@
++# S1b — SQL 目录上提到根 `sql/`
++
++## 1. 基线
++
++- 分支：`ai/s1b-sql-root`（从 `ai/s1-docs` 的 `b22b8bf` 切出）
++- 工作树：开始前干净（`git status --short` 无输出）
++- 范围：`bixi-project-documents/sql/` → 根 `sql/`；删除 `bixi-project-documents/` 旧目录；修正全部引用
++- 明确不做：不引入 Flyway；不改 SQL 内容；不执行任何 SQL；不改 acceptance；不推远端
++
++## 2. 搬迁结果
++
++`git mv bixi-project-documents/sql sql`，Git 记录为 64 个 rename + 78 个引用修正（`git diff --cached --name-status` 无 `A`/`D`，即无内容丢失）。`bixi-project-documents/` 已空并删除。
++
++```text
++sql/
++├── 01_schema.sql  02_data.sql  03_constraints.sql  04_indexes.sql
++├── bixi.sql  bixi_ai.sql  bixi_form.sql  bixi_gen.sql  bixi_job.sql  bixi_workflow.sql
++├── DATABASE.md  DATA_DICTIONARY.md  README.md
++├── generated/        # acceptance_dictAggregate_menu.sql、acceptance_publicParam_menu.sql
++└── migrations/       # 49 个增量脚本 + README.md
++```
++
++`generated/` 与 `migrations/` 原样保留（前者被 `scripts/acceptance-menu-contract.test.mjs` 与生成器 catalog 引用）。
++
++## 3. 引用修正范围
++
++| 类别 | 文件 | 变更 |
++| --- | --- | --- |
++| 生成器 | `BixiGeneratorDefaultProperties.java:105` | 白名单 `"bixi-project-documents/sql"` → `"sql"` |
++| 生成器 | `generator/default-v1/catalog.json:18` | 菜单 SQL `outputPath` → `sql/generated/...` |
++| 构建 | `bixi-upms-biz/pom.xml:135`、`bixi-workflow-biz/pom.xml:116` | testResource `../../sql` |
++| Java 测试 | 17 个（mq 8、ai 1、generator 5、workflow 2、upms 0） | 路径字面量与 `Path.of("sql", ...)` |
++| 脚本 | 26 个 `scripts/*.mjs/.sh/.py` | 前缀替换；`migrate-workflow-schema.sh` case 分支去重 |
++| 部署 | `compose.yaml:81-84`、`deploy/native/package.sh:79,81` | `./sql/...`、`"$root"/sql/...` |
++| 文档 | `README.md`、`AGENTS.md`、`CONTRIBUTING.md`、`docs/**`、`skills/**`、`bixi-ui/src/views/gen/design/README.md` | 路径与目录树描述 |
++
++## 4. 6 个 `bixi*.sql`：**未删除**
++
++按"先确认无引用再删，有引用停下说明"执行，实测有 3 处**可执行代码**直接读取这些快照，删除会破坏测试：
++
++| 引用点 | 读取的文件 | 断言内容 |
++| --- | --- | --- |
++| `scripts/public-param-schema.test.mjs:8` | `sql/bixi.sql` | `sys_public_param.active_key` 生成列与 `key NOT NULL`，与 `01_schema.sql` 对拍防漂移 |
++| `scripts/test-quartz-schema.mjs:7` | `sql/bixi_job.sql` | `sys_job_record` 重试/恢复列 |
++| `bixi-module/bixi-ai-biz/.../AiSchemaContractTest.java:45` | `sql/bixi_ai.sql` | AI 六表继承 `BaseEntity` 的全部列 |
++
++因此本轮**保留**这 6 个文件（已随目录迁到 `sql/`），删除需要先决定这三处对拍测试的去向。规范 0.2 已把它们的删除列为"丢弃"目标，但那是内容层面的决策，不是路径迁移的一部分。
++
++## 5. 命令与退出码
++
++工具链：`node v22.23.4`、`rg 15.2.0`；**无 `java` / `mvn` / `make` / `docker`**（`command -v` 全部 NOT FOUND）。
++
++| 命令 | 退出码 | 结果 |
++| --- | --- | --- |
++| `node scripts/validate-skills.mjs` | 0 | Skill package validation passed |
++| `node scripts/validate-skills.test.mjs` | 0 | pass 21 / fail 0 |
++| `node scripts/public-param-schema.test.mjs` | 0 | pass 2 / fail 0 |
++| `node scripts/acceptance-menu-contract.test.mjs` | 0 | pass 3 / fail 0 |
++| `node scripts/ops-contract-regression.test.mjs` | 0 | pass 6 / fail 0 |
++| `node scripts/test-quartz-schema.mjs` | 0 | pass 2 / fail 0 |
++| `node scripts/test-workflow-business-occurrence-schema.mjs` | 0 | pass 2 / fail 0 |
++| `node scripts/workflow-cluster-failover.test.mjs` | 0 | pass 33 / fail 0 |
++| `node scripts/test-generator-ui.mjs` | 0 | pass 6 / fail 0 |
++| `node scripts/test-workflow-process-restart.test.mjs` | 0 | pass 7 / fail 0 |
++| `bash scripts/test-stage3-decision-contract.sh` | 0 | passed（L0 scope gate） |
++| `bash scripts/test-stage3-observability-contract.sh` | 0 | passed（L0 static evidence only） |
++| `node scripts/test-active-natural-key-migration.test.mjs` | 0 | pass |
++| `node scripts/test-browser-client-migration.test.mjs` | 0 | pass |
++| `node scripts/test-legacy-public-param-migration.test.mjs` | 0 | pass |
++| `node scripts/test-workflow-recovery-tenant-migration.test.mjs` | 1 | **基线已失败**（见 §6） |
++| `node bixi-ui/tests/gen-design-removed.test.mjs` | 1 | 3/6 通过，第 3 例**基线已失败**（见 §6） |
++| `git diff --check` | 0 | 无空白错误 |
++
++## 6. 既有失败（与本次改动无关，已用基线 worktree 复核）
++
++在 `git worktree add /tmp/base-s1b b22b8bf`（搬迁前基线）中跑同样两条命令，失败完全一致：
++
++- `test-workflow-recovery-tenant-migration.test.mjs:9`：断言 `20260929_workflow_recovery_tenant_scope.sql` 含 `SELECT a.id, CAST(u.tenant_id AS CHAR) ... JOIN sys_user u ... AND a.request_id IS NULL`，实际迁移文件里没有该 SELECT 形态。属于 SQL 内容与测试期望漂移，不是路径问题。
++- `bixi-ui/tests/gen-design-removed.test.mjs:55`：读取 `.audit/sql-patches/remove_gen_design_menu.sql` 抛 `ENOENT`，`.audit/` 不在仓库内。
++
++## 7. 未执行项
++
++| 项 | 原因 |
++| --- | --- |
++| `mvn -q -DskipTests compile` / 任何 Maven 编译 | 无 `java` / `mvn` |
++| 17 个 Java 测试（含 `AiSchemaContractTest`、`GeneratorOutputPolicyTest`） | 同上；只做了路径字面量的静态核对 |
++| `make architecture-check` / `runtime-config-check` / `doctor` | 无 `make` |
++| `make verify-cloud` / `make verify-single` / acceptance | 无 `docker`，且无 MySQL/Redis/RabbitMQ |
++| 5 个 `scripts/test-*.py` 迁移测试 | 需要 Docker 起 MySQL 容器（`docker` 缺失） |
++| 不执行任何 SQL | 本轮约定 |
++
++## 8. 已知限制与残余引用
++
++1. **旧路径仍有 16 行命中，全部属于历史记录或按约定不动的 SQL**：
++   - `docs/plans/*.patch`（2 个文件，87 行）：`git format-patch` 产物，改写会破坏补丁逐字有效性，保持原样。
++   - `docs/evidence/20261228-s1-docs/README.md`（7 行）与 `docs/plans/2026-12-28-coding-and-documentation-standards-draft.md`（8 行）：前者是 S1 轮次的冻结证据，后者是规范里的搬迁映射表与 S1 任务步骤——都是"当时做过什么"的记录，改写即失真。
++   - `sql/02_data.sql:216`（1 行注释）：按"不改 SQL 内容"保留。
++2. **可执行/配置引用已零命中**：`git grep -n "bixi-project-documents" -- . ':!*.patch' ':!*.sql'` 只剩上述 15 行文档记录，代码、脚本、pom、compose、Makefile 中为 0。
++3. `docs/modules/bixi-project-documents/` 这个文档镜像目录名未改（内容已改为描述根 `sql/`）；目录改名会与内部 `sql/README.md` 页面冲突，留给后续文档轮次处理。
++
++## 9. 生成器行为变化
++
++只有一处功能性变化：
++
++- 菜单 SQL 输出目录 `bixi-project-documents/sql/generated/` → `sql/generated/`（`catalog.json` 的 `menu-sql` 模板）。仍在生成器输出白名单内，写入策略不变。
++- 白名单从 `bixi-project-documents/sql` 改为 `sql`：`GeneratorOutputPolicy` 用 `target.startsWith(root)` 判定，两者都是"整个 SQL 目录"，**允许范围等价，没有放宽到项目根**。
++- 其他模板（entity/dto/mapper/service/controller/frontend）路径不含该前缀，行为不变。
+diff --git a/docs/generator/FIXED-SOURCE-UPDATES.md b/docs/generator/FIXED-SOURCE-UPDATES.md
+index c6d6ad7..55eb324 100644
+--- a/docs/generator/FIXED-SOURCE-UPDATES.md
++++ b/docs/generator/FIXED-SOURCE-UPDATES.md
+@@ -59,6 +59,6 @@ generator:
+ 
+ 服务端先下载并校验完整候选包，再在一个事务中写入模板组、模板和关联。任一下载、解析、校验或数据库写入失败都会回滚，现有模板组保持不变。并发安装同一 revision 由 `uk_gen_group_active_name` 收敛为一个组，竞争请求返回“版本已存在”。
+ 
+-已有数据库先暂停模板组写入，备份 `gen_group`、`gen_template` 和 `gen_template_group`，再执行 `bixi-project-documents/sql/migrations/20260924_generator_template_group_uniqueness.sql`。迁移检测到重复未删除组名或同名不兼容列/索引时会停止，不会自动挑选或删除数据。完成后再启用固定来源更新。
++已有数据库先暂停模板组写入，备份 `gen_group`、`gen_template` 和 `gen_template_group`，再执行 `sql/migrations/20260924_generator_template_group_uniqueness.sql`。迁移检测到重复未删除组名或同名不兼容列/索引时会停止，不会自动挑选或删除数据。完成后再启用固定来源更新。
+ 
+ 回退应用版本时保留新增生成列和唯一索引；它们只约束未删除组名，不改变模板内容。若一次更新失败，修复来源或配置后重试同一 POST，不要手工补写部分模板行。
+diff --git a/docs/generator/PLAN-STAGE2.md b/docs/generator/PLAN-STAGE2.md
+index 3a40549..5ac46a9 100644
+--- a/docs/generator/PLAN-STAGE2.md
++++ b/docs/generator/PLAN-STAGE2.md
+@@ -98,7 +98,7 @@ Evidence: [EVIDENCE-STAGE2.md](EVIDENCE-STAGE2.md#task-6-fixed-source-template-u
+ ### Task 7: Clean-Database And Four-Mode Acceptance
+ 
+ **Files:**
+-- Modify: `bixi-project-documents/sql/02_data.sql` and migrations only for stable catalog metadata/permissions.
++- Modify: `sql/02_data.sql` and migrations only for stable catalog metadata/permissions.
+ - Modify: `scripts/acceptance.mjs`.
+ - Create: `scripts/generator-acceptance.mjs` and `docs/generator/EVIDENCE-STAGE2.md`.
+ 
+diff --git a/docs/modules/bixi-common/bixi-common-workflow/README.md b/docs/modules/bixi-common/bixi-common-workflow/README.md
+index 0912668..bb7ad88 100644
+--- a/docs/modules/bixi-common/bixi-common-workflow/README.md
++++ b/docs/modules/bixi-common/bixi-common-workflow/README.md
+@@ -13,7 +13,7 @@ Flowable 工作流公共配置模块，提供条件自动配置、运行属性
+ 
+ - cloud 和 single 的 Workflow 默认关闭；启用条件由部署应用和 `bixi-workflow-biz` 共同决定。
+ - 本模块不负责跨服务可靠投递。outbox/inbox、Rabbit/local transport 和恢复接口由 Workflow/UPMS 业务模块配置。
+-- 已有数据库不应依赖应用自动建表，存量库按 `bixi-project-documents/sql/migrations/` 的受控迁移执行。
++- 已有数据库不应依赖应用自动建表，存量库按 `sql/migrations/` 的受控迁移执行。
+ 
+ ## 关键文件
+ 
+diff --git a/docs/modules/bixi-module/bixi-generator/README.md b/docs/modules/bixi-module/bixi-generator/README.md
+index 9c187ae..20db7b9 100644
+--- a/docs/modules/bixi-module/bixi-generator/README.md
++++ b/docs/modules/bixi-module/bixi-generator/README.md
+@@ -34,7 +34,7 @@
+ 
+ 生成器独立服务使用 `BixiGeneratorApplication`，cloud 默认监听 `5002`，Gateway 路由前缀为 `/gen`。single 包含同一实现，`generator.enabled` 默认值为 `true`，可通过 `GENERATOR_ENABLED=false` 关闭生成器控制器和服务。
+ 
+-生成写入由 `generator.project-root` 和 `generator.allowed-output-roots` 约束；Compose 将项目输出目录挂载到 `/data/generator-output`，对应环境变量为 `GENERATOR_PROJECT_ROOT` 和 `GENERATOR_OUTPUT_PATH`。生成文件可能写入 backend、API、frontend 或 `bixi-project-documents/sql` 目录，使用前应确认挂载路径和写入权限。
++生成写入由 `generator.project-root` 和 `generator.allowed-output-roots` 约束；Compose 将项目输出目录挂载到 `/data/generator-output`，对应环境变量为 `GENERATOR_PROJECT_ROOT` 和 `GENERATOR_OUTPUT_PATH`。生成文件可能写入 backend、API、frontend 或 `sql` 目录，使用前应确认挂载路径和写入权限。
+ 
+ ## 固定来源模板更新
+ 
+@@ -48,5 +48,5 @@
+ 
+ - 生成器元数据表（`gen_table`、`gen_table_column`、`gen_template`、`gen_group`、`gen_field_type`、`gen_datasource_config`）全部带 `tenant_id` 并受 `BixiTenantLineHandler` 租户过滤；唯一键为租户内唯一：`gen_table(tenant_id, table_name, ds_name)`、`gen_group(tenant_id, active_group_name)`、`gen_field_type(tenant_id, column_type)`。
+ - `gen_template_group` 没有 `tenant_id` 列，是拦截器唯一豁免的 `gen_*` 表；所有读写入口必须先经当前租户的 `gen_group` / `gen_template` 校验归属（见 `GenTemplateGroupServiceImpl`）。
+-- `gen_field_type` 是租户级字典（可由租户管理员通过 `codegen_field_type_*` 权限维护）。既有库执行 `bixi-project-documents/sql/migrations/20261227_generator_tenant_isolation.sql`；之后新建的租户在首次导入/同步生成表或打开字段类型页时，从默认租户（1）复制一份初始字典（`GenFieldTypeServiceImpl.ensureTenantDictionary()`）。
++- `gen_field_type` 是租户级字典（可由租户管理员通过 `codegen_field_type_*` 权限维护）。既有库执行 `sql/migrations/20261227_generator_tenant_isolation.sql`；之后新建的租户在首次导入/同步生成表或打开字段类型页时，从默认租户（1）复制一份初始字典（`GenFieldTypeServiceImpl.ensureTenantDictionary()`）。
+ - **被生成表必须包含 BaseEntity 平台必需列**：`id`、`create_by`、`update_by`、`create_time`、`update_time`、`del_flag`、`status`、`data_status`、`tenant_id`、`remark`。`GeneratorServiceImpl` 在 preview/code/download 生成前校验主表（及父子表子表）字段，缺列即抛出 `IllegalArgumentException` 并列出缺失列；不支持为缺少平台列（例如非租户共享表）的表生成代码。
+diff --git a/docs/modules/bixi-module/bixi-quartz/README.md b/docs/modules/bixi-module/bixi-quartz/README.md
+index fd822e1..182ddf9 100644
+--- a/docs/modules/bixi-module/bixi-quartz/README.md
++++ b/docs/modules/bixi-module/bixi-quartz/README.md
+@@ -45,7 +45,7 @@ allowlist 会绕过地址范围拒绝，只应填写经过审查的固定主机
+ 
+ ## 数据库升级
+ 
+-新建数据库使用 `bixi-project-documents/sql/01_schema.sql` 和 `04_indexes.sql`。既有数据库先执行 `20260925_quartz_tenant_scope.sql`，再在停止调度节点和任务管理写入的维护窗口执行 `20260926_quartz_retry_history.sql`。增量脚本会拒绝不兼容的同名列或索引，不会覆盖自定义结构。
++新建数据库使用 `sql/01_schema.sql` 和 `04_indexes.sql`。既有数据库先执行 `20260925_quartz_tenant_scope.sql`，再在停止调度节点和任务管理写入的维护窗口执行 `20260926_quartz_retry_history.sql`。增量脚本会拒绝不兼容的同名列或索引，不会覆盖自定义结构。
+ 
+ 旧执行记录保留为空的 `executionId`，并标记为一次 `LEGACY` 尝试；新记录才具备完整的触发和恢复证据。应用回退时可以保留新增列与索引，但旧版本不会写入这些字段。
+ 
+@@ -53,7 +53,7 @@ allowlist 会绕过地址范围拒绝，只应填写经过审查的固定主机
+ 
+ - `POST /sys-job/shutdown-jobs` 与 `/start-jobs` 只处理**当前租户**的任务：先按状态查询当前租户任务，再逐 job 调用 `scheduler.pauseJob` / `resumeJob`（缺失触发器时按运行态重新注册），最后只按本次选中的 id 写回状态。不再调用 `pauseAll()` / `resumeAll()`，因此不会影响其它租户；调度器失败时抛错且不落库。
+ - `POST /sys-job/run-job/{id}` 使用一次性触发器立即执行，暂停中的任务同样会真正触发，且不改变数据库状态。
+-- 旧版本调用 `pauseAll()` 会在 `QRTZ_PAUSED_TRIGGER_GRPS` 留下 `_ALL_GROUPS_PAUSED_` 标记；该标记存在时新注册触发器（含 `run-job` 的一次性触发器）出生即暂停。既有库执行 `bixi-project-documents/sql/migrations/20261227_quartz_clear_global_pause.sql` 清除标记（不改触发器状态，运维有意暂停的任务保持暂停），再按需逐 job「启动」恢复被旧版全局暂停停掉的任务。
++- 旧版本调用 `pauseAll()` 会在 `QRTZ_PAUSED_TRIGGER_GRPS` 留下 `_ALL_GROUPS_PAUSED_` 标记；该标记存在时新注册触发器（含 `run-job` 的一次性触发器）出生即暂停。既有库执行 `sql/migrations/20261227_quartz_clear_global_pause.sql` 清除标记（不改触发器状态，运维有意暂停的任务保持暂停），再按需逐 job「启动」恢复被旧版全局暂停停掉的任务。
+ 
+ ## 验证
+ 
+diff --git a/docs/modules/bixi-module/bixi-upms-biz/README.md b/docs/modules/bixi-module/bixi-upms-biz/README.md
+index d8ef4e6..e367f7d 100644
+--- a/docs/modules/bixi-module/bixi-upms-biz/README.md
++++ b/docs/modules/bixi-module/bixi-upms-biz/README.md
+@@ -42,7 +42,7 @@ UPMS（统一权限管理）业务实现。Controller、Service、Mapper、实
+ ## 配置与数据库
+ 
+ - `BIXI_RELIABLE_ENABLED` 默认关闭；cloud 的 Rabbit 适配还需要 `BIXI_RELIABLE_RABBIT_ENABLED=true`。
+-- 模块表结构、菜单、权限和增量迁移位于 `bixi-project-documents/sql`，存量库按迁移说明执行，不要整体重放初始化脚本。
++- 模块表结构、菜单、权限和增量迁移位于 `sql`，存量库按迁移说明执行，不要整体重放初始化脚本。
+ 
+ ## 包路径
+ 
+diff --git a/docs/modules/bixi-module/bixi-workflow-biz/README.md b/docs/modules/bixi-module/bixi-workflow-biz/README.md
+index 7557a5e..0c752fa 100644
+--- a/docs/modules/bixi-module/bixi-workflow-biz/README.md
++++ b/docs/modules/bixi-module/bixi-workflow-biz/README.md
+@@ -4,7 +4,7 @@ Workflow 业务实现模块，基于 Flowable 提供流程定义、实例、任
+ 
+ ## 启用条件
+ 
+-Workflow 的引擎和业务 Bean 使用 `workflow.enabled` 条件装配，当前 cloud 和 single 配置默认值均为 `false`。启用可靠协作和恢复时还要设置 `bixi.reliable.enabled=true`；cloud 的 Rabbit 传输还需要 `bixi.reliable.rabbit.enabled=true`，single 使用进程内本地传输。已有数据库先按 [增量迁移说明](../../../../bixi-project-documents/sql/migrations/README.md) 完成表结构迁移，避免依赖应用启动时自动建表。
++Workflow 的引擎和业务 Bean 使用 `workflow.enabled` 条件装配，当前 cloud 和 single 配置默认值均为 `false`。启用可靠协作和恢复时还要设置 `bixi.reliable.enabled=true`；cloud 的 Rabbit 传输还需要 `bixi.reliable.rabbit.enabled=true`，single 使用进程内本地传输。已有数据库先按 [增量迁移说明](../../../../sql/migrations/README.md) 完成表结构迁移，避免依赖应用启动时自动建表。
+ 
+ ## 模块职责
+ 
+@@ -44,7 +44,7 @@ Workflow 的引擎和业务 Bean 使用 `workflow.enabled` 条件装配，当前
+ 
+ ## 验证与迁移
+ 
+-Workflow 的运行说明、模式切换和恢复操作见 [Workflow 运行说明](../../../workflow/OPERATIONS.md)。Flowable 7.1.0 表结构、Workflow 菜单、幂等命令、可靠投递和租户迁移均在 `bixi-project-documents/sql/migrations/` 中维护。
++Workflow 的运行说明、模式切换和恢复操作见 [Workflow 运行说明](../../../workflow/OPERATIONS.md)。Flowable 7.1.0 表结构、Workflow 菜单、幂等命令、可靠投递和租户迁移均在 `sql/migrations/` 中维护。
+ 
+ ## 包路径
+ 
+diff --git a/docs/modules/bixi-project-documents/README.md b/docs/modules/bixi-project-documents/README.md
+index 1e82ff9..1f0f3c0 100644
+--- a/docs/modules/bixi-project-documents/README.md
++++ b/docs/modules/bixi-project-documents/README.md
+@@ -1,35 +1,34 @@
+-# bixi-project-documents — 数据库文档与 SQL 脚本
++# sql — 数据库脚本与数据字典
+ 
+ 本目录维护 Bixi 的数据库初始化脚本、增量迁移脚本、数据库说明和数据字典。脚本与后端实体、Mapper 和运行配置共同构成数据库契约。
+ 
+ ## 目录结构
+ 
+ ```text
+-bixi-project-documents/
+-├── README.md
+-└── sql/
+-    ├── 01_schema.sql             # 新库全量建表
+-    ├── 02_data.sql               # 菜单、字典和基础数据
+-    ├── 03_constraints.sql        # 约束
+-    ├── 04_indexes.sql            # 索引
+-    ├── bixi.sql                     # UPMS 独立脚本
+-    ├── bixi_ai.sql                  # AI 独立脚本
+-    ├── bixi_form.sql                # 表单独立脚本
+-    ├── bixi_gen.sql                 # 生成器独立脚本
+-    ├── bixi_job.sql                 # Quartz 独立脚本
+-    ├── bixi_workflow.sql            # Workflow 独立脚本
+-    ├── DATABASE.md                 # 数据库设计说明
+-    ├── DATA_DICTIONARY.md          # 表和字段说明
+-    ├── README.md                   # SQL 使用说明
+-    └── migrations/                 # 既有数据库的受控增量迁移
+-        └── README.md               # 迁移顺序、前置条件和回滚边界
++sql/
++├── 01_schema.sql             # 新库全量建表
++├── 02_data.sql               # 菜单、字典和基础数据
++├── 03_constraints.sql        # 约束
++├── 04_indexes.sql            # 索引
++├── bixi.sql                     # UPMS 独立脚本（历史快照，勿用于新库）
++├── bixi_ai.sql                  # AI 独立脚本（历史快照）
++├── bixi_form.sql                # 表单独立脚本（历史快照）
++├── bixi_gen.sql                 # 生成器独立脚本（历史快照）
++├── bixi_job.sql                 # Quartz 独立脚本（历史快照）
++├── bixi_workflow.sql            # Workflow 独立脚本（历史快照）
++├── DATABASE.md                 # 数据库设计说明
++├── DATA_DICTIONARY.md          # 表和字段说明
++├── README.md                   # SQL 使用说明
++├── generated/                  # 生成器输出的菜单 SQL
++└── migrations/                 # 既有数据库的受控增量迁移
++    └── README.md               # 迁移顺序、前置条件和回滚边界
+ ```
+ 
+ ## 使用边界
+ 
+-- 新建数据库按 [`sql/README.md`](../../../bixi-project-documents/sql/README.md) 中的 `01` → `02` → `03` → `04` 顺序执行；Compose 还会最后执行 `05_runtime_secrets.sh` 写入运行时密码和 OAuth client secret。
++- 新建数据库按 [`sql/README.md`](../../../sql/README.md) 中的 `01` → `02` → `03` → `04` 顺序执行；Compose 还会最后执行 `05_runtime_secrets.sh` 写入运行时密码和 OAuth client secret。
+ - 四个初始化文件名现在就是执行顺序：`01_schema.sql` 建表、`02_data.sql` 装载种子数据、`03_constraints.sql` 添加约束、`04_indexes.sql` 创建索引。
+-- 既有数据库先阅读 [`sql/migrations/README.md`](../../../bixi-project-documents/sql/migrations/README.md)，按维护窗口和模块依赖执行增量迁移；不要重放全量初始化脚本。
++- 既有数据库先阅读 [`sql/migrations/README.md`](../../../sql/migrations/README.md)，按维护窗口和模块依赖执行增量迁移；不要重放全量初始化脚本。
+ - 模块独立 SQL 适合按需初始化对应模块，使用前应确认目标库和已有表结构，避免与全量脚本重复建表。
+ - 迁移脚本会对已有列、索引、菜单或权限做结构校验；发现冲突时应停止并人工处理，不要用全量脚本覆盖业务数据。
+ 
+@@ -46,4 +45,4 @@ BIXI_MIGRATION_CONFIRM=APPLY_PHASE2_MIGRATIONS \
+ make phase2-schema-migrate
+ ```
+ 
+-只维护 Workflow/Rabbit 批次时使用 `make workflow-schema-migrate`，具体脚本顺序、数据库权限、Redis 权限缓存清理和回退边界以 [`sql/migrations/README.md`](../../../bixi-project-documents/sql/migrations/README.md) 为准。
++只维护 Workflow/Rabbit 批次时使用 `make workflow-schema-migrate`，具体脚本顺序、数据库权限、Redis 权限缓存清理和回退边界以 [`sql/migrations/README.md`](../../../sql/migrations/README.md) 为准。
+diff --git a/docs/modules/bixi-project-documents/sql/README.md b/docs/modules/bixi-project-documents/sql/README.md
+index 9bef447..7d8cdb0 100644
+--- a/docs/modules/bixi-project-documents/sql/README.md
++++ b/docs/modules/bixi-project-documents/sql/README.md
+@@ -19,7 +19,7 @@
+ 
+ `migrations/` 保存按日期和名称排序的增量脚本，覆盖租户、权限、Workflow/Flowable、可靠投递、Quartz、生成器、AI/RAG、通知和示例业务等演进。迁移脚本按文件登记到 `bixi_schema_migration`，同一文件成功后可跳过重复执行。
+ 
+-完整前置条件、迁移顺序和各模块的维护窗口要求见 [`migrations/README.md`](../../../../bixi-project-documents/sql/migrations/README.md)。常用入口：
++完整前置条件、迁移顺序和各模块的维护窗口要求见 [`migrations/README.md`](../../../../sql/migrations/README.md)。常用入口：
+ 
+ ```bash
+ make phase2-migration-list
+@@ -32,9 +32,9 @@ make phase2-schema-migrate
+ 
+ 已有数据库不要重新执行 `01_schema.sql` 到 `04_indexes.sql`。迁移失败时保留已执行的 DDL 和迁移账本，修复报告的结构冲突后按迁移说明重试。
+ 
+-`make phase2-schema-migrate` 和 `make workflow-schema-migrate` 通过 Docker Compose 执行；直接打包部署时停止应用和消费者，使用 MySQL CLI 按 [`migrations/README.md`](../../../../bixi-project-documents/sql/migrations/README.md) 的文件名顺序逐个执行，并在 `bixi_schema_migration` 登记成功文件。
++`make phase2-schema-migrate` 和 `make workflow-schema-migrate` 通过 Docker Compose 执行；直接打包部署时停止应用和消费者，使用 MySQL CLI 按 [`migrations/README.md`](../../../../sql/migrations/README.md) 的文件名顺序逐个执行，并在 `bixi_schema_migration` 登记成功文件。
+ 
+ ## 设计文档
+ 
+-- [`DATABASE.md`](../../../../bixi-project-documents/sql/DATABASE.md)：数据库结构和模块关系。
+-- [`DATA_DICTIONARY.md`](../../../../bixi-project-documents/sql/DATA_DICTIONARY.md)：表、字段和取值说明。
++- [`DATABASE.md`](../../../../sql/DATABASE.md)：数据库结构和模块关系。
++- [`DATA_DICTIONARY.md`](../../../../sql/DATA_DICTIONARY.md)：表、字段和取值说明。
+diff --git a/docs/notification/A4-gap-ledger.md b/docs/notification/A4-gap-ledger.md
+index 2becc76..fb2c73d 100644
+--- a/docs/notification/A4-gap-ledger.md
++++ b/docs/notification/A4-gap-ledger.md
+@@ -11,7 +11,7 @@
+ | A3 审计与权限 | 已实现未验收 | **有证据**：`.../NoticeDeliveryLedgerTransition.java:11-29` 为不可变转换行；`.../NoticeDeliveryReconciliationController.java:31-63` 使用 `sys_notice_view`/`sys_notice_send`；`.../NoticeDeliveryReconciliationServiceImpl.java:28-106` 重复执行租户检查 | 完整 cloud/single HTTP、生产 RBAC 配置仍未执行 |
+ | cloud/single 复用 | 已验证 | **有证据**：`PublishedNoticeNotifier`、`NoticeDeliveryLedgerServiceImpl`、`NoticeDeliveryReconciliationServiceImpl` 位于 upms-biz；A3 双模定向测试各 11/11 | 真实进程装配和网络路径未执行 |
+ | A2 HMAC/event ID | 已验证 | **有证据**：`docs/notification/PROVIDER_CONTRACT.md` A2 章节；`WebhookSigningTest`、`examples/webhook-receiver/receiver.test.mjs` | 真实供应商回执和密钥轮换不在范围 |
+-| 迁移首次/重复/回滚 | 已验证（隔离库） | **有证据**：`bixi-project-documents/sql/migrations/20261113_notice_delivery_ledger.sql`、`.../migrations/README.md`；A3 隔离 MySQL 记录 | 真实业务库禁止连接；归档/恢复操作仍需 A4 演练 |
++| 迁移首次/重复/回滚 | 已验证（隔离库） | **有证据**：`sql/migrations/20261113_notice_delivery_ledger.sql`、`.../migrations/README.md`；A3 隔离 MySQL 记录 | 真实业务库禁止连接；归档/恢复操作仍需 A4 演练 |
+ | 运营批次查询 | 已实现未验收 | **有证据**：`NoticeDeliveryReconciliationServiceImpl` 提供 tenant-context、时间窗、状态/渠道、分页和 provider-neutral 摘要；Controller 暴露 `/page`、`/metrics` | 完整 cloud/single HTTP 和生产 RBAC 仍未执行 |
+ | 回执分类 | 已实现未验收 | **有证据**：`NoticeReceiptClassification`、`NoticeReceiptService` 将回执归一为成功/失败/未知；重复回执沿用 CAS | 真实供应商签名回执适配仍待外部契约；A2 receiver 不是回执证据 |
+ | 保留/归档/恢复 | 已实现未验收 | **有证据**：`scripts/notice-delivery-archive.mjs` 及 5 项归档测试覆盖摘要 manifest、行数/文件完整性、敏感字段、哨兵、重复恢复和冲突拒绝；本轮独立运行 `node --test scripts/notice-delivery-archive.test.mjs` 通过 | 真实 MySQL 归档、锁表和恢复仍未执行 |
+diff --git a/docs/notification/PROVIDER_CONTRACT.md b/docs/notification/PROVIDER_CONTRACT.md
+index 16e2465..7f2857e 100644
+--- a/docs/notification/PROVIDER_CONTRACT.md
++++ b/docs/notification/PROVIDER_CONTRACT.md
+@@ -155,7 +155,7 @@ codegraph sync .
+ 
+ ### 迁移与恢复
+ 
+-新表由 `bixi-project-documents/sql/migrations/20261113_notice_delivery_ledger.sql` 增量创建，规范新库同时写入 `01_schema.sql`。迁移先在停写维护窗口运行，重复执行只核对兼容结构和唯一索引，不覆盖现有 `sys_notice`/`sys_user_notice` 数据。回滚需先降级应用并归档台账，确认归档后才可人工删除 `sys_notice_delivery_ledger`；回滚不会删除既有通知数据。正式迁移、回滚和恢复验证必须在隔离数据库完成，当前工作包不连接真实业务库。
++新表由 `sql/migrations/20261113_notice_delivery_ledger.sql` 增量创建，规范新库同时写入 `01_schema.sql`。迁移先在停写维护窗口运行，重复执行只核对兼容结构和唯一索引，不覆盖现有 `sys_notice`/`sys_user_notice` 数据。回滚需先降级应用并归档台账，确认归档后才可人工删除 `sys_notice_delivery_ledger`；回滚不会删除既有通知数据。正式迁移、回滚和恢复验证必须在隔离数据库完成，当前工作包不连接真实业务库。
+ 
+ ### A3 验证边界
+ 
+@@ -177,4 +177,4 @@ A4 在 A3 台账上增加运营查询和证据边界，不改变发送状态机
+ 
+ `NoticeMessageDTO` 新增 `sourceEventId`（源事件稳定幂等键，最长 128 字符）。当消息不带 `noticeId` 时，消费者必须携带非空 `sourceEventId`，否则抛 `IllegalArgumentException`，不再静默地每次新建通知。消费者先按 `tenant_id + source_event_id` 查询已有通知并复用；并发创建撞上唯一键时捕获 `DuplicateKeyException` 后重查复用，因此 Rabbit 重试和多实例 fan-out 只会产生一条 `sys_notice` 与一套收件人。带 `noticeId` 的既有路径保持不变。
+ 
+-持久化由 `sys_notice.source_event_id`（`varchar(128)`、`utf8mb4_bin`、可空）与唯一键 `uk_sys_notice_source_event (tenant_id, source_event_id)` 保证；人工创建的通知该列为 NULL，不受唯一约束影响。全新库由 `01_schema.sql` 提供，既有库执行 `bixi-project-documents/sql/migrations/20261227_notice_source_event.sql`（校验列/索引定义、拒绝既有重复值、可重复执行）。`sourceEventId` 只在消费者创建已发布通知时写入，管理端编辑接口不能声明或修改该键。
++持久化由 `sys_notice.source_event_id`（`varchar(128)`、`utf8mb4_bin`、可空）与唯一键 `uk_sys_notice_source_event (tenant_id, source_event_id)` 保证；人工创建的通知该列为 NULL，不受唯一约束影响。全新库由 `01_schema.sql` 提供，既有库执行 `sql/migrations/20261227_notice_source_event.sql`（校验列/索引定义、拒绝既有重复值、可重复执行）。`sourceEventId` 只在消费者创建已发布通知时写入，管理端编辑接口不能声明或修改该键。
+diff --git a/docs/plans/2026-07-03-bixi-completion-validation.md b/docs/plans/2026-07-03-bixi-completion-validation.md
+index 096d474..15da916 100644
+--- a/docs/plans/2026-07-03-bixi-completion-validation.md
++++ b/docs/plans/2026-07-03-bixi-completion-validation.md
+@@ -14,15 +14,15 @@
+ 
+ ## File Structure
+ 
+-- Modify: `bixi-project-documents/sql/README.md`
++- Modify: `sql/README.md`
+   - Correct table counts, script inventory, execution order, and known module coverage.
+-- Modify: `bixi-project-documents/sql/DATABASE.md`
++- Modify: `sql/DATABASE.md`
+   - Align schema descriptions with actual table definitions and remove inaccurate universal field claims.
+-- Modify: `bixi-project-documents/sql/DATA_DICTIONARY.md`
++- Modify: `sql/DATA_DICTIONARY.md`
+   - Align `sys_role` and generator table field names with current SQL/entities.
+-- Modify: `bixi-project-documents/sql/03_constraints.sql`
++- Modify: `sql/03_constraints.sql`
+   - Fix or defer self-referential foreign keys that conflict with root `parent_id` values.
+-- Modify: `bixi-project-documents/sql/04_indexes.sql`
++- Modify: `sql/04_indexes.sql`
+   - Replace stale column names and avoid duplicate/wrong indexes.
+ - Modify: `bixi-module/bixi-upms-biz/src/main/resources/mapper/SysUserMapper.xml`
+   - Replace stale `sys_role` column names in user role joins.
+@@ -61,13 +61,13 @@ Add this structure:
+ 
+ ## Verified Inputs
+ 
+-- `bixi-project-documents/sql/01_schema.sql`
+-- `bixi-project-documents/sql/03_constraints.sql`
+-- `bixi-project-documents/sql/04_indexes.sql`
+-- `bixi-project-documents/sql/02_data.sql`
+-- `bixi-project-documents/sql/README.md`
+-- `bixi-project-documents/sql/DATABASE.md`
+-- `bixi-project-documents/sql/DATA_DICTIONARY.md`
++- `sql/01_schema.sql`
++- `sql/03_constraints.sql`
++- `sql/04_indexes.sql`
++- `sql/02_data.sql`
++- `sql/README.md`
++- `sql/DATABASE.md`
++- `sql/DATA_DICTIONARY.md`
+ - Java entities and MyBatis mapper XML files that reference SQL tables.
+ 
+ ## Findings
+@@ -101,9 +101,9 @@ git commit -m "docs: capture database contract audit"
+ ### Task 2: Fix Database Documentation Inventory
+ 
+ **Files:**
+-- Modify: `bixi-project-documents/sql/README.md`
+-- Modify: `bixi-project-documents/sql/DATABASE.md`
+-- Modify: `bixi-project-documents/sql/DATA_DICTIONARY.md`
++- Modify: `sql/README.md`
++- Modify: `sql/DATABASE.md`
++- Modify: `sql/DATA_DICTIONARY.md`
+ 
+ - [ ] **Step 1: Update table count and script inventory**
+ 
+@@ -151,7 +151,7 @@ Replace `sys_role` field rows so the dictionary uses these names:
+ Run:
+ 
+ ```bash
+-rg -n "update_generator_templates|UPDATE_TEMPLATES_GUIDE|role_name|role_code|role_desc|所有表.*tenant_id|所有表.*del_flag" bixi-project-documents/sql
++rg -n "update_generator_templates|UPDATE_TEMPLATES_GUIDE|role_name|role_code|role_desc|所有表.*tenant_id|所有表.*del_flag" sql
+ ```
+ 
+ Expected: no output, except SQL comments only if they explicitly describe a migration from old fields to current fields.
+@@ -159,7 +159,7 @@ Expected: no output, except SQL comments only if they explicitly describe a migr
+ - [ ] **Step 5: Commit**
+ 
+ ```bash
+-git add bixi-project-documents/sql/README.md bixi-project-documents/sql/DATABASE.md bixi-project-documents/sql/DATA_DICTIONARY.md
++git add sql/README.md sql/DATABASE.md sql/DATA_DICTIONARY.md
+ git commit -m "docs: align database documentation with schema"
+ ```
+ 
+@@ -167,8 +167,8 @@ git commit -m "docs: align database documentation with schema"
+ 
+ **Files:**
+ - Modify: `bixi-module/bixi-upms-biz/src/main/resources/mapper/SysUserMapper.xml`
+-- Modify: `bixi-project-documents/sql/03_constraints.sql`
+-- Modify: `bixi-project-documents/sql/04_indexes.sql`
++- Modify: `sql/03_constraints.sql`
++- Modify: `sql/04_indexes.sql`
+ 
+ - [ ] **Step 1: Update mapper role column references**
+ 
+@@ -213,7 +213,7 @@ Do not create `idx_role_code` if `01_schema.sql` already defines that index name
+ Run:
+ 
+ ```bash
+-rg -n "role_name|role_code|role_desc" bixi-module bixi-project-documents/sql/03_constraints.sql bixi-project-documents/sql/04_indexes.sql
++rg -n "role_name|role_code|role_desc" bixi-module sql/03_constraints.sql sql/04_indexes.sql
+ ```
+ 
+ Expected: no executable SQL or mapper references to missing physical columns. Aliases like `AS role_name` are acceptable only in mapper `SELECT` clauses.
+@@ -221,14 +221,14 @@ Expected: no executable SQL or mapper references to missing physical columns. Al
+ - [ ] **Step 5: Commit**
+ 
+ ```bash
+-git add bixi-module/bixi-upms-biz/src/main/resources/mapper/SysUserMapper.xml bixi-project-documents/sql/03_constraints.sql bixi-project-documents/sql/04_indexes.sql
++git add bixi-module/bixi-upms-biz/src/main/resources/mapper/SysUserMapper.xml sql/03_constraints.sql sql/04_indexes.sql
+ git commit -m "fix: align role SQL columns with schema"
+ ```
+ 
+ ### Task 4: Fix Generator Index Script
+ 
+ **Files:**
+-- Modify: `bixi-project-documents/sql/04_indexes.sql`
++- Modify: `sql/04_indexes.sql`
+ 
+ - [ ] **Step 1: Replace missing datasource column**
+ 
+@@ -249,7 +249,7 @@ CREATE INDEX idx_gen_datasource_config_type_status ON gen_datasource_config(ds_t
+ Run:
+ 
+ ```bash
+-rg -n "CREATE TABLE `gen_datasource_config`|`ds_type`|`db_type`" bixi-project-documents/sql/01_schema.sql bixi-project-documents/sql/04_indexes.sql
++rg -n "CREATE TABLE `gen_datasource_config`|`ds_type`|`db_type`" sql/01_schema.sql sql/04_indexes.sql
+ ```
+ 
+ Expected: `gen_datasource_config` contains `ds_type`; no index on `gen_datasource_config(db_type, status)` remains.
+@@ -257,15 +257,15 @@ Expected: `gen_datasource_config` contains `ds_type`; no index on `gen_datasourc
+ - [ ] **Step 3: Commit**
+ 
+ ```bash
+-git add bixi-project-documents/sql/04_indexes.sql
++git add sql/04_indexes.sql
+ git commit -m "fix: correct generator datasource indexes"
+ ```
+ 
+ ### Task 5: Make Foreign Key Constraints Executable
+ 
+ **Files:**
+-- Modify: `bixi-project-documents/sql/03_constraints.sql`
+-- Modify: `bixi-project-documents/sql/README.md`
++- Modify: `sql/03_constraints.sql`
++- Modify: `sql/README.md`
+ 
+ - [ ] **Step 1: Decide root parent strategy**
+ 
+@@ -307,7 +307,7 @@ In `README.md`, add:
+ Run:
+ 
+ ```bash
+-rg -n "fk_sys_menu_parent|fk_sys_dept_parent" bixi-project-documents/sql/03_constraints.sql
++rg -n "fk_sys_menu_parent|fk_sys_dept_parent" sql/03_constraints.sql
+ ```
+ 
+ Expected: no executable `ALTER TABLE ... FOREIGN KEY` statements for those two names.
+@@ -315,7 +315,7 @@ Expected: no executable `ALTER TABLE ... FOREIGN KEY` statements for those two n
+ - [ ] **Step 5: Commit**
+ 
+ ```bash
+-git add bixi-project-documents/sql/03_constraints.sql bixi-project-documents/sql/README.md
++git add sql/03_constraints.sql sql/README.md
+ git commit -m "fix: make database constraints match root data"
+ ```
+ 
+@@ -666,10 +666,10 @@ Use a local MySQL instance or container. Execute:
+ 
+ ```bash
+ mysql -uroot -p -e "DROP DATABASE IF EXISTS bixi_verify; CREATE DATABASE bixi_verify DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
+-mysql -uroot -p bixi_verify < bixi-project-documents/sql/01_schema.sql
+-mysql -uroot -p bixi_verify < bixi-project-documents/sql/02_data.sql
+-mysql -uroot -p bixi_verify < bixi-project-documents/sql/03_constraints.sql
+-mysql -uroot -p bixi_verify < bixi-project-documents/sql/04_indexes.sql
++mysql -uroot -p bixi_verify < sql/01_schema.sql
++mysql -uroot -p bixi_verify < sql/02_data.sql
++mysql -uroot -p bixi_verify < sql/03_constraints.sql
++mysql -uroot -p bixi_verify < sql/04_indexes.sql
+ ```
+ 
+ Expected: every command exits with status 0.
+@@ -687,7 +687,7 @@ Expected: `50`.
+ - [ ] **Step 3: Commit SQL execution fixes if needed**
+ 
+ ```bash
+-git add bixi-project-documents/sql
++git add sql
+ git commit -m "fix: make database scripts executable"
+ ```
+ 
+diff --git a/docs/plans/2026-12-28-coding-and-documentation-standards-draft.md b/docs/plans/2026-12-28-coding-and-documentation-standards-draft.md
+index 0694d7b..052bd4a 100644
+--- a/docs/plans/2026-12-28-coding-and-documentation-standards-draft.md
++++ b/docs/plans/2026-12-28-coding-and-documentation-standards-draft.md
+@@ -141,7 +141,7 @@ sql/
+   README.md         表清单（脚本生成）与迁移说明
+ ```
+ 
+-- 文档树只有 `docs/` 与根 `sql/`；旧的 `.docs/` 已并入 `docs/`，`bixi-project-documents/` 只剩 `sql/`（S1 暂留），`docs/superpowers/` 已迁入 `docs/plans/archive/`。
++- 文档树只有 `docs/` 与根 `sql/`；旧的 `.docs/` 已并入 `docs/`，`bixi-project-documents/` 已整体上提为根 `sql/`（S1b），`docs/superpowers/` 已迁入 `docs/plans/archive/`。
+ - 归属判断：能被代码推翻的进 `docs/`；一次执行的输出进 `docs/evidence/`；schema 与种子进 `sql/`。
+ 
+ ### 3.2 命名
+@@ -266,8 +266,8 @@ Evidence: docs/evidence/20261228-upms/
+ | `bixi-project-documents/plans/*.md` | `docs/plans/` |
+ | `bixi-project-documents/validation/*.md` | `docs/audits/` |
+ | `bixi-project-documents/tools/start-tools.sh` | `scripts/start-tools.sh` |
+-| `bixi-project-documents/sql/{01..04,migrations}` | `sql/`（S1 原样搬迁），S2 再转为 `sql/migrations/V1..V4` 与后续版本 |
+-| `bixi-project-documents/sql/DATABASE.md`、`DATA_DICTIONARY.md` | 合并为 `sql/README.md` 的表清单与说明 |
++| `sql/{01..04,migrations}` | `sql/`（S1 原样搬迁），S2 再转为 `sql/migrations/V1..V4` 与后续版本 |
++| `sql/DATABASE.md`、`DATA_DICTIONARY.md` | 合并为 `sql/README.md` 的表清单与说明 |
+ | `docs/superpowers/{specs,plans}` | `docs/plans/archive/` |
+ | `test-evidence/<scope>-<date>/` | `docs/evidence/<date>-<scope>/`，只留 README 与关键输出 |
+ 
+diff --git a/docs/workflow/EVIDENCE-1B.md b/docs/workflow/EVIDENCE-1B.md
+index 24f4b4c..f94bd3d 100644
+--- a/docs/workflow/EVIDENCE-1B.md
++++ b/docs/workflow/EVIDENCE-1B.md
+@@ -12,7 +12,7 @@
+ - 扩展状态由引擎的流程完成事件更新；兼容普通/terminate/error/escalation 完成事件。旧节点监听器保留兼容入口，不再把单个并行分支结束当作整个流程完成。无模型监听器和并行分支分别有真实回归。
+ - 委派后受托人通过 `/workflow/task/resolve` 交回原办理人，不能代替原办理人直接审批；新一轮委派以当前办理人为 owner，覆盖永久转办和重新认领后的情形。
+ - 旧请假/报销 BPMN 改用实际 Spring 监听器；新增独立 `demo_leave_approval` 及图形坐标，审批人由业务调用方传入。重复部署相同资源的集成用例启用 Flowable 去重。
+-- 规范 SQL 补齐九张表的 22 个继承字段；提供[可重复执行的增量迁移](../../bixi-project-documents/sql/migrations/README.md)。MyBatis 填充保留显式业务状态，创建/更新操作者和删除默认值的原有规则保留。
++- 规范 SQL 补齐九张表的 22 个继承字段；提供[可重复执行的增量迁移](../../sql/migrations/README.md)。MyBatis 填充保留显式业务状态，创建/更新操作者和删除默认值的原有规则保留。
+ - 删除原先 mock 被测 Service 自身的 `WorkflowServiceTest`，由真实实现集成测试替代。`make workflow-test` 扩展到全部 Workflow 测试，新增 `make workflow-mysql-test` 和 GitLab MySQL 双 Profile 作业。
+ - 操作日志在请求线程快照当前认证用户 ID；真实异步日志监听器在清空请求/安全上下文后仍向保存契约传入原操作者。此测试只隔离下游日志存储，未 mock 日志生成或监听实现。
+ 
+diff --git a/docs/workflow/EVIDENCE-C-BLACKBOX.md b/docs/workflow/EVIDENCE-C-BLACKBOX.md
+index ac79fe1..30d750b 100644
+--- a/docs/workflow/EVIDENCE-C-BLACKBOX.md
++++ b/docs/workflow/EVIDENCE-C-BLACKBOX.md
+@@ -91,8 +91,8 @@ mvn -pl bixi-module/bixi-ai-biz -am \
+ 在正在运行的隔离容器 `bixi-phase2-verify-single-mysql-1`（MySQL `8.4.3`）中创建一次性数据库，使用缺少新增字段的旧版 AI 表结构，依次执行以下两个迁移各两次：
+ 
+ ```text
+-bixi-project-documents/sql/migrations/20260926_ai_base_entity_columns.sql
+-bixi-project-documents/sql/migrations/20260926_ai_rag_ingestion.sql
++sql/migrations/20260926_ai_base_entity_columns.sql
++sql/migrations/20260926_ai_rag_ingestion.sql
+ ```
+ 
+ 两轮均成功。最终检查确认 `ai_session`、`ai_message`、`ai_conversation`、`ai_document` 均具备 `status/data_status/remark`，`ai_embedding` 具备 `embedding/chunk_content/status/data_status/remark`，并存在精确列序的 `idx_embedding_document_chunk(document_id,chunk_index,del_flag)`。临时数据库在检查后删除。该结果证明迁移脚本在真实 MySQL 8.4 上可从旧结构升级且重复执行幂等；不代表完整业务数据迁移或真实 DashScope/provider 行为，Cloud AI HTTP 运行态结果见下文。
+diff --git a/docs/workflow/LEAVE_STAGE1.md b/docs/workflow/LEAVE_STAGE1.md
+index 3bed3fb..380577f 100644
+--- a/docs/workflow/LEAVE_STAGE1.md
++++ b/docs/workflow/LEAVE_STAGE1.md
+@@ -16,6 +16,6 @@ HTTP 结果入口仅在 cloud 注册，使用现有 `@Inner` 校验并依赖网
+ 
+ 阶段 2 尚未实现：持久化 outbox/inbox、自动重试、结果投递恢复、异常提交的按业务键定位、自动对账与重提轮次。启动请求超时等结果不明时保留 `SUBMITTING`，禁止盲目重试；无确认绑定的申请需要人工核查。此阶段不能视为生产可靠投递保证。
+ 
+-新数据库使用规范初始化 SQL。已有数据库执行增量迁移 `bixi-project-documents/sql/migrations/20260921_demo_leave_request.sql`；迁移只新增表及索引，不删除已有数据。
++新数据库使用规范初始化 SQL。已有数据库执行增量迁移 `sql/migrations/20260921_demo_leave_request.sql`；迁移只新增表及索引，不删除已有数据。
+ 
+ 验证：`LeaveRequestIntegrationTest` 使用实际服务、MyBatis、事务和规范 SQL 建立的 H2 数据库，仅工作流和用户外部契约使用替身。覆盖 CRUD、分页、可信身份、审批人过滤、提交竞争、事务边界、结果冲突与回调时序，以及实际 Controller 的校验、权限及日志切面。`LeaveAdapterConfigurationTest` 检查开关和模式装配；`WorkflowResultContractTest` 经真实测试 HTTP 连接验证结果 DTO 与内部请求头。双模运行验收由统一验收脚本执行；本页不以单模块测试代替运行验收。
+diff --git a/docs/workflow/OPERATIONS.md b/docs/workflow/OPERATIONS.md
+index 73e87b3..3cc17d2 100644
+--- a/docs/workflow/OPERATIONS.md
++++ b/docs/workflow/OPERATIONS.md
+@@ -107,7 +107,7 @@ make verify-single
+ 
+ `WORKFLOW_SCHEMA_UPDATE=false` 为安全默认值。仅对可丢弃的开发库可显式改为 true 让 Flowable 初始化表；生产应使用与 Flowable 7.1.0 对应的受控迁移，先完成数据库变更再启用副本。`scripts/migrate-workflow-schema.sh` 负责停机确认、顺序执行和迁移登记；跨旧版本升级兼容、自动回滚和完整生产演练仍未完成，不能据此宣称第二阶段退出条件已满足。
+ 
+-关闭开关不会删除 ACT_* 或工作流扩展表。仓库初始化 SQL 含破坏性重建操作，已有库禁止整体重放。扩展表继承字段的升级使用[独立增量迁移](../../bixi-project-documents/sql/migrations/README.md)。旧 BPMN 的抽象监听器引用已修正；新增 `demo_leave_approval` 可在启用后的类路径自动部署中加载。重复部署及审批基础的证据见 [1B 记录](EVIDENCE-1B.md)，四组实际运行结果见 [阶段一报告](EVIDENCE-STAGE1.md)。
++关闭开关不会删除 ACT_* 或工作流扩展表。仓库初始化 SQL 含破坏性重建操作，已有库禁止整体重放。扩展表继承字段的升级使用[独立增量迁移](../../sql/migrations/README.md)。旧 BPMN 的抽象监听器引用已修正；新增 `demo_leave_approval` 可在启用后的类路径自动部署中加载。重复部署及审批基础的证据见 [1B 记录](EVIDENCE-1B.md)，四组实际运行结果见 [阶段一报告](EVIDENCE-STAGE1.md)。
+ 
+ ## 模式迁移与恢复边界
+ 
+diff --git a/docs/workflow/PLAN-STAGE2.md b/docs/workflow/PLAN-STAGE2.md
+index 26bb3fd..639d9f5 100644
+--- a/docs/workflow/PLAN-STAGE2.md
++++ b/docs/workflow/PLAN-STAGE2.md
+@@ -40,7 +40,7 @@
+ 
+ ### 2.2 数据所有权及表
+ 
+-所有表写入 `bixi-project-documents/sql/01_schema.sql`，查询索引写入 `04_indexes.sql`；已有库的增量脚本放 `bixi-project-documents/sql/migrations/20260921_workflow_stage2_*.sql`。新的可靠性表不继承 `BaseEntity`，不用逻辑删除，也不自动清除去重记录。UUID 使用 ASCII binary 排序规则，hash 固定 CHAR(64)，时间使用 UTC `DATETIME(6)`；现有业务展示时间维持项目约定，在事件边界显式转换。
++所有表写入 `sql/01_schema.sql`，查询索引写入 `04_indexes.sql`；已有库的增量脚本放 `sql/migrations/20260921_workflow_stage2_*.sql`。新的可靠性表不继承 `BaseEntity`，不用逻辑删除，也不自动清除去重记录。UUID 使用 ASCII binary 排序规则，hash 固定 CHAR(64)，时间使用 UTC `DATETIME(6)`；现有业务展示时间维持项目约定，在事件边界显式转换。
+ 
+ | 表 / 所有者 | 核心列 | 唯一性、状态及约束 |
+ | --- | --- | --- |
+@@ -247,7 +247,7 @@ Workflow 完成事件增加明确 outcome（APPROVED/REJECTED/CANCELED/EXECUTION
+ - `bixi-module/bixi-workflow-biz/src/main/java/com/lotus/bixi/workflow/controller/WorkflowCommandController.java`
+ - `bixi-module/bixi-workflow-biz/src/main/java/com/lotus/bixi/workflow/controller/WorkflowCommandExceptionAdvice.java`
+ - `bixi-module/bixi-workflow-biz/src/test/java/com/lotus/bixi/workflow/command/WorkflowRequestHasherTest.java`
+-- `bixi-project-documents/sql/migrations/20260921_workflow_stage2_2a.sql`
++- `sql/migrations/20260921_workflow_stage2_2a.sql`
+ 
+ **修改文件**：API 下 `dto/ProcessStartDTO.java`、`TaskCompleteDTO.java`、`TaskRejectDTO.java`、`TaskTransferDTO.java`、`TaskResolveDTO.java`、`TaskCommentDTO.java` 继承 WorkflowRequestDTO；`entity/WfProcessInstance.java` 增加请求及业务归属字段；API `service/WorkflowService.java`、`feign/RemoteWorkflowService.java` 增只读 `getCommand(requestId)`；`01_schema.sql`、`04_indexes.sql` 加表/约束。保持接口参数验证只在父契约声明，避免实现覆盖重定义约束。
+ 
+@@ -367,7 +367,7 @@ make backend-single-ci
+ - [ ] 实现 API 事件、UPMS/Workflow handler、各 owner 配置与 local transport，consumer 事务包含 inbox。`WorkflowStartCommandHandler` 使用 REQUIRED 的 2A 命令执行器，与 inbox 共享 engine 事务。
+ - [ ] 将 `startOnce` 末尾通过公开 `getById` 拼装返回值的做法拆成纯 `toProcessVO(instance)`；内部 handler 使用显式 actor 和已核验的实体构建结果，不触发依赖当前 SecurityContext 的公开查询。公开 details/command 查询仍执行原权限和数据可见性检查。
+ - [ ] 按第 3 节可信边界切换公共/内部 start：公共入口拒绝所有业务绑定字段、变量内同义关联和保留模型，可信 handler 只用服务端持久命令与 actor 快照。不增加仅靠 `FROM=Y` 可伪装的内部启动 HTTP 端点，不再依赖请求 bearer token 跨异步队列。
+-- [ ] 新增 `bixi-project-documents/sql/migrations/20260921_workflow_stage2_2c.sql`，在停写、封闭公共关联、对账旧记录后加业务唯一键；legacy 关联只从业务表已确认的 `LeaveRequest.processInstanceId` 加完整身份一致性核验回填 owner，不能反过来用 Workflow 自称的 businessId 寻找归属。未绑定 SUBMITTING 或其他无可信 owner 的记录保留核查，不猜测归属。真实 MySQL 测两个可信 commandId 竞争同 `(owner,table,id,round)` 只一实例，第二轮独立。
++- [ ] 新增 `sql/migrations/20260921_workflow_stage2_2c.sql`，在停写、封闭公共关联、对账旧记录后加业务唯一键；legacy 关联只从业务表已确认的 `LeaveRequest.processInstanceId` 加完整身份一致性核验回填 owner，不能反过来用 Workflow 自称的 businessId 寻找归属。未绑定 SUBMITTING 或其他无可信 owner 的记录保留核查，不猜测归属。真实 MySQL 测两个可信 commandId 竞争同 `(owner,table,id,round)` 只一实例，第二轮独立。
+ - [ ] 实际 HTTP 和 single 本地适配测试：攻击者提交另一个人的 leave id/round、伪造 owner、把关联藏到 variables、直接调用保留请假模型均拒绝；随后真实申请人提交成功且唯一轮次未被占用。Rabbit 非 UPMS 账户不能写命令 exchange，伪造 envelope 不能通过接收验证。
+ - [ ] 补 Started/Completed 乱序、重复、未知未来轮次、旧轮次、不同实例、同 eventId 不同 payload 测试，所有消息都有明确 PROCESSED/IGNORED/FAILED 证据。
+ - [ ] 移除新链路对 `RemoteWorkflowResultReceiver`、`LocalWorkflowResultReceiver`、`LeaveWorkflowResultController` 和旧 notifier 的依赖，更新装配测试。旧版本在途实例可以由 recorder 终态事件加对账补足；无 commandId 的旧数据只允许管理员核查绑定，不能自动信任早到事件。
+diff --git a/scripts/acceptance-menu-contract.test.mjs b/scripts/acceptance-menu-contract.test.mjs
+index e93097c..3caeecb 100644
+--- a/scripts/acceptance-menu-contract.test.mjs
++++ b/scripts/acceptance-menu-contract.test.mjs
+@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
+ import { readFile } from 'node:fs/promises';
+ import test from 'node:test';
+ 
+-const dataSql = await readFile(new URL('../bixi-project-documents/sql/02_data.sql', import.meta.url), 'utf8');
+-const dictMenuSql = await readFile(new URL('../bixi-project-documents/sql/generated/acceptance_dictAggregate_menu.sql', import.meta.url), 'utf8');
+-const paramMenuSql = await readFile(new URL('../bixi-project-documents/sql/generated/acceptance_publicParam_menu.sql', import.meta.url), 'utf8');
+-const migrationSql = await readFile(new URL('../bixi-project-documents/sql/migrations/20261005_acceptance_menus.sql', import.meta.url), 'utf8');
++const dataSql = await readFile(new URL('../sql/02_data.sql', import.meta.url), 'utf8');
++const dictMenuSql = await readFile(new URL('../sql/generated/acceptance_dictAggregate_menu.sql', import.meta.url), 'utf8');
++const paramMenuSql = await readFile(new URL('../sql/generated/acceptance_publicParam_menu.sql', import.meta.url), 'utf8');
++const migrationSql = await readFile(new URL('../sql/migrations/20261005_acceptance_menus.sql', import.meta.url), 'utf8');
+ 
+ const dictMenus = [
+ 	[7200, null, '/acceptance/dictAggregate/index'],
+diff --git a/scripts/bixi.sh b/scripts/bixi.sh
+index 17e96eb..ed333b7 100755
+--- a/scripts/bixi.sh
++++ b/scripts/bixi.sh
+@@ -565,10 +565,10 @@ doctor() {
+     check_ports "${mode}"
+ 
+     for file in \
+-        bixi-project-documents/sql/01_schema.sql \
+-        bixi-project-documents/sql/02_data.sql \
+-        bixi-project-documents/sql/03_constraints.sql \
+-        bixi-project-documents/sql/04_indexes.sql; do
++        sql/01_schema.sql \
++        sql/02_data.sql \
++        sql/03_constraints.sql \
++        sql/04_indexes.sql; do
+         [ -s "${ROOT}/${file}" ] || fail "missing database asset: ${file}"
+     done
+ 
+diff --git a/scripts/migrate-workflow-schema.sh b/scripts/migrate-workflow-schema.sh
+index 0590211..7c06b2e 100755
+--- a/scripts/migrate-workflow-schema.sh
++++ b/scripts/migrate-workflow-schema.sh
+@@ -45,10 +45,10 @@ select_migration_files() {
+     return
+   fi
+   if [[ "$scope" == phase2 ]]; then
+-    find bixi-project-documents/sql/migrations -maxdepth 1 -type f -name '*.sql' -print | sort
++    find sql/migrations -maxdepth 1 -type f -name '*.sql' -print | sort
+     return
+   fi
+-  find bixi-project-documents/sql/migrations -maxdepth 1 -type f \
++  find sql/migrations -maxdepth 1 -type f \
+     \( -name '*workflow*.sql' -o -name '*flowable*.sql' -o -name '*reliable*.sql' -o -name '*demo_leave*.sql' -o -name '*idempotency.sql' \) \
+     -print | sort
+ }
+@@ -150,8 +150,8 @@ fi
+ 
+ for file in "${migration_files[@]}"; do
+   case "$file" in
+-    bixi-project-documents/sql/migrations/*.sql|sql/migrations/*.sql) ;;
+-    *) echo "Migration must be under bixi-project-documents/sql/migrations: $file" >&2; exit 1 ;;
++    sql/migrations/*.sql) ;;
++    *) echo "Migration must be under sql/migrations: $file" >&2; exit 1 ;;
+   esac
+   [[ -f "$file" ]] || { echo "Missing migration: $file" >&2; exit 1; }
+   id="$(basename "$file")"
+diff --git a/scripts/ops-contract-regression.test.mjs b/scripts/ops-contract-regression.test.mjs
+index ae3dc59..ccf7f86 100644
+--- a/scripts/ops-contract-regression.test.mjs
++++ b/scripts/ops-contract-regression.test.mjs
+@@ -6,7 +6,7 @@ import test from 'node:test';
+ 
+ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+ const read = (path) => readFileSync(join(root, path), 'utf8');
+-const dataSql = read('bixi-project-documents/sql/02_data.sql');
++const dataSql = read('sql/02_data.sql');
+ const ciYaml = read('.gitlab-ci.yml');
+ const dockerfile = read('deploy/docker/frontend.Dockerfile');
+ 
+@@ -102,7 +102,7 @@ test('UPMS-DATA-02 department closure is seeded for new databases and rebuildabl
+ 		'02_data.sql must seed the department closure'
+ 	);
+ 	assert.match(dataSql, /FROM sys_dept d\s+WHERE d\.del_flag = '0'/, 'closure seed must only cover active departments');
+-	const migration = read('bixi-project-documents/sql/migrations/20261227_dept_relation_backfill.sql');
++	const migration = read('sql/migrations/20261227_dept_relation_backfill.sql');
+ 	assert.match(migration, /CREATE PROCEDURE bixi_migrate_dept_relation_backfill_20261227/);
+ 	assert.match(migration, /START TRANSACTION;/);
+ 	assert.match(migration, /COMMIT;/);
+@@ -111,11 +111,11 @@ test('UPMS-DATA-02 department closure is seeded for new databases and rebuildabl
+ });
+ 
+ test('NOTICE-03 sys_notice carries a tenant-scoped source event key in schema and migration', () => {
+-	const schema = read('bixi-project-documents/sql/01_schema.sql');
++	const schema = read('sql/01_schema.sql');
+ 	const notice = schema.slice(schema.indexOf('CREATE TABLE `sys_notice`'), schema.indexOf('CREATE TABLE `sys_user_notice`'));
+ 	assert.match(notice, /`source_event_id` varchar\(128\) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL/);
+ 	assert.match(notice, /UNIQUE KEY `uk_sys_notice_source_event` \(`tenant_id`, `source_event_id`\)/);
+-	const migration = read('bixi-project-documents/sql/migrations/20261227_notice_source_event.sql');
++	const migration = read('sql/migrations/20261227_notice_source_event.sql');
+ 	assert.match(migration, /CREATE PROCEDURE bixi_migrate_notice_source_event_20261227/);
+ 	assert.match(migration, /information_schema\.columns/);
+ 	assert.match(migration, /CREATE UNIQUE INDEX uk_sys_notice_source_event/);
+@@ -126,7 +126,7 @@ test('FRONTEND-02 the retired form-design entry is neither seeded nor left behin
+ 	assert.doesNotMatch(menuSql, /\(9006,/);
+ 	assert.doesNotMatch(menuSql, /'\/gen\/design\/index'/);
+ 	assert.doesNotMatch(roleMenuSql, /\(1,\s*9006,/);
+-	const migration = read('bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql');
++	const migration = read('sql/migrations/20261227_remove_gen_design_menu.sql');
+ 	assert.match(migration, /CREATE PROCEDURE bixi_migrate_remove_gen_design_menu_20261227/);
+ 	assert.match(migration, /SIGNAL SQLSTATE '45000'/);
+ });
+diff --git a/scripts/public-param-schema.test.mjs b/scripts/public-param-schema.test.mjs
+index b25ce43..4c1286c 100644
+--- a/scripts/public-param-schema.test.mjs
++++ b/scripts/public-param-schema.test.mjs
+@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
+ import { readFileSync } from 'node:fs';
+ import { test } from 'node:test';
+ 
+-const sqlRoot = new URL('../bixi-project-documents/sql/', import.meta.url);
++const sqlRoot = new URL('../sql/', import.meta.url);
+ 
+ test('active public parameter keys are unique per tenant without blocking soft-delete reuse', () => {
+ 	for (const file of ['01_schema.sql', 'bixi.sql']) {
+diff --git a/scripts/test-active-natural-key-migration.test.mjs b/scripts/test-active-natural-key-migration.test.mjs
+index 811d110..86de771 100644
+--- a/scripts/test-active-natural-key-migration.test.mjs
++++ b/scripts/test-active-natural-key-migration.test.mjs
+@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
+ import { readFile } from 'node:fs/promises';
+ import { test } from 'node:test';
+ 
+-const migration = await readFile(new URL('../bixi-project-documents/sql/migrations/20261115_active_natural_key_constraints.sql', import.meta.url), 'utf8');
++const migration = await readFile(new URL('../sql/migrations/20261115_active_natural_key_constraints.sql', import.meta.url), 'utf8');
+ 
+ test('active natural-key migration rejects duplicate live rows and preserves soft deletes', () => {
+ 	assert.match(migration, /Duplicate active dictionary types/);
+diff --git a/scripts/test-browser-client-migration.test.mjs b/scripts/test-browser-client-migration.test.mjs
+index 6d9db15..22f83a5 100644
+--- a/scripts/test-browser-client-migration.test.mjs
++++ b/scripts/test-browser-client-migration.test.mjs
+@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
+ import { readFile } from 'node:fs/promises';
+ import { test } from 'node:test';
+ 
+-const migration = await readFile(new URL('../bixi-project-documents/sql/migrations/20261115_browser_oauth_client.sql', import.meta.url), 'utf8');
++const migration = await readFile(new URL('../sql/migrations/20261115_browser_oauth_client.sql', import.meta.url), 'utf8');
+ 
+ test('browser OAuth migration is guarded, repeatable, and secret-neutral', () => {
+ 	assert.match(migration, /information_schema\.tables/);
+diff --git a/scripts/test-generator-migration.py b/scripts/test-generator-migration.py
+index b6110c8..80f1c93 100644
+--- a/scripts/test-generator-migration.py
++++ b/scripts/test-generator-migration.py
+@@ -13,7 +13,7 @@ from local_test_preflight import ensure_local_test_preflight
+ 
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+-SQL_ROOT = ROOT / "bixi-project-documents/sql"
++SQL_ROOT = ROOT / "sql"
+ MIGRATION = SQL_ROOT / "migrations/20260924_generator_template_group_uniqueness.sql"
+ CONTAINER = "bixi-generator-migration-test-" + uuid.uuid4().hex[:12]
+ IMAGE = os.environ.get("GENERATOR_TEST_MYSQL_IMAGE", "mysql:8.4.3")
+diff --git a/scripts/test-generator-ui.mjs b/scripts/test-generator-ui.mjs
+index c529fef..f87fd49 100644
+--- a/scripts/test-generator-ui.mjs
++++ b/scripts/test-generator-ui.mjs
+@@ -50,8 +50,8 @@ test('template source updates use edit permission and display verified source me
+ });
+ 
+ test('phase-two generator and Quartz permissions are seeded and migratable', () => {
+-	const seed = readFileSync(new URL('../bixi-project-documents/sql/02_data.sql', import.meta.url), 'utf8');
+-	const migrationUrl = new URL('../bixi-project-documents/sql/migrations/20260924_phase2_permissions.sql', import.meta.url);
++	const seed = readFileSync(new URL('../sql/02_data.sql', import.meta.url), 'utf8');
++	const migrationUrl = new URL('../sql/migrations/20260924_phase2_permissions.sql', import.meta.url);
+ 	assert.ok(existsSync(migrationUrl), 'existing databases need an additive phase-two permission migration');
+ 	const migration = readFileSync(migrationUrl, 'utf8');
+ 	const permissions = new Map([
+@@ -72,8 +72,8 @@ test('phase-two generator and Quartz permissions are seeded and migratable', ()
+ });
+ 
+ test('fixed-source updates have a clean-schema uniqueness guard and operator contract', () => {
+-	const schema = readFileSync(new URL('../bixi-project-documents/sql/01_schema.sql', import.meta.url), 'utf8');
+-	const migrationUrl = new URL('../bixi-project-documents/sql/migrations/20260924_generator_template_group_uniqueness.sql', import.meta.url);
++	const schema = readFileSync(new URL('../sql/01_schema.sql', import.meta.url), 'utf8');
++	const migrationUrl = new URL('../sql/migrations/20260924_generator_template_group_uniqueness.sql', import.meta.url);
+ 	const operationsUrl = new URL('../docs/generator/FIXED-SOURCE-UPDATES.md', import.meta.url);
+ 	const manifestUrl = new URL('../docs/generator/examples/template-update-manifest.json.template', import.meta.url);
+ 	assert.ok(existsSync(migrationUrl), 'existing databases need an active template-group uniqueness migration');
+@@ -86,7 +86,7 @@ test('fixed-source updates have a clean-schema uniqueness guard and operator con
+ 	const migration = readFileSync(migrationUrl, 'utf8');
+ 	assert.match(migration, /Duplicate active generator group names require manual resolution/);
+ 	assert.match(migration, /ADD CONSTRAINT uk_gen_group_active_name UNIQUE \(active_group_name\)/);
+-	const tenantMigration = readFileSync(new URL('../bixi-project-documents/sql/migrations/20261227_generator_tenant_isolation.sql', import.meta.url), 'utf8');
++	const tenantMigration = readFileSync(new URL('../sql/migrations/20261227_generator_tenant_isolation.sql', import.meta.url), 'utf8');
+ 	assert.match(tenantMigration, /DROP INDEX uk_gen_group_active_name/);
+ 	assert.match(tenantMigration, /uk_gen_group_tenant_active_name UNIQUE \(tenant_id, active_group_name\)/);
+ 	const operations = readFileSync(operationsUrl, 'utf8');
+diff --git a/scripts/test-legacy-public-param-migration.test.mjs b/scripts/test-legacy-public-param-migration.test.mjs
+index 8b0317c..623e680 100644
+--- a/scripts/test-legacy-public-param-migration.test.mjs
++++ b/scripts/test-legacy-public-param-migration.test.mjs
+@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
+ import { readFile } from 'node:fs/promises';
+ import { test } from 'node:test';
+ 
+-const migration = await readFile(new URL('../bixi-project-documents/sql/migrations/20261115_legacy_public_param_permission.sql', import.meta.url), 'utf8');
++const migration = await readFile(new URL('../sql/migrations/20261115_legacy_public_param_permission.sql', import.meta.url), 'utf8');
+ 
+ test('legacy public parameter permission migration guards identity and administrator grant', () => {
+ 	assert.match(migration, /information_schema\.tables/);
+diff --git a/scripts/test-quartz-migration.py b/scripts/test-quartz-migration.py
+index 2aa78f0..b7a8f87 100644
+--- a/scripts/test-quartz-migration.py
++++ b/scripts/test-quartz-migration.py
+@@ -12,7 +12,7 @@ from local_test_preflight import ensure_local_test_preflight
+ 
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+-MIGRATION = ROOT / "bixi-project-documents/sql/migrations/20260926_quartz_retry_history.sql"
++MIGRATION = ROOT / "sql/migrations/20260926_quartz_retry_history.sql"
+ CONTAINER = "bixi-quartz-migration-test-" + uuid.uuid4().hex[:12]
+ IMAGE = os.environ.get("QUARTZ_TEST_MYSQL_IMAGE", "mysql:8.4.3")
+ 
+diff --git a/scripts/test-quartz-schema.mjs b/scripts/test-quartz-schema.mjs
+index 52a5a29..744b98d 100644
+--- a/scripts/test-quartz-schema.mjs
++++ b/scripts/test-quartz-schema.mjs
+@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
+ import { existsSync, readFileSync } from 'node:fs';
+ import test from 'node:test';
+ 
+-const rootSchema = readFileSync(new URL('../bixi-project-documents/sql/01_schema.sql', import.meta.url), 'utf8');
+-const jobSchema = readFileSync(new URL('../bixi-project-documents/sql/bixi_job.sql', import.meta.url), 'utf8');
+-const indexes = readFileSync(new URL('../bixi-project-documents/sql/04_indexes.sql', import.meta.url), 'utf8');
+-const migrationUrl = new URL('../bixi-project-documents/sql/migrations/20260926_quartz_retry_history.sql', import.meta.url);
++const rootSchema = readFileSync(new URL('../sql/01_schema.sql', import.meta.url), 'utf8');
++const jobSchema = readFileSync(new URL('../sql/bixi_job.sql', import.meta.url), 'utf8');
++const indexes = readFileSync(new URL('../sql/04_indexes.sql', import.meta.url), 'utf8');
++const migrationUrl = new URL('../sql/migrations/20260926_quartz_retry_history.sql', import.meta.url);
+ 
+ const assertColumns = source => {
+ 	assert.match(source, /`retry_count`\s+int\s+NOT NULL\s+DEFAULT\s+0/i);
+diff --git a/scripts/test-security-menu-migration.py b/scripts/test-security-menu-migration.py
+index f67fc08..25e7728 100644
+--- a/scripts/test-security-menu-migration.py
++++ b/scripts/test-security-menu-migration.py
+@@ -13,7 +13,7 @@ from local_test_preflight import ensure_local_test_preflight
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+ ensure_local_test_preflight("single")
+-SQL = ROOT / "bixi-project-documents/sql"
++SQL = ROOT / "sql"
+ MIGRATION = SQL / "migrations/20260921_security_permissions.sql"
+ IMAGE = os.environ.get("SECURITY_TEST_MYSQL_IMAGE", "mysql:8.0.45")
+ CONTAINER = "bixi-security-migration-test-" + uuid.uuid4().hex[:12]
+diff --git a/scripts/test-workflow-business-occurrence-schema.mjs b/scripts/test-workflow-business-occurrence-schema.mjs
+index e25b8ec..92e7ce0 100644
+--- a/scripts/test-workflow-business-occurrence-schema.mjs
++++ b/scripts/test-workflow-business-occurrence-schema.mjs
+@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
+ import { readFileSync } from 'node:fs';
+ import test from 'node:test';
+ 
+-const schema = readFileSync(new URL('../bixi-project-documents/sql/01_schema.sql', import.meta.url), 'utf8');
++const schema = readFileSync(new URL('../sql/01_schema.sql', import.meta.url), 'utf8');
+ const migration = readFileSync(
+-	new URL('../bixi-project-documents/sql/migrations/20260924_workflow_business_occurrence.sql', import.meta.url),
++	new URL('../sql/migrations/20260924_workflow_business_occurrence.sql', import.meta.url),
+ 	'utf8'
+ );
+ 
+diff --git a/scripts/test-workflow-cluster-failover.sh b/scripts/test-workflow-cluster-failover.sh
+index cdf875e..bb8b8a5 100755
+--- a/scripts/test-workflow-cluster-failover.sh
++++ b/scripts/test-workflow-cluster-failover.sh
+@@ -219,7 +219,7 @@ BIXI_FAULT_ENV_FILE="${env_file}" \
+ BIXI_FAULT_PROJECT="${project}" \
+ BIXI_FAULT_REPORT_FILE="${report_dir}/report.json" \
+ BIXI_FAULT_GATEWAY_PORT="${gateway_port}" \
+-BIXI_FAULT_DEFERRED_MIGRATION=bixi-project-documents/sql/migrations/20260922_workflow_recovery_audit.sql \
++BIXI_FAULT_DEFERRED_MIGRATION=sql/migrations/20260922_workflow_recovery_audit.sql \
+ NACOS_NAMESPACE="${NACOS_NAMESPACE}" \
+ node "${ROOT}/scripts/workflow-cluster-failover.mjs"
+ 
+diff --git a/scripts/test-workflow-command-migration.py b/scripts/test-workflow-command-migration.py
+index 04aafba..a8cd181 100644
+--- a/scripts/test-workflow-command-migration.py
++++ b/scripts/test-workflow-command-migration.py
+@@ -13,7 +13,7 @@ from local_test_preflight import ensure_local_test_preflight
+ 
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+-SQL = ROOT / "bixi-project-documents/sql"
++SQL = ROOT / "sql"
+ CONTAINER = "bixi-command-migration-test-" + uuid.uuid4().hex[:12]
+ IMAGE = os.environ.get("WORKFLOW_TEST_MYSQL_IMAGE", "mysql:8.0.45")
+ 
+diff --git a/scripts/test-workflow-menu-migration.py b/scripts/test-workflow-menu-migration.py
+index 1a320e6..c9e0e20 100644
+--- a/scripts/test-workflow-menu-migration.py
++++ b/scripts/test-workflow-menu-migration.py
+@@ -12,7 +12,7 @@ from local_test_preflight import ensure_local_test_preflight
+ 
+ 
+ ROOT = Path(__file__).resolve().parents[1]
+-SQL = ROOT / "bixi-project-documents/sql"
++SQL = ROOT / "sql"
+ CONTAINER = "bixi-menu-migration-test-" + uuid.uuid4().hex[:12]
+ IMAGE = os.environ.get("WORKFLOW_TEST_MYSQL_IMAGE", "mysql:8.0.45")
+ 
+diff --git a/scripts/test-workflow-recovery-tenant-migration.test.mjs b/scripts/test-workflow-recovery-tenant-migration.test.mjs
+index 96c1b9c..b70c16f 100644
+--- a/scripts/test-workflow-recovery-tenant-migration.test.mjs
++++ b/scripts/test-workflow-recovery-tenant-migration.test.mjs
+@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
+ import test from 'node:test';
+ 
+ const migration = readFileSync(new URL(
+-	'../bixi-project-documents/sql/migrations/20260929_workflow_recovery_tenant_scope.sql',
++	'../sql/migrations/20260929_workflow_recovery_tenant_scope.sql',
+ 	import.meta.url), 'utf8');
+ 
+ test('recovery audit tenant migration preserves historical replay identity', () => {
+diff --git a/scripts/test-workflow-ui.mjs b/scripts/test-workflow-ui.mjs
+index 3446002..9075624 100644
+--- a/scripts/test-workflow-ui.mjs
++++ b/scripts/test-workflow-ui.mjs
+@@ -96,7 +96,7 @@ test('workflow form administration follows the immutable backend contract', () =
+ 	const versionController = readFileSync(new URL('../bixi-module/bixi-workflow-biz/src/main/java/com/lotus/bixi/workflow/controller/FormVersionController.java', import.meta.url), 'utf8');
+ 	const permissionController = readFileSync(new URL('../bixi-module/bixi-workflow-biz/src/main/java/com/lotus/bixi/workflow/controller/FormPermissionController.java', import.meta.url), 'utf8');
+ 	const dataController = readFileSync(new URL('../bixi-module/bixi-workflow-biz/src/main/java/com/lotus/bixi/workflow/controller/FormDataController.java', import.meta.url), 'utf8');
+-	const seed = readFileSync(new URL('../bixi-project-documents/sql/02_data.sql', import.meta.url), 'utf8');
++	const seed = readFileSync(new URL('../sql/02_data.sql', import.meta.url), 'utf8');
+ 
+ 	assert.match(api, /url:\s*['"]\/admin\/workflow\/form\/list['"]/);
+ 	assert.doesNotMatch(api, /\/workflow\/form\/page/);
+diff --git a/scripts/validate-skills.mjs b/scripts/validate-skills.mjs
+index ec65be7..77191ac 100644
+--- a/scripts/validate-skills.mjs
++++ b/scripts/validate-skills.mjs
+@@ -18,10 +18,10 @@ const projectReferences = [
+   ['bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo', 'directory'],
+   ['bixi-ui/src/views/demo/task', 'directory'],
+   ['bixi-ui/src/api/demo/task.ts', 'file'],
+-  ['bixi-project-documents/sql/01_schema.sql', 'file'],
+-  ['bixi-project-documents/sql/02_data.sql', 'file'],
+-  ['bixi-project-documents/sql/03_constraints.sql', 'file'],
+-  ['bixi-project-documents/sql/04_indexes.sql', 'file'],
++  ['sql/01_schema.sql', 'file'],
++  ['sql/02_data.sql', 'file'],
++  ['sql/03_constraints.sql', 'file'],
++  ['sql/04_indexes.sql', 'file'],
+   ['scripts/acceptance.mjs', 'file'],
+ ];
+ const requiredTargets = [
+diff --git a/scripts/validate-skills.test.mjs b/scripts/validate-skills.test.mjs
+index eaa0f57..467c8ef 100644
+--- a/scripts/validate-skills.test.mjs
++++ b/scripts/validate-skills.test.mjs
+@@ -12,9 +12,9 @@ const validatorPath = fileURLToPath(validatorUrl);
+ const skillNames = ['context', 'feature', 'debug', 'architecture', 'verify'].map(name => `bixi-${name}`);
+ const projectFiles = [
+   'AGENTS.md', 'docs/1_ARCHITECTURE.md', 'docs/5_AI_DEVELOPMENT.md',
+-  'bixi-ui/src/api/demo/task.ts', 'bixi-project-documents/sql/01_schema.sql',
+-  'bixi-project-documents/sql/02_data.sql', 'bixi-project-documents/sql/03_constraints.sql',
+-  'bixi-project-documents/sql/04_indexes.sql',
++  'bixi-ui/src/api/demo/task.ts', 'sql/01_schema.sql',
++  'sql/02_data.sql', 'sql/03_constraints.sql',
++  'sql/04_indexes.sql',
+   'scripts/acceptance.mjs',
+ ];
+ const projectDirectories = [
+diff --git a/scripts/verify-runtime-config.sh b/scripts/verify-runtime-config.sh
+index 6550830..5008d75 100755
+--- a/scripts/verify-runtime-config.sh
++++ b/scripts/verify-runtime-config.sh
+@@ -93,7 +93,7 @@ for nginx_config in \
+     assert_nginx_location_limit "${nginx_config}" '~ ^/api/admin/(user|role|post|dept)/import$' 100m
+ done
+ 
+-browser_client="$(grep -F "'bixi-browser'" "${ROOT}/bixi-project-documents/sql/02_data.sql" || true)"
++browser_client="$(grep -F "'bixi-browser'" "${ROOT}/sql/02_data.sql" || true)"
+ case "${browser_client}" in
+     *"'RUNTIME_SECRET_REQUIRED', 'server', 'password,mobile,refresh_token'"*) ;;
+     *) echo 'Browser OAuth client must have only password, mobile and refresh grants' >&2; exit 1 ;;
+@@ -251,8 +251,8 @@ awk '
+     || { echo 'Single image preparation must not require a RabbitMQ image' >&2; exit 1; }
+ 
+ for contract in biz_demo_task demo_task_view demo_task_add demo_task_edit demo_task_del; do
+-    grep -F "${contract}" "${ROOT}/bixi-project-documents/sql/01_schema.sql" \
+-        "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null 2>&1 \
++    grep -F "${contract}" "${ROOT}/sql/01_schema.sql" \
++        "${ROOT}/sql/02_data.sql" >/dev/null 2>&1 \
+         || { echo "Missing sample business contract: ${contract}" >&2; exit 1; }
+ done
+ 
+@@ -289,7 +289,7 @@ for permission_contract in \
+ done
+ 
+ if grep -F 'TENANT_DEFAULT_PASSWORD' \
+-    "${ROOT}/bixi-project-documents/sql/02_data.sql" \
++    "${ROOT}/sql/02_data.sql" \
+     "${ROOT}/deploy/mysql/05_runtime_secrets.sh" \
+     "${ROOT}/deploy/native/init-db.sh" \
+     "${ROOT}/compose.yaml" \
+@@ -298,13 +298,13 @@ if grep -F 'TENANT_DEFAULT_PASSWORD' \
+     echo 'Unused tenant default password must not be seeded or injected into public parameters' >&2
+     exit 1
+ fi
+-grep -F "'sys_syspublicparam_view'" "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null \
++grep -F "'sys_syspublicparam_view'" "${ROOT}/sql/02_data.sql" >/dev/null \
+     || { echo 'Legacy public parameter reads need a seeded view permission' >&2; exit 1; }
+-grep -F 'VALUES (1, 2214,' "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null \
++grep -F 'VALUES (1, 2214,' "${ROOT}/sql/02_data.sql" >/dev/null \
+     || { echo 'Seed administrator must receive the legacy public parameter view permission' >&2; exit 1; }
+ 
+ if grep -F 'gen_datasource_config' "${ROOT}/deploy/mysql/05_runtime_secrets.sh" \
+-    "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null; then
++    "${ROOT}/sql/02_data.sql" >/dev/null; then
+     echo 'Default dynamic datasource seed must not bypass Jasypt encryption' >&2
+     exit 1
+ fi
+@@ -315,7 +315,7 @@ if grep -E 'RABBITMQ_PASSWORD:guest|MYSQL_PASSWORD:(bixi|123456)|MINIO_SECRET_KE
+     exit 1
+ fi
+ 
+-if grep -F "'root', '123456', 'mysql'" "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null; then
++if grep -F "'root', '123456', 'mysql'" "${ROOT}/sql/02_data.sql" >/dev/null; then
+     echo 'Database seed contains a known default password' >&2
+     exit 1
+ fi
+@@ -413,7 +413,7 @@ if [ -n "${legacy_docker}" ]; then
+     exit 1
+ fi
+ 
+-if grep -En "https?://(127\\.0\\.0\\.1|localhost)" "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null; then
++if grep -En "https?://(127\\.0\\.0\\.1|localhost)" "${ROOT}/sql/02_data.sql" >/dev/null; then
+     echo 'Database seed contains a hard-coded local HTTP address' >&2
+     exit 1
+ fi
+diff --git a/scripts/workflow-cluster-failover.mjs b/scripts/workflow-cluster-failover.mjs
+index 9509431..327c87d 100755
+--- a/scripts/workflow-cluster-failover.mjs
++++ b/scripts/workflow-cluster-failover.mjs
+@@ -1723,8 +1723,8 @@ async function resolveDeferredMigration(value) {
+ 	}
+ 	assertPathWithinRoot(canonical, 'resolved deferred migration path');
+ 	const relativePath = relative(root, canonical);
+-	assert(relativePath.startsWith('bixi-project-documents/sql/migrations/') && relativePath.endsWith('.sql'),
+-		'deferred migration must be a SQL file under bixi-project-documents/sql/migrations');
++	assert(relativePath.startsWith('sql/migrations/') && relativePath.endsWith('.sql'),
++		'deferred migration must be a SQL file under sql/migrations');
+ 	const metadata = await stat(canonical);
+ 	assert(metadata.isFile(), 'deferred migration must be a regular file');
+ 	return { absolutePath: canonical, relativePath };
+diff --git a/scripts/workflow-cluster-failover.test.mjs b/scripts/workflow-cluster-failover.test.mjs
+index 79b4c4d..412a522 100644
+--- a/scripts/workflow-cluster-failover.test.mjs
++++ b/scripts/workflow-cluster-failover.test.mjs
+@@ -7,7 +7,7 @@ const harness = await readFile(new URL('./test-workflow-cluster-failover.sh', im
+ const runtimeVerifier = await readFile(new URL('./verify-runtime-config.sh', import.meta.url), 'utf8');
+ const makefile = await readFile(new URL('../Makefile', import.meta.url), 'utf8');
+ const flowableRuntimePropertiesMigration = await readFile(
+-	new URL('../bixi-project-documents/sql/migrations/20260922_flowable_runtime_properties.sql', import.meta.url),
++	new URL('../sql/migrations/20260922_flowable_runtime_properties.sql', import.meta.url),
+ 	'utf8'
+ ).catch(() => '');
+ 
+diff --git a/skills/bixi-context/SKILL.md b/skills/bixi-context/SKILL.md
+index a5038ce..a939ba8 100644
+--- a/skills/bixi-context/SKILL.md
++++ b/skills/bixi-context/SKILL.md
+@@ -24,7 +24,7 @@ description: "当用户需要查询 Bixi 的代码位置、调用链、架构、
+ ## 检索与输出
+ 
+ 1. 依据问题选择入口，经 CodeGraph、权威文档和模块 README 后补充定向源码。对完整业务链追踪 `前端页面 → API → 路由 → Controller → Service → Mapper → SQL`，同时核对测试、权限与日志；允许继承实现，不虚构不存在的 Mapper XML。
+-2. 示例后端在 `bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo`；前端为 `bixi-ui/src/api/demo/task.ts` 与 `bixi-ui/src/views/demo/task`。SQL 在 `bixi-project-documents/sql/01_schema.sql`、`02_data.sql`、`03_constraints.sql`、`04_indexes.sql`；共享黑盒验收是 `scripts/acceptance.mjs`。
++2. 示例后端在 `bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo`；前端为 `bixi-ui/src/api/demo/task.ts` 与 `bixi-ui/src/views/demo/task`。SQL 在 `sql/01_schema.sql`、`02_data.sql`、`03_constraints.sql`、`04_indexes.sql`；共享黑盒验收是 `scripts/acceptance.mjs`。
+ 3. 跨模块沿 `*-api/service` 传输无关契约追踪实际装配；cloud 的 Feign 与 single 的本地实现复用业务逻辑。文档与当前源码有差异时分别说明。
+ 4. 先给结论，再给核实过的文件与行号、调用关系和相关命令，最后说明未找到项及证据边界。源码、注解或测试代码的存在不代表测试已经运行，更不代表权限拒绝、审计落库已得到验证。
+ 
+@@ -35,9 +35,9 @@ description: "当用户需要查询 Bixi 的代码位置、调用链、架构、
+ <!-- bixi-ref: bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo -->
+ <!-- bixi-ref: bixi-ui/src/api/demo/task.ts -->
+ <!-- bixi-ref: bixi-ui/src/views/demo/task -->
+-<!-- bixi-ref: bixi-project-documents/sql/01_schema.sql -->
+-<!-- bixi-ref: bixi-project-documents/sql/04_indexes.sql -->
+-<!-- bixi-ref: bixi-project-documents/sql/02_data.sql -->
++<!-- bixi-ref: sql/01_schema.sql -->
++<!-- bixi-ref: sql/04_indexes.sql -->
++<!-- bixi-ref: sql/02_data.sql -->
+ <!-- bixi-ref: scripts/acceptance.mjs -->
+ 
+ ## 停止与交接
+diff --git a/skills/bixi-feature/SKILL.md b/skills/bixi-feature/SKILL.md
+index 7cbc12d..4887864 100644
+--- a/skills/bixi-feature/SKILL.md
++++ b/skills/bixi-feature/SKILL.md
+@@ -28,7 +28,7 @@ description: "当用户要求在 Bixi 新增或扩展业务功能、CRUD、接
+ - 模块归属：检查实际模块与组合根。依赖为 `deployment → biz → api/common`；公共模块和 API 不反向依赖 biz。业务实现只放一处，single 只组合；跨模块消费者只注入 `*-api/service` 契约，cloud 用 Feign 适配器，single 用本地适配器，禁止 localhost Feign 回环。
+ - 后端：以 `bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo` 为首阶段参考，完成 Entity、按需 DTO/VO、Mapper、Service、Controller、分页筛选与详情；Java 17、Jakarta Validation 和 `@Valid`。核对继承字段及逻辑删除，不让业务状态覆盖公共 `status`。不要为清单机械增加无用途类。
+ - 权限与审计：查询/详情 `@HasPermission("<domain>_<resource>_view")`；写入分别 `add/edit/del`。每个写操作加稳定标题的 `@SysLog`；前端 `v-auth` 与菜单 SQL 使用同名权限。
+-- SQL：表写入 `bixi-project-documents/sql/01_schema.sql`，过滤/排序索引写入 `04_indexes.sql`，菜单、按钮、角色关联及必要数据写入 `02_data.sql`。核对既有初始化顺序；持久环境另考虑迁移，不能为导入新表重置用户数据。
++- SQL：表写入 `sql/01_schema.sql`，过滤/排序索引写入 `04_indexes.sql`，菜单、按钮、角色关联及必要数据写入 `02_data.sql`。核对既有初始化顺序；持久环境另考虑迁移，不能为导入新表重置用户数据。
+ - 开发环境也不能默认清卷或执行 `make reset`；优先增量迁移或新建隔离项目。只有明确可丢弃且已获授权的环境才可重置，不能把删除数据列作一般开发的必需前置。
+ - 前端：参考 `bixi-ui/src/api/demo/task.ts` 与 `bixi-ui/src/views/demo/task`，复用请求、分页和消息工具；API 走 `/admin/...`，菜单驱动动态路由。完成列表、详情/表单、校验、按钮权限、加载/错误/空态与响应式布局。
+ - 生成器仅在模板存在且合适时采用，审查结果是否符合上述契约；模板不可用直接参考现有实现。
+@@ -36,9 +36,9 @@ description: "当用户要求在 Bixi 新增或扩展业务功能、CRUD、接
+ <!-- bixi-ref: bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo -->
+ <!-- bixi-ref: bixi-ui/src/api/demo/task.ts -->
+ <!-- bixi-ref: bixi-ui/src/views/demo/task -->
+-<!-- bixi-ref: bixi-project-documents/sql/01_schema.sql -->
+-<!-- bixi-ref: bixi-project-documents/sql/04_indexes.sql -->
+-<!-- bixi-ref: bixi-project-documents/sql/02_data.sql -->
++<!-- bixi-ref: sql/01_schema.sql -->
++<!-- bixi-ref: sql/04_indexes.sql -->
++<!-- bixi-ref: sql/02_data.sql -->
+ 
+ ## 验证与交付
+ 
+diff --git a/bixi-project-documents/sql/01_schema.sql b/sql/01_schema.sql
+similarity index 100%
+rename from bixi-project-documents/sql/01_schema.sql
+rename to sql/01_schema.sql
+diff --git a/bixi-project-documents/sql/02_data.sql b/sql/02_data.sql
+similarity index 100%
+rename from bixi-project-documents/sql/02_data.sql
+rename to sql/02_data.sql
+diff --git a/bixi-project-documents/sql/03_constraints.sql b/sql/03_constraints.sql
+similarity index 100%
+rename from bixi-project-documents/sql/03_constraints.sql
+rename to sql/03_constraints.sql
+diff --git a/bixi-project-documents/sql/04_indexes.sql b/sql/04_indexes.sql
+similarity index 100%
+rename from bixi-project-documents/sql/04_indexes.sql
+rename to sql/04_indexes.sql
+diff --git a/bixi-project-documents/sql/DATABASE.md b/sql/DATABASE.md
+similarity index 100%
+rename from bixi-project-documents/sql/DATABASE.md
+rename to sql/DATABASE.md
+diff --git a/bixi-project-documents/sql/DATA_DICTIONARY.md b/sql/DATA_DICTIONARY.md
+similarity index 100%
+rename from bixi-project-documents/sql/DATA_DICTIONARY.md
+rename to sql/DATA_DICTIONARY.md
+diff --git a/bixi-project-documents/sql/README.md b/sql/README.md
+similarity index 100%
+rename from bixi-project-documents/sql/README.md
+rename to sql/README.md
+diff --git a/bixi-project-documents/sql/bixi.sql b/sql/bixi.sql
+similarity index 100%
+rename from bixi-project-documents/sql/bixi.sql
+rename to sql/bixi.sql
+diff --git a/bixi-project-documents/sql/bixi_ai.sql b/sql/bixi_ai.sql
+similarity index 100%
+rename from bixi-project-documents/sql/bixi_ai.sql
+rename to sql/bixi_ai.sql
+diff --git a/bixi-project-documents/sql/bixi_form.sql b/sql/bixi_form.sql
+similarity index 100%
+rename from bixi-project-documents/sql/bixi_form.sql
+rename to sql/bixi_form.sql
+diff --git a/bixi-project-documents/sql/bixi_gen.sql b/sql/bixi_gen.sql
+similarity index 100%
+rename from bixi-project-documents/sql/bixi_gen.sql
+rename to sql/bixi_gen.sql
+diff --git a/bixi-project-documents/sql/bixi_job.sql b/sql/bixi_job.sql
+similarity index 100%
+rename from bixi-project-documents/sql/bixi_job.sql
+rename to sql/bixi_job.sql
+diff --git a/bixi-project-documents/sql/bixi_workflow.sql b/sql/bixi_workflow.sql
+similarity index 100%
+rename from bixi-project-documents/sql/bixi_workflow.sql
+rename to sql/bixi_workflow.sql
+diff --git a/bixi-project-documents/sql/generated/acceptance_dictAggregate_menu.sql b/sql/generated/acceptance_dictAggregate_menu.sql
+similarity index 100%
+rename from bixi-project-documents/sql/generated/acceptance_dictAggregate_menu.sql
+rename to sql/generated/acceptance_dictAggregate_menu.sql
+diff --git a/bixi-project-documents/sql/generated/acceptance_publicParam_menu.sql b/sql/generated/acceptance_publicParam_menu.sql
+similarity index 100%
+rename from bixi-project-documents/sql/generated/acceptance_publicParam_menu.sql
+rename to sql/generated/acceptance_publicParam_menu.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_demo_leave_request.sql b/sql/migrations/20260921_demo_leave_request.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_demo_leave_request.sql
+rename to sql/migrations/20260921_demo_leave_request.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_idempotency.sql b/sql/migrations/20260921_idempotency.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_idempotency.sql
+rename to sql/migrations/20260921_idempotency.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_phase1b_tenant_backfill.sql b/sql/migrations/20260921_phase1b_tenant_backfill.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_phase1b_tenant_backfill.sql
+rename to sql/migrations/20260921_phase1b_tenant_backfill.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_reliable_inbox.sql b/sql/migrations/20260921_reliable_inbox.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_reliable_inbox.sql
+rename to sql/migrations/20260921_reliable_inbox.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql b/sql/migrations/20260921_reliable_outbox.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql
+rename to sql/migrations/20260921_reliable_outbox.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_reliable_quarantine.sql b/sql/migrations/20260921_reliable_quarantine.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_reliable_quarantine.sql
+rename to sql/migrations/20260921_reliable_quarantine.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_security_permissions.sql b/sql/migrations/20260921_security_permissions.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_security_permissions.sql
+rename to sql/migrations/20260921_security_permissions.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_workflow_base_entity_columns.sql b/sql/migrations/20260921_workflow_base_entity_columns.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_workflow_base_entity_columns.sql
+rename to sql/migrations/20260921_workflow_base_entity_columns.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_workflow_business_round.sql b/sql/migrations/20260921_workflow_business_round.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_workflow_business_round.sql
+rename to sql/migrations/20260921_workflow_business_round.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_workflow_menus.sql b/sql/migrations/20260921_workflow_menus.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_workflow_menus.sql
+rename to sql/migrations/20260921_workflow_menus.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_workflow_stage2_start.sql b/sql/migrations/20260921_workflow_stage2_start.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_workflow_stage2_start.sql
+rename to sql/migrations/20260921_workflow_stage2_start.sql
+diff --git a/bixi-project-documents/sql/migrations/20260921_workflow_start_request_hash.sql b/sql/migrations/20260921_workflow_start_request_hash.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260921_workflow_start_request_hash.sql
+rename to sql/migrations/20260921_workflow_start_request_hash.sql
+diff --git a/bixi-project-documents/sql/migrations/20260922_flowable_common_7_1_0.sql b/sql/migrations/20260922_flowable_common_7_1_0.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260922_flowable_common_7_1_0.sql
+rename to sql/migrations/20260922_flowable_common_7_1_0.sql
+diff --git a/bixi-project-documents/sql/migrations/20260922_flowable_engine_7_1_0.sql b/sql/migrations/20260922_flowable_engine_7_1_0.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260922_flowable_engine_7_1_0.sql
+rename to sql/migrations/20260922_flowable_engine_7_1_0.sql
+diff --git a/bixi-project-documents/sql/migrations/20260922_flowable_history_7_1_0.sql b/sql/migrations/20260922_flowable_history_7_1_0.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260922_flowable_history_7_1_0.sql
+rename to sql/migrations/20260922_flowable_history_7_1_0.sql
+diff --git a/bixi-project-documents/sql/migrations/20260922_flowable_runtime_properties.sql b/sql/migrations/20260922_flowable_runtime_properties.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260922_flowable_runtime_properties.sql
+rename to sql/migrations/20260922_flowable_runtime_properties.sql
+diff --git a/bixi-project-documents/sql/migrations/20260922_workflow_business_task.sql b/sql/migrations/20260922_workflow_business_task.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260922_workflow_business_task.sql
+rename to sql/migrations/20260922_workflow_business_task.sql
+diff --git a/bixi-project-documents/sql/migrations/20260922_workflow_recovery_audit.sql b/sql/migrations/20260922_workflow_recovery_audit.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260922_workflow_recovery_audit.sql
+rename to sql/migrations/20260922_workflow_recovery_audit.sql
+diff --git a/bixi-project-documents/sql/migrations/20260923_demo_leave_command.sql b/sql/migrations/20260923_demo_leave_command.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260923_demo_leave_command.sql
+rename to sql/migrations/20260923_demo_leave_command.sql
+diff --git a/bixi-project-documents/sql/migrations/20260923_phase1b_tenant_unique_scope.sql b/sql/migrations/20260923_phase1b_tenant_unique_scope.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260923_phase1b_tenant_unique_scope.sql
+rename to sql/migrations/20260923_phase1b_tenant_unique_scope.sql
+diff --git a/bixi-project-documents/sql/migrations/20260924_generator_template_group_uniqueness.sql b/sql/migrations/20260924_generator_template_group_uniqueness.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260924_generator_template_group_uniqueness.sql
+rename to sql/migrations/20260924_generator_template_group_uniqueness.sql
+diff --git a/bixi-project-documents/sql/migrations/20260924_phase2_permissions.sql b/sql/migrations/20260924_phase2_permissions.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260924_phase2_permissions.sql
+rename to sql/migrations/20260924_phase2_permissions.sql
+diff --git a/bixi-project-documents/sql/migrations/20260924_reliable_quarantine_owner.sql b/sql/migrations/20260924_reliable_quarantine_owner.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260924_reliable_quarantine_owner.sql
+rename to sql/migrations/20260924_reliable_quarantine_owner.sql
+diff --git a/bixi-project-documents/sql/migrations/20260924_workflow_business_occurrence.sql b/sql/migrations/20260924_workflow_business_occurrence.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260924_workflow_business_occurrence.sql
+rename to sql/migrations/20260924_workflow_business_occurrence.sql
+diff --git a/bixi-project-documents/sql/migrations/20260924_workflow_form_binding.sql b/sql/migrations/20260924_workflow_form_binding.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260924_workflow_form_binding.sql
+rename to sql/migrations/20260924_workflow_form_binding.sql
+diff --git a/bixi-project-documents/sql/migrations/20260924_workflow_form_menus.sql b/sql/migrations/20260924_workflow_form_menus.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260924_workflow_form_menus.sql
+rename to sql/migrations/20260924_workflow_form_menus.sql
+diff --git a/bixi-project-documents/sql/migrations/20260925_quartz_tenant_scope.sql b/sql/migrations/20260925_quartz_tenant_scope.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260925_quartz_tenant_scope.sql
+rename to sql/migrations/20260925_quartz_tenant_scope.sql
+diff --git a/bixi-project-documents/sql/migrations/20260926_ai_base_entity_columns.sql b/sql/migrations/20260926_ai_base_entity_columns.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260926_ai_base_entity_columns.sql
+rename to sql/migrations/20260926_ai_base_entity_columns.sql
+diff --git a/bixi-project-documents/sql/migrations/20260926_ai_menus.sql b/sql/migrations/20260926_ai_menus.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260926_ai_menus.sql
+rename to sql/migrations/20260926_ai_menus.sql
+diff --git a/bixi-project-documents/sql/migrations/20260926_ai_rag_ingestion.sql b/sql/migrations/20260926_ai_rag_ingestion.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260926_ai_rag_ingestion.sql
+rename to sql/migrations/20260926_ai_rag_ingestion.sql
+diff --git a/bixi-project-documents/sql/migrations/20260926_demo_leave_recovery_menus.sql b/sql/migrations/20260926_demo_leave_recovery_menus.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260926_demo_leave_recovery_menus.sql
+rename to sql/migrations/20260926_demo_leave_recovery_menus.sql
+diff --git a/bixi-project-documents/sql/migrations/20260926_notice_channels.sql b/sql/migrations/20260926_notice_channels.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260926_notice_channels.sql
+rename to sql/migrations/20260926_notice_channels.sql
+diff --git a/bixi-project-documents/sql/migrations/20260926_notice_delivery.sql b/sql/migrations/20260926_notice_delivery.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260926_notice_delivery.sql
+rename to sql/migrations/20260926_notice_delivery.sql
+diff --git a/bixi-project-documents/sql/migrations/20260926_quartz_retry_history.sql b/sql/migrations/20260926_quartz_retry_history.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260926_quartz_retry_history.sql
+rename to sql/migrations/20260926_quartz_retry_history.sql
+diff --git a/bixi-project-documents/sql/migrations/20260926_workflow_recovery_request.sql b/sql/migrations/20260926_workflow_recovery_request.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260926_workflow_recovery_request.sql
+rename to sql/migrations/20260926_workflow_recovery_request.sql
+diff --git a/bixi-project-documents/sql/migrations/20260928_ai_model_config.sql b/sql/migrations/20260928_ai_model_config.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260928_ai_model_config.sql
+rename to sql/migrations/20260928_ai_model_config.sql
+diff --git a/bixi-project-documents/sql/migrations/20260928_notice_receipts.sql b/sql/migrations/20260928_notice_receipts.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260928_notice_receipts.sql
+rename to sql/migrations/20260928_notice_receipts.sql
+diff --git a/bixi-project-documents/sql/migrations/20260929_workflow_recovery_tenant_scope.sql b/sql/migrations/20260929_workflow_recovery_tenant_scope.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20260929_workflow_recovery_tenant_scope.sql
+rename to sql/migrations/20260929_workflow_recovery_tenant_scope.sql
+diff --git a/bixi-project-documents/sql/migrations/20261005_acceptance_menus.sql b/sql/migrations/20261005_acceptance_menus.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261005_acceptance_menus.sql
+rename to sql/migrations/20261005_acceptance_menus.sql
+diff --git a/bixi-project-documents/sql/migrations/20261113_notice_delivery_ledger.sql b/sql/migrations/20261113_notice_delivery_ledger.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261113_notice_delivery_ledger.sql
+rename to sql/migrations/20261113_notice_delivery_ledger.sql
+diff --git a/bixi-project-documents/sql/migrations/20261115_active_natural_key_constraints.sql b/sql/migrations/20261115_active_natural_key_constraints.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261115_active_natural_key_constraints.sql
+rename to sql/migrations/20261115_active_natural_key_constraints.sql
+diff --git a/bixi-project-documents/sql/migrations/20261115_browser_oauth_client.sql b/sql/migrations/20261115_browser_oauth_client.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261115_browser_oauth_client.sql
+rename to sql/migrations/20261115_browser_oauth_client.sql
+diff --git a/bixi-project-documents/sql/migrations/20261115_legacy_public_param_permission.sql b/sql/migrations/20261115_legacy_public_param_permission.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261115_legacy_public_param_permission.sql
+rename to sql/migrations/20261115_legacy_public_param_permission.sql
+diff --git a/bixi-project-documents/sql/migrations/20261227_dept_relation_backfill.sql b/sql/migrations/20261227_dept_relation_backfill.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261227_dept_relation_backfill.sql
+rename to sql/migrations/20261227_dept_relation_backfill.sql
+diff --git a/bixi-project-documents/sql/migrations/20261227_generator_tenant_isolation.sql b/sql/migrations/20261227_generator_tenant_isolation.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261227_generator_tenant_isolation.sql
+rename to sql/migrations/20261227_generator_tenant_isolation.sql
+diff --git a/bixi-project-documents/sql/migrations/20261227_notice_source_event.sql b/sql/migrations/20261227_notice_source_event.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261227_notice_source_event.sql
+rename to sql/migrations/20261227_notice_source_event.sql
+diff --git a/bixi-project-documents/sql/migrations/20261227_quartz_clear_global_pause.sql b/sql/migrations/20261227_quartz_clear_global_pause.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261227_quartz_clear_global_pause.sql
+rename to sql/migrations/20261227_quartz_clear_global_pause.sql
+diff --git a/bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql b/sql/migrations/20261227_remove_gen_design_menu.sql
+similarity index 100%
+rename from bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql
+rename to sql/migrations/20261227_remove_gen_design_menu.sql
+diff --git a/bixi-project-documents/sql/migrations/README.md b/sql/migrations/README.md
+similarity index 99%
+rename from bixi-project-documents/sql/migrations/README.md
+rename to sql/migrations/README.md
+index 54c5b47..a10d1b1 100644
+--- a/bixi-project-documents/sql/migrations/README.md
++++ b/sql/migrations/README.md
+@@ -27,7 +27,7 @@ make phase2-schema-migrate
+ 
+ ```bash
+ mysql --default-character-set=utf8mb4 -u <username> -p <database> \
+-  < bixi-project-documents/sql/migrations/<migration-file>.sql
++  < sql/migrations/<migration-file>.sql
+ ```
+ 
+ ### 浏览器 OAuth 客户端
+@@ -107,7 +107,7 @@ cloud 模式的 Rabbit 通知消息还必须携带发布租户的 `tenantId`。
+ 
+ ```bash
+ mysql --default-character-set=utf8mb4 -u <username> -p <database> \
+-  < bixi-project-documents/sql/migrations/20260921_security_permissions.sql
++  < sql/migrations/20260921_security_permissions.sql
+ ```
+ 
+ 前置条件是规范的 InnoDB 表、未删除的 `role_id=1/code=ROLE_ADMIN` 及九个现有管理父菜单。迁移在写入前核对父菜单和权限菜单的 ID、路由、权限、父 ID、类型；发现自定义 ID/权限占用会拒绝，须人工协调后重试。兼容菜单的名称、排序、图标、可见性、审计字段等保持原样；只补缺失菜单和授权。正常执行与 `mysql --force` 下均不能绕过冲突检查，授权写入失败回滚本次新增菜单。脚本可重复执行，不改变已有授权时间，不删除业务数据。账号需要表的 `SELECT/INSERT` 和 `CREATE TEMPORARY TABLES/CREATE ROUTINE/ALTER ROUTINE/EXECUTE` 权限；过程 DDL 会隐式提交，不要嵌入其他业务事务。
+@@ -151,7 +151,7 @@ python3 scripts/test-security-menu-migration.py
+ 
+ ```bash
+ mysql --default-character-set=utf8mb4 -u <username> -p <database> \
+-  < bixi-project-documents/sql/migrations/20260921_workflow_base_entity_columns.sql
++  < sql/migrations/20260921_workflow_base_entity_columns.sql
+ ```
+ 
+ 脚本要求这九张表已经存在，并要求账号具备 `ALTER` 权限；逐列查询 `information_schema`，只添加缺失字段，可以重复执行。已有流程实例的 `running/completed/terminated` 状态、表单发布状态和业务数据保持原值。新添的 `status`、`data_status`、`del_flag` 默认值为 `0`；角色表单权限关联表还补齐审计字段、租户和备注字段，旧行的创建人、更新人保持空值。
+diff --git a/test-evidence/verify-20261111/README.md b/test-evidence/verify-20261111/README.md
+index b7f6fd9..5e695fe 100644
+--- a/test-evidence/verify-20261111/README.md
++++ b/test-evidence/verify-20261111/README.md
+@@ -30,7 +30,7 @@
+ | `BIXI_ENV_FILE=/tmp/bixi-accept-20261111.env make start-single` | 0 | single 与前端健康 |
+ | `BIXI_ENV_FILE=/tmp/bixi-accept-20261111.env make verify-single` | 0 | 与 cloud 相同业务断言和审计检查通过 |
+ 
+-第一次直接复用旧 `bixi` 卷执行 `make verify-cloud` 返回 401（`客户端查询异常，请检查数据库链接`），只读查询显示该旧卷缺少 `bixi-browser` 行；全新卷按当前 `bixi-project-documents/sql/02_data.sql:246` 初始化后通过。该失败记录为旧卷基线问题，不判定当前代码失败。
++第一次直接复用旧 `bixi` 卷执行 `make verify-cloud` 返回 401（`客户端查询异常，请检查数据库链接`），只读查询显示该旧卷缺少 `bixi-browser` 行；全新卷按当前 `sql/02_data.sql:246` 初始化后通过。该失败记录为旧卷基线问题，不判定当前代码失败。
+ 
+ ## 未完成与阻塞
+ 
+-- 
+2.47.3
+
