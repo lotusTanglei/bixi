@@ -1,4 +1,8 @@
 #!/bin/sh
+# 运行期密钥注入：把 .env 里的管理员密码哈希与 OAuth client secret 写入种子行。
+# 表结构与种子由 Flyway 的 V1/V2 创建，所以本脚本不再注册为 MySQL initdb 入口，
+# 而是在迁移执行者（cloud=bixi-upms，single=bixi-single）健康后由 scripts/bixi.sh 调用。
+# 全部语句都是幂等 UPDATE，可重复执行；密钥本身不进入任何 V*.sql。
 set -eu
 
 case "${OAUTH_BROWSER_CLIENT_SECRET:-}" in
@@ -36,5 +40,3 @@ SET client_secret = CONVERT(UNHEX('${browser_hex}') USING utf8mb4)
 WHERE client_id = 'bixi-browser';
 
 SQL
-
-touch /var/lib/mysql/.bixi-init-complete

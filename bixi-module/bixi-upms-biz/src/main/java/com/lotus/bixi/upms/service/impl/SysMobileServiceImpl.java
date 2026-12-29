@@ -46,21 +46,29 @@ public class SysMobileServiceImpl implements SysMobileService {
 
     private final Executor smsDeliveryExecutor;
 
+    private final SmsSendRateLimiter smsSendRateLimiter;
+
     public SysMobileServiceImpl(RedisTemplate<String, Object> redisTemplate, SysUserMapper sysUserMapper,
-                                SmsSender smsSender, @Qualifier("smsDeliveryExecutor") Executor smsDeliveryExecutor) {
+                                SmsSender smsSender, @Qualifier("smsDeliveryExecutor") Executor smsDeliveryExecutor,
+                                SmsSendRateLimiter smsSendRateLimiter) {
         this.redisTemplate = redisTemplate;
         this.sysUserMapper = sysUserMapper;
         this.smsSender = smsSender;
         this.smsDeliveryExecutor = smsDeliveryExecutor;
+        this.smsSendRateLimiter = smsSendRateLimiter;
     }
 
     @Override
-    public R<Boolean> sendSmsCode(String mobile) {
+    public R<Boolean> sendSmsCode(String mobile, String clientIp) {
         if (mobile == null || mobile.length() != 11 || !mobile.matches("1[3-9]\\d{9}")) {
             return R.failed("手机号格式不正确");
         }
         if (!smsSender.isConfigured()) {
             return R.failed("短信发送失败，请稍后再试");
+        }
+        // IP 与租户全局窗口先于号码冷却：被攻击的号码不应因攻击流量被锁死 60 秒。
+        if (!smsSendRateLimiter.allow(clientIp)) {
+            return R.failed("验证码发送过于频繁，请稍后再试");
         }
 
         String rateLimitKey = CacheConstants.tenantKey(CacheConstants.SMS_RATE_LIMIT_KEY, TenantContextHolder.get()) + mobile;

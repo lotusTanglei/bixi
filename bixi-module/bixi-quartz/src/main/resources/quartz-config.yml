@@ -24,6 +24,12 @@ spring:
       initialize-schema: never # 不初始化表结构
 bixi:
   quartz:
+    invoke:
+      # 反射执行白名单：逗号分隔的「全限定类名#方法名」或「Spring Bean 名称#方法名」，精确匹配；
+      # 方法名写 * 表示放行该目标类的全部方法。
+      # java class（type=1）与 spring bean（type=2）任务保存和执行时都会校验。
+      # 默认只登记内置演示 Bean demo；生产环境请替换为经过审查的任务类/Bean，留空表示拒绝全部反射型任务。
+      allowed-targets: ${BIXI_QUARTZ_INVOKE_ALLOWED_TARGETS:demo#*}
     rest:
       # Connect/read timeout for outbound REST tasks; keep this finite and bounded by the implementation.
       timeout-millis: ${BIXI_QUARTZ_REST_TIMEOUT_MILLIS:5000}

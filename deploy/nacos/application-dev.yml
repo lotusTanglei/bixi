@@ -29,6 +29,13 @@ spring:
     allow-bean-definition-overriding: true
 
 bixi:
+  security:
+    tenant:
+      # 匿名请求可用 TENANT-ID 选择租户的路径（Ant 风格，逗号分隔）。默认放行登录换发 Token 的端点和短信验证码入口；
+      # 显式配置为空表示匿名请求一律不允许选择租户（多租户账号将只能登录默认租户）。
+      anonymous-select-paths: ${BIXI_TENANT_ANONYMOUS_SELECT_PATHS:/oauth2/token,/mobile/*}
+      # 可选：限定匿名请求可选择的租户 ID（逗号分隔）。不配置表示不限制具体租户。
+      anonymous-select-tenant-ids: ${BIXI_TENANT_ANONYMOUS_SELECT_TENANT_IDS:}
   sba:
     actuator:
       username: ${BIXI_SBA_ACTUATOR_USERNAME:${BIXI_SBA_CLIENT_USERNAME:}}
@@ -45,6 +52,48 @@ bixi:
 
 ai:
   enabled: ${AI_ENABLED:false}
+
+# 自助注册默认关闭；设置为 true 才会注册 /register/user（无验证码、无频率限制，风险自担）。
+register:
+  user: ${REGISTER_USER_ENABLED:false}
+
+# Seata 分布式事务：能力已就绪，默认关闭。
+# 使用前必须：
+# 1. 在需要参与全局事务的服务中引入 bixi-common-seata；
+# 2. undo_log 由 Flyway 的 V5__seata_undo_log.sql 前滚创建（见 sql/migrations）；
+# 3. 将 SEATA_ENABLED 设为 true，并确认 seata-server 已注册到 Nacos。
+# registry/config 默认走 Nacos；没有 Seata Server 时保持 false，不会建立事务通道。
+seata:
+  enabled: ${SEATA_ENABLED:false}
+  tx-service-group: ${SEATA_TX_SERVICE_GROUP:bixi_tx_group}
+  enable-auto-data-source-proxy: ${SEATA_AUTO_DATA_SOURCE_PROXY:true}
+  data-source-proxy-mode: ${SEATA_DATA_SOURCE_PROXY_MODE:AT}
+  use-jdk-proxy: ${SEATA_USE_JDK_PROXY:true}
+  service:
+    vgroup-mapping:
+      bixi_tx_group: ${SEATA_VGROUP_MAPPING:default}
+    grouplist:
+      default: ${SEATA_SERVER_ADDR:127.0.0.1:8091}
+    disable-global-transaction: false
+  registry:
+    type: ${SEATA_REGISTRY_TYPE:nacos}
+    nacos:
+      application: ${SEATA_REGISTRY_APPLICATION:seata-server}
+      server-addr: ${NACOS_HOST:127.0.0.1}:${NACOS_PORT:8848}
+      namespace: ${NACOS_NAMESPACE:bixi}
+      group: ${SEATA_REGISTRY_GROUP:SEATA_GROUP}
+      cluster: ${SEATA_REGISTRY_CLUSTER:default}
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
+  config:
+    type: ${SEATA_CONFIG_TYPE:nacos}
+    nacos:
+      server-addr: ${NACOS_HOST:127.0.0.1}:${NACOS_PORT:8848}
+      namespace: ${NACOS_NAMESPACE:bixi}
+      group: ${SEATA_CONFIG_GROUP:SEATA_GROUP}
+      data-id: ${SEATA_CONFIG_DATA_ID:seataServer.properties}
+      username: ${NACOS_USERNAME:}
+      password: ${NACOS_PASSWORD:}
 
 management:
   endpoint:

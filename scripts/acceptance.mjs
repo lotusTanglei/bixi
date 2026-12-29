@@ -20,6 +20,7 @@ if (!['cloud', 'single'].includes(mode)) {
 const envFile = process.env.BIXI_ENV_FILE ? resolve(process.env.BIXI_ENV_FILE) : resolve(root, '.env');
 const fileEnv = await readEnv(envFile);
 const env = { ...fileEnv, ...process.env };
+requireAcceptanceFlag(env);
 const origin = (env.BIXI_ORIGIN || `http://localhost:${env.BIXI_HTTP_PORT || '8080'}`).replace(/\/$/, '');
 const apiBase = (env.BIXI_API_BASE_URL || `${origin}/api`).replace(/\/$/, '');
 const browserAuthPath = mode === 'single' ? '/admin' : '/auth';
@@ -123,8 +124,9 @@ try {
 
 	const menu = assertApi(await authorized('/admin/menu'), 'load menu');
 	assert(containsMenuPath(menu, '/demo/task/index'), 'sample task menu is not visible', menu);
-	assert(containsMenuPath(menu, '/acceptance/dictAggregate/index'), 'Acceptance dictionary menu is not visible', menu);
-	assert(containsMenuPath(menu, '/acceptance/publicParam/index'), 'Acceptance public parameter menu is not visible', menu);
+	// 验收影子域已改为 dev-only：产品菜单里不应该再出现 /acceptance 路由。
+	const leakedMenuPaths = collectMenuPaths(menu).filter((path) => path.startsWith('/acceptance'));
+	assert(leakedMenuPaths.length === 0, 'Acceptance routes leaked into the product menu', leakedMenuPaths);
 	const auditLogBaseline = new Set((await loadAuditLogs()).map((record) => String(record.id)));
 
 	const suffix = `${mode}-${Date.now()}`;
@@ -489,7 +491,7 @@ async function verifyAcceptanceResources() {
 		publicParamId = undefined;
 		return {
 			resources: ['dictAggregate', 'publicParam'],
-			checks: ['menu', 'permissions', 'crud', 'filters', 'details', 'invalid-request', 'empty-delete', 'unknown-id', 'invalid-import', 'xlsx-export'],
+			checks: ['permissions', 'crud', 'filters', 'details', 'invalid-request', 'empty-delete', 'unknown-id', 'invalid-import', 'xlsx-export'],
 			auditLogs: await waitForAcceptanceAuditLogs(auditBaseline, auditExpected),
 		};
 	}
@@ -994,6 +996,18 @@ function containsMenuPath(value, expectedPath) {
 	return Object.values(value).some((item) => containsMenuPath(item, expectedPath));
 }
 
+/** 收集菜单树里的全部 path，用于断言某个路由前缀完全没有下发。 */
+function collectMenuPaths(value, found = []) {
+	if (Array.isArray(value)) {
+		for (const item of value) collectMenuPaths(item, found);
+		return found;
+	}
+	if (!value || typeof value !== 'object') return found;
+	if (typeof value.path === 'string') found.push(value.path);
+	for (const item of Object.values(value)) collectMenuPaths(item, found);
+	return found;
+}
+
 function encryptPassword(value, keyword) {
 	const key = createHash('sha256').update(keyword, 'utf8').digest();
 	const iv = createHash('md5').update(`${keyword}bixi-iv-salt-2025`, 'utf8').digest();
@@ -1012,6 +1026,20 @@ function required(name) {
 	const value = env[name];
 	if (!value || value === 'GENERATE_ON_FIRST_RUN') throw new Error(`missing generated runtime value: ${name}`);
 	return value;
+}
+
+/**
+ * 验收影子域（/dictAggregate、/publicParam）默认不装配，必须显式开启。
+ * 这里先于任何请求失败，避免把「404 未装配」误判成产品缺陷。
+ */
+function requireAcceptanceFlag(values) {
+	if (String(values.BIXI_ACCEPTANCE_ENABLED ?? '').toLowerCase() === 'true') return;
+	throw new Error([
+		'acceptance endpoints are disabled (bixi.acceptance.enabled=false).',
+		'Start the dev stack with the acceptance flag and dev seed, then rerun:',
+		'  make start-cloud-acceptance   # or: make start-single-acceptance',
+		'  make verify-cloud             # or: make verify-single',
+	].join('\n'));
 }
 
 function assert(condition, message, details) {

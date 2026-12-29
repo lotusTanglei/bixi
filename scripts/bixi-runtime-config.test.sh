@@ -82,15 +82,17 @@ marker=/var/lib/mysql/.bixi-init-complete
 grep -F 'MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysqladmin ping -h 127.0.0.1 -uroot --silent' \
     "${ROOT}/compose.yaml" >/dev/null \
     || { echo 'MySQL health must avoid a password argument' >&2; exit 1; }
-if grep -F "test -f ${marker}" "${ROOT}/compose.yaml" >/dev/null; then
-    echo 'Development MySQL health must accept existing volumes' >&2
+grep -F 'MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysqladmin ping -h 127.0.0.1 -uroot --silent' \
+    "${ROOT}/compose.release.yaml" >/dev/null \
+    || { echo 'Release MySQL health must not depend on the retired init marker' >&2; exit 1; }
+if grep -F "test -f ${marker}" "${ROOT}/compose.yaml" "${ROOT}/compose.release.yaml" >/dev/null; then
+    echo 'Flyway owns schema creation, so no MySQL health check may wait for the init marker' >&2
     exit 1
 fi
-grep -F "test -f ${marker} && MYSQL_PWD=\$\${MYSQL_ROOT_PASSWORD} mysqladmin ping" \
-    "${ROOT}/compose.release.yaml" >/dev/null \
-    || { echo 'Release MySQL health must require completed bootstrap' >&2; exit 1; }
-grep -F "touch ${marker}" "${ROOT}/deploy/mysql/05_runtime_secrets.sh" >/dev/null \
-    || { echo 'secret seeding must mark completed bootstrap' >&2; exit 1; }
+if grep -F "touch ${marker}" "${ROOT}/deploy/mysql/05_runtime_secrets.sh" >/dev/null; then
+    echo 'runtime secrets must not write the retired init marker' >&2
+    exit 1
+fi
 mkdir "${TEST_DIR}/mysql-bin"
 printf '%s\n' '#!/bin/sh' \
     'for arg do' \
@@ -100,8 +102,7 @@ printf '%s\n' '#!/bin/sh' \
     'cat >"$BIXI_TEST_SQL_LOG"' 'exit "${BIXI_TEST_MYSQL_EXIT:-0}"' \
     >"${TEST_DIR}/mysql-bin/mysql"
 chmod +x "${TEST_DIR}/mysql-bin/mysql"
-sed "s|${marker}|${TEST_DIR}/mysql-init-complete|g" \
-    "${ROOT}/deploy/mysql/05_runtime_secrets.sh" >"${TEST_DIR}/mysql-seed.sh"
+cp "${ROOT}/deploy/mysql/05_runtime_secrets.sh" "${TEST_DIR}/mysql-seed.sh"
 (
     export PATH="${TEST_DIR}/mysql-bin:${PATH}"
     export MYSQL_ROOT_PASSWORD=fixture MYSQL_DATABASE=bixi
@@ -115,11 +116,7 @@ sed "s|${marker}|${TEST_DIR}/mysql-init-complete|g" \
         echo 'failed secret seeding was accepted' >&2
         exit 1
     fi
-    [ ! -e "${TEST_DIR}/mysql-init-complete" ] \
-        || { echo 'failed secret seeding wrote the completion marker' >&2; exit 1; }
     BIXI_TEST_MYSQL_EXIT=0 sh "${TEST_DIR}/mysql-seed.sh" >/dev/null
-    [ -f "${TEST_DIR}/mysql-init-complete" ] \
-        || { echo 'successful secret seeding did not write the completion marker' >&2; exit 1; }
     grep -F "UNHEX('73273b')" "$BIXI_TEST_SQL_LOG" >/dev/null
     grep -F "UNHEX('612762')" "$BIXI_TEST_SQL_LOG" >/dev/null
     grep -F "UNHEX('6d272d2d')" "$BIXI_TEST_SQL_LOG" >/dev/null

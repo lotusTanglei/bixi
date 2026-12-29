@@ -13,13 +13,13 @@ description: "当用户明确要求审查 Bixi 架构、模块依赖、服务拆
 
 随后检查 `.codegraph/`；存在时，在读取 POM/Makefile/业务源码或用 Glob/Grep/rg 定位代码之前，先用 `codegraph explore "问题或符号"`（或同等 MCP 工具）；失败则记录错误后回退 `rg` 和定向读取。不存在则说明并直接跳过，不自动创建索引。已经返回的当前源码不重复读取。
 
-读取 `AGENTS.md`、`.docs/1_ARCHITECTURE.md`、`.docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
+读取 `AGENTS.md`、`docs/1_ARCHITECTURE.md`、`docs/5_AI_DEVELOPMENT.md` 及相关模块 README；以当前源码核实文档，不固化某版本的部署模块列表。用户指令与适用仓库约定优先；默认中文，跟随用户语言。单独安装即可工作，无需其他 Skill 或插件，不递归调用、不自动派生 Agent。
 
-不得修改 `.docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
+不得修改 `docs/.chiwen.state.json`，不输出 `.env` 或凭据，不交付秘密、构建产物、个人绝对路径。已有授权有效，普通可逆工作不重复确认；Skill 调用不额外授权提交、合并、发布或破坏性操作。
 
 <!-- bixi-ref: AGENTS.md -->
-<!-- bixi-ref: .docs/1_ARCHITECTURE.md -->
-<!-- bixi-ref: .docs/5_AI_DEVELOPMENT.md -->
+<!-- bixi-ref: docs/1_ARCHITECTURE.md -->
+<!-- bixi-ref: docs/5_AI_DEVELOPMENT.md -->
 
 ## 审查矩阵
 

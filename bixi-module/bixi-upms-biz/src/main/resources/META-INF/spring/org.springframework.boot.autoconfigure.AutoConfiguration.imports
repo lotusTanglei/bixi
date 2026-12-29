@@ -1,1 +1,2 @@
 com.lotus.bixi.upms.config.NoticeSseRedisConfiguration
+com.lotus.bixi.acceptance.config.AcceptanceAutoConfiguration

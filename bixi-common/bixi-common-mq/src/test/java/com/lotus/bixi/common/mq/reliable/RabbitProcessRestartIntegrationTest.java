@@ -37,10 +37,8 @@ class RabbitProcessRestartIntegrationTest {
                 System.getenv("MYSQL_ROOT_PASSWORD"));
         manager = new DataSourceTransactionManager(dataSource);
         jdbc = new JdbcTemplate(dataSource);
-        Path base = schemaPath("20260921_reliable_outbox.sql");
+        Path base = schemaPath("V1__schema.sql");
         new ResourceDatabasePopulator(new FileSystemResource(base)).execute(dataSource);
-        new ResourceDatabasePopulator(new FileSystemResource(schemaPath("20260921_reliable_inbox.sql")))
-                .execute(dataSource);
         jdbc.execute("CREATE TABLE IF NOT EXISTS process_restart_business "
                 + "(event_id CHAR(36) PRIMARY KEY, value INT NOT NULL) ENGINE=InnoDB");
         jdbc.execute("CREATE TABLE IF NOT EXISTS process_restart_marker "
@@ -120,7 +118,7 @@ class RabbitProcessRestartIntegrationTest {
         Path workingDirectory = Path.of(System.getProperty("user.dir"));
         Path current = workingDirectory;
         for (int depth = 0; depth <= 5; depth++) {
-            Path candidate = current.resolve("bixi-project-documents/sql/migrations").resolve(fileName);
+            Path candidate = current.resolve("sql/migrations").resolve(fileName);
             if (Files.isRegularFile(candidate)) {
                 return candidate;
             }

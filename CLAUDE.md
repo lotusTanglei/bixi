@@ -22,4 +22,4 @@ make verify-cloud
 make verify-single
 ```
 
-Use `codegraph explore` first when `.codegraph/` exists. Never edit `.docs/.chiwen.state.json` or commit `.env` and generated credentials.
+Use `codegraph explore` first when `.codegraph/` exists. Never edit `docs/.chiwen.state.json` or commit `.env` and generated credentials.

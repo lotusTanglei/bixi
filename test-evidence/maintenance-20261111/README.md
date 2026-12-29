@@ -6,7 +6,7 @@
 
 - **有证据**：开工 `git status --short --branch` 为 `## main...origin/main [ahead 1]`；HEAD 为 `c740b8335b85ad99603df6b4d3f85968742b6b1e`，`git log --oneline origin/main..main` 只有该提交，工作区干净。见 `command-output-excerpts.txt`。
 - **有证据**：本轮仅修改 `scripts/verify-runtime-config.sh` 的运行时个人路径扫描，使其排除被忽略的 `.idea` 元数据。原门禁因 `.idea/workspace.xml:101` 的 IDE 本地路径失败，见 `initial-failure.txt`。真实运行配置文件的个人路径检查、浏览器源码与构建产物密钥检查均保留。
-- **有证据**：`README.md`、`.docs/PROJECT_STATUS.md`、`.docs/RELEASE_1_0_0_LEDGER.md`、`.docs/3_ROADMAP.md` 与历史 `test-evidence/verify-20261111/README.md` 对齐维护范围、发行暂停、历史证据归属和未来建议。最终维护提交可用 `git log -1 --format=%H -- scripts/verify-runtime-config.sh` 定位；OPEN 总索引另记录最终 hash。
+- **有证据**：`README.md`、`docs/PROJECT_STATUS.md`、`docs/RELEASE_1_0_0_LEDGER.md`、`docs/3_ROADMAP.md` 与历史 `test-evidence/verify-20261111/README.md` 对齐维护范围、发行暂停、历史证据归属和未来建议。最终维护提交可用 `git log -1 --format=%H -- scripts/verify-runtime-config.sh` 定位；OPEN 总索引另记录最终 hash。
 - **有证据**：先执行 CodeGraph 再文本检索；认证、租户、权限、审计/导入、Workflow、AI 与配置入口及覆盖测试见 `codegraph-entry-map.txt`。本轮没有改这些业务实现，也不把定位结果视为完整安全审计结论。
 
 ## 当前验证

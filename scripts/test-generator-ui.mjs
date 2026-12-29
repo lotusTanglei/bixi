@@ -49,11 +49,8 @@ test('template source updates use edit permission and display verified source me
 	assert.match(templateView, /data\.manifestDigest/);
 });
 
-test('phase-two generator and Quartz permissions are seeded and migratable', () => {
-	const seed = readFileSync(new URL('../bixi-project-documents/sql/02_data.sql', import.meta.url), 'utf8');
-	const migrationUrl = new URL('../bixi-project-documents/sql/migrations/20260924_phase2_permissions.sql', import.meta.url);
-	assert.ok(existsSync(migrationUrl), 'existing databases need an additive phase-two permission migration');
-	const migration = readFileSync(migrationUrl, 'utf8');
+test('phase-two generator and Quartz permissions are seeded', () => {
+	const seed = readFileSync(new URL('../sql/migrations/V2__seed.sql', import.meta.url), 'utf8');
 	const permissions = new Map([
 		['codegen_table_view', 2301],
 		['codegen_table_sync', 2302],
@@ -67,28 +64,17 @@ test('phase-two generator and Quartz permissions are seeded and migratable', () 
 	for (const [permission, menuId] of permissions) {
 		assert.match(seed, new RegExp(`VALUES \\(${menuId},[^\\n]+['"]${permission}['"]`), `${permission} missing from clean seed`);
 		assert.match(seed, new RegExp(`sys_role_menu[^\\n]+VALUES \\(1, ${menuId},`), `${permission} missing administrator grant`);
-		assert.match(migration, new RegExp(`\\(${menuId},[^\\n]+['"]${permission}['"]`), `${permission} missing from migration`);
 	}
 });
 
 test('fixed-source updates have a clean-schema uniqueness guard and operator contract', () => {
-	const schema = readFileSync(new URL('../bixi-project-documents/sql/01_schema.sql', import.meta.url), 'utf8');
-	const migrationUrl = new URL('../bixi-project-documents/sql/migrations/20260924_generator_template_group_uniqueness.sql', import.meta.url);
-	const operationsUrl = new URL('../.docs/generator/FIXED-SOURCE-UPDATES.md', import.meta.url);
-	const manifestUrl = new URL('../.docs/generator/examples/template-update-manifest.json.template', import.meta.url);
-	assert.ok(existsSync(migrationUrl), 'existing databases need an active template-group uniqueness migration');
+	const schema = readFileSync(new URL('../sql/migrations/V1__schema.sql', import.meta.url), 'utf8');
+	const operationsUrl = new URL('../docs/generator/FIXED-SOURCE-UPDATES.md', import.meta.url);
+	const manifestUrl = new URL('../docs/generator/examples/template-update-manifest.json.template', import.meta.url);
 	assert.ok(existsSync(operationsUrl), 'fixed-source update operations must be documented');
 	assert.ok(existsSync(manifestUrl), 'a manifest template must be available without fake source pins');
 	assert.match(schema, /active_group_name[^\n]+GENERATED ALWAYS AS[^\n]+del_flag[^\n]+group_name/i);
-	// AI-GENERATOR-01 moved group uniqueness to tenant scope; the 20260924 migration still installs
-	// the legacy global key and 20261227_generator_tenant_isolation.sql replaces it.
 	assert.match(schema, /UNIQUE KEY `uk_gen_group_tenant_active_name` \(`tenant_id`, `active_group_name`\)/);
-	const migration = readFileSync(migrationUrl, 'utf8');
-	assert.match(migration, /Duplicate active generator group names require manual resolution/);
-	assert.match(migration, /ADD CONSTRAINT uk_gen_group_active_name UNIQUE \(active_group_name\)/);
-	const tenantMigration = readFileSync(new URL('../bixi-project-documents/sql/migrations/20261227_generator_tenant_isolation.sql', import.meta.url), 'utf8');
-	assert.match(tenantMigration, /DROP INDEX uk_gen_group_active_name/);
-	assert.match(tenantMigration, /uk_gen_group_tenant_active_name UNIQUE \(tenant_id, active_group_name\)/);
 	const operations = readFileSync(operationsUrl, 'utf8');
 	assert.match(operations, /默认关闭/);
 	assert.match(operations, /POST \/template\/online/);

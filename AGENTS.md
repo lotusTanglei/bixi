@@ -3,9 +3,10 @@
 ## Start Here
 
 1. If `.codegraph/` exists, run `codegraph explore "<question or symbols>"` before text search or broad file reads.
-2. Read `.docs/1_ARCHITECTURE.md` before changing module boundaries.
-3. Read `.docs/5_AI_DEVELOPMENT.md` for task templates and the definition of done.
-4. Do not edit `.docs/.chiwen.state.json`; it is user-maintained generated state.
+2. Read `docs/1_ARCHITECTURE.md` before changing module boundaries.
+3. Read `docs/5_AI_DEVELOPMENT.md` for task templates and the definition of done.
+4. Read `docs/control/CHANGE-POLICY.md` before changing anything: it defines branch naming, commit trailers, the four-part change package, when to stop and ask, and how to mark unverified work. The feature ledger and evidence index live next to it.
+5. Do not edit `docs/.chiwen.state.json`; it is user-maintained generated state.
 
 ## Project Shape
 
@@ -27,7 +28,7 @@ Both modes must share the same Controller, Service, Mapper, entity, SQL contract
 | `bixi-gateway` | Cloud-only routing, filtering, and rate limiting. |
 | `bixi-single` | Single-process composition root. No copied business implementation. |
 | `bixi-ui` | Shared Vue 3 frontend; backend menus provide dynamic routes. |
-| `bixi-project-documents/sql` | Ordered schema, data, constraint, and index initialization. |
+| `sql` | Flyway baseline `V1`–`V4` (schema, seed, constraints, indexes), data dictionary, generated menu SQL. |
 
 ## Dependency Rules
 
@@ -45,7 +46,7 @@ A complete CRUD change includes:
 
 - Entity validation, Mapper, Service, Controller, pagination, and details.
 - `@HasPermission` on reads and writes; `@SysLog` on every write.
-- Table definition in `01_schema.sql`, menu/role data in `02_data.sql`, and query indexes in `04_indexes.sql`.
+- Table definition in `sql/migrations/V1__schema.sql`, menu/role data in `V2__seed.sql`, constraints in `V3__constraints.sql`, and query indexes in `V4__indexes.sql`. Flyway applies `V1`–`V4` at startup; add `V5__…` for new changes and never edit an applied file.
 - Frontend API, page, form validation, button permissions, loading/error/empty states, and responsive layout.
 - Focused backend tests plus the shared runtime flow in `scripts/acceptance.mjs` when behavior changes.
 
@@ -65,6 +66,7 @@ make stop
 
 make architecture-check
 make runtime-config-check
+make guardrails
 make backend-cloud-ci
 make backend-single-ci
 make frontend-ci
@@ -75,8 +77,9 @@ make frontend-ci
 ## Definition Of Done
 
 - The change compiles and focused tests pass.
+- `make guardrails` passes: every `@HasPermission`/`v-auth` string exists in `V2` seed, every leaf menu resolves to a page under `bixi-ui/src/views`, and documented table/index/permission counts match `V1–V4`.
 - Cloud and single use one business implementation.
 - Permissions and audit logging are exercised, not only declared.
-- Both `make verify-cloud` and `make verify-single` pass for shared behavior.
+- Both `make verify-cloud` and `make verify-single` pass for shared behavior. Start the stack with `make start-cloud-acceptance` / `make start-single-acceptance` first: the `acceptance` shadow domain (`/dictAggregate`, `/publicParam`) is dev-only and returns 404 unless `BIXI_ACCEPTANCE_ENABLED=true`.
 - Documentation and examples describe current commands and current limitations.
 - `codegraph sync .` and `git diff --check` pass before handoff.

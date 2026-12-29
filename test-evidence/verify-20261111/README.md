@@ -30,7 +30,7 @@
 | `BIXI_ENV_FILE=/tmp/bixi-accept-20261111.env make start-single` | 0 | single 与前端健康 |
 | `BIXI_ENV_FILE=/tmp/bixi-accept-20261111.env make verify-single` | 0 | 与 cloud 相同业务断言和审计检查通过 |
 
-第一次直接复用旧 `bixi` 卷执行 `make verify-cloud` 返回 401（`客户端查询异常，请检查数据库链接`），只读查询显示该旧卷缺少 `bixi-browser` 行；全新卷按当前 `bixi-project-documents/sql/02_data.sql:246` 初始化后通过。该失败记录为旧卷基线问题，不判定当前代码失败。
+第一次直接复用旧 `bixi` 卷执行 `make verify-cloud` 返回 401（`客户端查询异常，请检查数据库链接`），只读查询显示该旧卷缺少 `bixi-browser` 行；全新卷按当前 `sql/02_data.sql:246` 初始化后通过。该失败记录为旧卷基线问题，不判定当前代码失败。
 
 ## 未完成与阻塞
 

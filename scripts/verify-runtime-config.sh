@@ -48,13 +48,11 @@ scripts/test-quartz-jdbc-failover.sh
 scripts/test-quartz-jdbc-failover.test.mjs
 scripts/quartz-ha-schema.sql
 scripts/quartz-cloud-runtime-config.test.sh
-scripts/migrate-workflow-schema.sh
-scripts/test-phase2-migration-runner.test.mjs
 scripts/test-phase2-delivery-config.test.mjs
 AGENTS.md
-.docs/1_ARCHITECTURE.md
-.docs/5_AI_DEVELOPMENT.md
-.docs/6_RELEASE_BASELINE.md
+docs/1_ARCHITECTURE.md
+docs/5_AI_DEVELOPMENT.md
+docs/6_RELEASE_BASELINE.md
 .gitlab-ci.yml
 "
 
@@ -93,7 +91,7 @@ for nginx_config in \
     assert_nginx_location_limit "${nginx_config}" '~ ^/api/admin/(user|role|post|dept)/import$' 100m
 done
 
-browser_client="$(grep -F "'bixi-browser'" "${ROOT}/bixi-project-documents/sql/02_data.sql" || true)"
+browser_client="$(grep -F "'bixi-browser'" "${ROOT}/sql/migrations/V2__seed.sql" || true)"
 case "${browser_client}" in
     *"'RUNTIME_SECRET_REQUIRED', 'server', 'password,mobile,refresh_token'"*) ;;
     *) echo 'Browser OAuth client must have only password, mobile and refresh grants' >&2; exit 1 ;;
@@ -174,6 +172,18 @@ grep -F 'AI_ENABLED=false' "${ROOT}/.env.example" >/dev/null \
     || { echo 'AI must be opt-in by default' >&2; exit 1; }
 grep -F 'DASHSCOPE_API_KEY=' "${ROOT}/.env.example" >/dev/null \
     || { echo 'AI provider key must be supplied through the environment' >&2; exit 1; }
+for config in deploy/nacos/application-dev.yml deploy/native/nacos/application-prod.yml; do
+    grep -F 'enabled: ${SEATA_ENABLED:false}' "${ROOT}/${config}" >/dev/null \
+        || { echo "Seata must stay disabled by default: ${config}" >&2; exit 1; }
+    grep -F 'type: ${SEATA_REGISTRY_TYPE:nacos}' "${ROOT}/${config}" >/dev/null \
+        || { echo "Seata registry template must use Nacos by default: ${config}" >&2; exit 1; }
+    grep -F 'type: ${SEATA_CONFIG_TYPE:nacos}' "${ROOT}/${config}" >/dev/null \
+        || { echo "Seata config template must use Nacos by default: ${config}" >&2; exit 1; }
+done
+grep -F 'SEATA_ENABLED: ${SEATA_ENABLED:-false}' "${ROOT}/compose.yaml" >/dev/null \
+    || { echo 'Compose must pass the Seata feature flag with a false default' >&2; exit 1; }
+grep -F 'SEATA_ENABLED=false' "${ROOT}/.env.example" >/dev/null \
+    || { echo 'Seata must be opt-in in the environment template' >&2; exit 1; }
 
 grep -F 'GENERATE_ON_FIRST_RUN' "${ROOT}/.env.example" >/dev/null
 grep -F 'BIXI_SBA_CLIENT_ENABLED=true' "${ROOT}/.env.example" >/dev/null \
@@ -251,8 +261,8 @@ awk '
     || { echo 'Single image preparation must not require a RabbitMQ image' >&2; exit 1; }
 
 for contract in biz_demo_task demo_task_view demo_task_add demo_task_edit demo_task_del; do
-    grep -F "${contract}" "${ROOT}/bixi-project-documents/sql/01_schema.sql" \
-        "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null 2>&1 \
+    grep -F "${contract}" "${ROOT}/sql/migrations/V1__schema.sql" \
+        "${ROOT}/sql/migrations/V2__seed.sql" >/dev/null 2>&1 \
         || { echo "Missing sample business contract: ${contract}" >&2; exit 1; }
 done
 
@@ -289,7 +299,7 @@ for permission_contract in \
 done
 
 if grep -F 'TENANT_DEFAULT_PASSWORD' \
-    "${ROOT}/bixi-project-documents/sql/02_data.sql" \
+    "${ROOT}/sql/migrations/V2__seed.sql" \
     "${ROOT}/deploy/mysql/05_runtime_secrets.sh" \
     "${ROOT}/deploy/native/init-db.sh" \
     "${ROOT}/compose.yaml" \
@@ -298,13 +308,13 @@ if grep -F 'TENANT_DEFAULT_PASSWORD' \
     echo 'Unused tenant default password must not be seeded or injected into public parameters' >&2
     exit 1
 fi
-grep -F "'sys_syspublicparam_view'" "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null \
+grep -F "'sys_syspublicparam_view'" "${ROOT}/sql/migrations/V2__seed.sql" >/dev/null \
     || { echo 'Legacy public parameter reads need a seeded view permission' >&2; exit 1; }
-grep -F 'VALUES (1, 2214,' "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null \
+grep -F 'VALUES (1, 2214,' "${ROOT}/sql/migrations/V2__seed.sql" >/dev/null \
     || { echo 'Seed administrator must receive the legacy public parameter view permission' >&2; exit 1; }
 
 if grep -F 'gen_datasource_config' "${ROOT}/deploy/mysql/05_runtime_secrets.sh" \
-    "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null; then
+    "${ROOT}/sql/migrations/V2__seed.sql" >/dev/null; then
     echo 'Default dynamic datasource seed must not bypass Jasypt encryption' >&2
     exit 1
 fi
@@ -315,7 +325,7 @@ if grep -E 'RABBITMQ_PASSWORD:guest|MYSQL_PASSWORD:(bixi|123456)|MINIO_SECRET_KE
     exit 1
 fi
 
-if grep -F "'root', '123456', 'mysql'" "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null; then
+if grep -F "'root', '123456', 'mysql'" "${ROOT}/sql/migrations/V2__seed.sql" >/dev/null; then
     echo 'Database seed contains a known default password' >&2
     exit 1
 fi
@@ -413,7 +423,7 @@ if [ -n "${legacy_docker}" ]; then
     exit 1
 fi
 
-if grep -En "https?://(127\\.0\\.0\\.1|localhost)" "${ROOT}/bixi-project-documents/sql/02_data.sql" >/dev/null; then
+if grep -En "https?://(127\\.0\\.0\\.1|localhost)" "${ROOT}/sql/migrations/V2__seed.sql" >/dev/null; then
     echo 'Database seed contains a hard-coded local HTTP address' >&2
     exit 1
 fi
@@ -435,8 +445,7 @@ sh "${ROOT}/scripts/nacos-publish.test.sh"
 node --test "${ROOT}/scripts/test-workflow-process-restart.test.mjs"
 node --test "${ROOT}/scripts/test-local-process-restart.test.mjs"
 node --test "${ROOT}/scripts/test-reliable-rabbit.test.mjs"
-node --test "${ROOT}/scripts/test-phase2-delivery-config.test.mjs" \
-    "${ROOT}/scripts/test-phase2-migration-runner.test.mjs"
+node --test "${ROOT}/scripts/test-phase2-delivery-config.test.mjs"
 node --test "${ROOT}/scripts/test-quartz-jdbc-failover.test.mjs"
 node --test "${ROOT}/scripts/test-sba-multi-instance-acceptance.test.mjs"
 node --test "${ROOT}/scripts/ci-artifact-contract.test.mjs"
@@ -449,12 +458,12 @@ bash -n "${ROOT}/scripts/test-quartz-jdbc-failover.sh"
 grep -F 'QuartzJdbcFailoverIntegrationTest' "${ROOT}/scripts/test-quartz-jdbc-failover.sh" >/dev/null
 
 for section in '架构地图与职责' '编码规范' '常用命令' '新增业务' '修复缺陷' '拆分服务'; do
-    grep -F "${section}" "${ROOT}/.docs/5_AI_DEVELOPMENT.md" >/dev/null \
+    grep -F "${section}" "${ROOT}/docs/5_AI_DEVELOPMENT.md" >/dev/null \
         || { echo "Missing AI development context section: ${section}" >&2; exit 1; }
 done
 
 for section in '安全基线' '启动与验收' '升级与回滚' '已知限制'; do
-    grep -F "${section}" "${ROOT}/.docs/6_RELEASE_BASELINE.md" >/dev/null \
+    grep -F "${section}" "${ROOT}/docs/6_RELEASE_BASELINE.md" >/dev/null \
         || { echo "Missing release baseline section: ${section}" >&2; exit 1; }
 done
 

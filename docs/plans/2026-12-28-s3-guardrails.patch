@@ -1,0 +1,991 @@
+From 16fc9ea8cdc81c115d37c339e8ab37b552a59b41 Mon Sep 17 00:00:00 2001
+From: traeagent <traeagent@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 18:21:22 +0800
+Subject: [PATCH] feat(guardrails): turn permission/menu/doc conventions into
+ failing checks (S3)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+新增三个零依赖检查脚本，任一漂移即以非 0 退出：
+- scripts/check-permission-consistency.mjs：@HasPermission（含数组/常量）与
+  前端 v-auth 引用的权限串必须能在 V2 种子权限行中找到。
+- scripts/check-menu-pages.mjs：有效菜单的 path 必须落到 bixi-ui/src/views 或
+  静态路由，拦「点了白屏」的未完成菜单。
+- scripts/check-schema-docs.mjs：从 V1–V4 实测表数/索引数/约束数/权限数，与
+  sql/README.md、sql/DATABASE.md 的写死数字逐项比对。
+共享 scripts/lib/sql-insert-parser.mjs 解析跨行、不同列集的 INSERT。
+
+接线：make guardrails（并加入 ci-gate）、GitLab CI 独立 job guardrails、
+AGENTS.md 的 Definition Of Done、CONTRIBUTING.md 自查项、sql/migrations/README.md。
+
+按脚本实测修掉当前违规：
+- 删除无页面菜单：4001 /api/swagger-ui.html、9050 /gen/metadata（子菜单 9051/
+  9059/9065 上提到 9000，页面保留）、5015 /demo/leave/recovery（权限行 5016/
+  5017 改挂 5010）、2003845299325349889 /admin/notice/record，以及 3 条重复的
+  软删除通知菜单与 1 条「测试」脏行；基线不再播种软删除菜单。
+- 修正 7001–7004 AI 菜单路径为 /ai/*/index（页面本就存在，原路径匹配不到组件）。
+- 移除 SysRoleController.listRoles 上的 wf_form_perm_view/edit：种子从未有这两个
+  权限行，任何角色都拿不到，删掉不改变放行条件。
+
+文档：sql/DATABASE.md 新增「基线统计（脚本校验）」表（99/67/32、80/27/85、154）。
+
+验证（node v22.23.4，无 make/java/mvn/docker）：三个脚本 0，三次故意制造漂移
+均为 1；acceptance-menu-contract、ops-contract-regression、test-generator-ui、
+test-quartz-schema、test-notice-ui、test-ai-session-ui、public-param-schema 等 0。
+详见证据文件与 docs/plans/2026-12-28-s3-guardrails.patch。
+
+AI-Assisted: true
+Reviewed-By: pending
+Evidence: docs/evidence/20261228-s3-guardrails/README.md
+---
+ .gitlab-ci.yml                                |   9 +
+ AGENTS.md                                     |   2 +
+ CONTRIBUTING.md                               |   3 +-
+ Makefile                                      |   9 +-
+ .../upms/controller/SysRoleController.java    |   3 +-
+ .../evidence/20261228-s3-guardrails/README.md | 143 ++++++++++++++
+ scripts/check-menu-pages.mjs                  | 104 +++++++++++
+ scripts/check-permission-consistency.mjs      | 175 ++++++++++++++++++
+ scripts/check-schema-docs.mjs                 | 103 +++++++++++
+ scripts/lib/sql-insert-parser.mjs             | 134 ++++++++++++++
+ sql/DATABASE.md                               |  14 ++
+ sql/migrations/README.md                      |   2 +-
+ sql/migrations/V2__seed.sql                   |  29 +--
+ 13 files changed, 704 insertions(+), 26 deletions(-)
+ create mode 100644 docs/evidence/20261228-s3-guardrails/README.md
+ create mode 100644 scripts/check-menu-pages.mjs
+ create mode 100644 scripts/check-permission-consistency.mjs
+ create mode 100644 scripts/check-schema-docs.mjs
+ create mode 100644 scripts/lib/sql-insert-parser.mjs
+
+diff --git a/.gitlab-ci.yml b/.gitlab-ci.yml
+index edc30a5..5282948 100644
+--- a/.gitlab-ci.yml
++++ b/.gitlab-ci.yml
+@@ -25,6 +25,15 @@ build_frontend:
+     paths:
+       - bixi-ui/dist/
+ 
++# 防漂移门禁：权限串、菜单页面、文档数字三处口头约定，任一不一致即失败。
++guardrails:
++  image: node:22.23.1
++  stage: build
++  script:
++    - node scripts/check-permission-consistency.mjs
++    - node scripts/check-menu-pages.mjs
++    - node scripts/check-schema-docs.mjs
++
+ test_backend_cloud:
+   stage: test
+   before_script:
+diff --git a/AGENTS.md b/AGENTS.md
+index a9d73a2..f8814f7 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -65,6 +65,7 @@ make stop
+ 
+ make architecture-check
+ make runtime-config-check
++make guardrails
+ make backend-cloud-ci
+ make backend-single-ci
+ make frontend-ci
+@@ -75,6 +76,7 @@ make frontend-ci
+ ## Definition Of Done
+ 
+ - The change compiles and focused tests pass.
++- `make guardrails` passes: every `@HasPermission`/`v-auth` string exists in `V2` seed, every leaf menu resolves to a page under `bixi-ui/src/views`, and documented table/index/permission counts match `V1–V4`.
+ - Cloud and single use one business implementation.
+ - Permissions and audit logging are exercised, not only declared.
+ - Both `make verify-cloud` and `make verify-single` pass for shared behavior.
+diff --git a/CONTRIBUTING.md b/CONTRIBUTING.md
+index 8af7ec1..4cb0527 100644
+--- a/CONTRIBUTING.md
++++ b/CONTRIBUTING.md
+@@ -80,6 +80,7 @@ make init-env          # 生成随机本地凭据到 .env
+ make doctor            # 环境体检
+ make architecture-check
+ make runtime-config-check
++make guardrails        # 权限串 / 菜单页面 / 文档数字防漂移
+ make backend-cloud-ci
+ make backend-single-ci
+ make frontend-ci
+@@ -89,7 +90,7 @@ make start-single && make verify-single
+ 
+ ## 5. 提交前自查
+ 
+-- [ ] 权限串三处一致：后端常量 = 菜单种子 = 前端 `v-auth`
++- [ ] 权限串三处一致：后端常量 = 菜单种子 = 前端 `v-auth`（`make guardrails` 会拦）
+ - [ ] 写接口都有 `@SysLog`，标题可被验收脚本断言
+ - [ ] SQL 版本号连续、只增不改
+ - [ ] 证据文件已写入 `docs/evidence/`，未执行项写明原因
+diff --git a/Makefile b/Makefile
+index a769450..308d029 100644
+--- a/Makefile
++++ b/Makefile
+@@ -5,7 +5,7 @@ JAVA_17_HOME ?= $(shell if [ -x /usr/libexec/java_home ]; then /usr/libexec/java
+ JAVA_ENV := $(if $(JAVA_17_HOME),JAVA_HOME="$(JAVA_17_HOME)",)
+ MVN := $(JAVA_ENV) mvn
+ 
+-.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test release-package-static-test native-backup-static-test stage3-observability-static-test stage3-decision-static-test
++.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check guardrails backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test release-package-static-test native-backup-static-test stage3-observability-static-test stage3-decision-static-test
+ 
+ init-env:
+ 	./scripts/bixi.sh init-env
+@@ -92,6 +92,11 @@ architecture-check:
+ runtime-config-check:
+ 	./scripts/verify-runtime-config.sh
+ 
++guardrails:
++	node ./scripts/check-permission-consistency.mjs
++	node ./scripts/check-menu-pages.mjs
++	node ./scripts/check-schema-docs.mjs
++
+ local-test-preflight-static-test:
+ 	node --test scripts/test-local-test-preflight.test.mjs scripts/test-local-resource-preflight.test.mjs scripts/test-disposable-test-preflight.test.mjs
+ 	bash -n scripts/local-test-preflight.sh
+@@ -200,4 +205,4 @@ quartz-jdbc-failover-static-test:
+ quartz-jdbc-failover-test: quartz-jdbc-failover-static-test
+ 	bash scripts/test-quartz-jdbc-failover.sh
+ 
+-ci-gate: backend-cloud-ci backend-single-ci frontend-ci generator-ci sba-multi-instance-static-test quartz-jdbc-failover-static-test
++ci-gate: guardrails backend-cloud-ci backend-single-ci frontend-ci generator-ci sba-multi-instance-static-test quartz-jdbc-failover-static-test
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysRoleController.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysRoleController.java
+index d1b361d..0061147 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysRoleController.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysRoleController.java
+@@ -111,8 +111,7 @@ public class SysRoleController {
+      * @return 角色列表
+      */
+     @GetMapping("/list")
+-    @HasPermission({"sys_role_view", "sys_user_add", "sys_user_edit", "sys_notice_add", "sys_notice_edit",
+-            "wf_form_perm_view", "wf_form_perm_edit"})
++    @HasPermission({"sys_role_view", "sys_user_add", "sys_user_edit", "sys_notice_add", "sys_notice_edit"})
+     public R listRoles() {
+         return R.ok(sysRoleService.list(Wrappers.emptyWrapper()));
+     }
+diff --git a/docs/evidence/20261228-s3-guardrails/README.md b/docs/evidence/20261228-s3-guardrails/README.md
+new file mode 100644
+index 0000000..115ff1a
+--- /dev/null
++++ b/docs/evidence/20261228-s3-guardrails/README.md
+@@ -0,0 +1,143 @@
++# S3 — 权限 / 菜单 / 文档数字防漂移门禁
++
++## 1. 基线
++
++- 分支：`ai/s3-guardrails`（从 `ai/s2-flyway` 的 `1402b59` 切出）
++- 工作树：开始前干净
++- 范围：新增三个零依赖 Node 检查脚本 + 一处共享 SQL 解析器，接进 `make guardrails`、`ci-gate` 与 GitLab CI 独立 job；按脚本实测结果修掉当前违规，并按实测修正文档数字
++- 明确不做：不改业务行为（唯一后端改动是删除两个永远无法授权的权限串）；不新建空页面占位；不引入第三方依赖
++
++## 2. 三个门禁脚本
++
++| 脚本 | 检查什么 | 失败条件 |
++| --- | --- | --- |
++| `scripts/check-permission-consistency.mjs` | 后端 `@HasPermission`（含数组、`value =`、常量引用）与前端 `v-auth` 引用的权限串，是否能全部在 `V2__seed.sql` 有效菜单行里找到 | 任一引用找不到种子权限行；注解里的常量解析不到字符串 |
++| `scripts/check-menu-pages.mjs` | `V2__seed.sql` 有效菜单的 `path` 是否能落到 `bixi-ui/src/views/<path>.vue`（或 `.tsx`）或静态路由（`bixi-ui/src/router/**` 的 `path:`） | 叶子菜单有路径但没有页面组件 |
++| `scripts/check-schema-docs.mjs` | 从 `V1–V4` 实测总表数/项目表/引擎表/表内索引/唯一约束/性能索引/有效菜单权限，与 `sql/README.md`、`sql/DATABASE.md` 的写死数字逐项比对 | 文档数字与实测不一致，或断言行被删掉 |
++
++共享解析器 `scripts/lib/sql-insert-parser.mjs`：解析 `INSERT [IGNORE] INTO t (cols) VALUES (...),(...)`（含跨行、不同列集、转义引号），供权限与菜单两个脚本使用；不解析 `UPDATE`/`DELETE`/存储过程。
++
++三个脚本都从脚本自身位置定位仓库根，可在任意工作目录执行；退出码非 0 即失败，输出是可读的中文差异清单。
++
++### 2.1 本轮实测值
++
++| 指标 | 值 |
++| --- | --- |
++| 有效菜单行 | 200（其中带 path 45） |
++| 叶子菜单通过 | 45（目录 8、视图 37、外部链接 0） |
++| 种子有效权限行 | 154 |
++| 后端 `@HasPermission` 引用 | 384 处 |
++| 前端 `v-auth` 引用 | 117 处 |
++| 总表数 / 项目表 / 引擎表 | 99 / 67 / 32 |
++| V1 表内索引 / V3 唯一约束 / V4 性能索引 | 80 / 27 / 85 |
++
++## 3. 修掉的违规
++
++### 3.1 与审计前提的偏差（先说结论）
++
++任务给出的前提是「3 条无页面菜单（`/gen/metadata`、`/admin/notice/record` 两条可见 + 第三条）」。`docs/audits/` 下只有 `completion-report.md` 与 `database-contract-audit.md`，两者都没有菜单页清单，因此按脚本实测为准：
++
++- `/admin/notice/record` 在基线里已经是 `del_flag='1'`（软删除），用户实际看不到；同类还有 3 条重复的软删除通知菜单与 1 条 `测试`/`/gen` 脏行。
++- 实测「点击后没有页面」的菜单是 6 条：`/api/swagger-ui.html`、`/demo/leave/recovery`、`/ai/chat`、`/ai/knowledge`、`/ai/document`、`/ai/config`；另有 1 条目录行 `/gen/metadata` 自身路径无页面。
++- 其中 4 条 AI 菜单的页面**本来就存在**，只是路径少了 `/index`（前端 `dynamicImport` 只认 `<path>.vue`，不认目录 index），属于路径写错而不是页面缺失，因此修路径而不是删菜单。
++
++### 3.2 逐条处理
++
++| 菜单 | 证据 | 处理 |
++| --- | --- | --- |
++| `4001` 文档扩展 `/api/swagger-ui.html` | 可见菜单；`embedded='1'` 但路径是站内相对地址，前端只在 `path.startsWith('http')` 时走 iframe，其余走 `dynamicImport`，结果 `component=undefined`，点击白屏 | 删除菜单行与 `sys_role_menu(1,4001)` 授权行 |
++| `9050` 元数据管理 `/gen/metadata` | 目录行自身路径无页面 | 删除目录行；子菜单 `9051` 模板管理、`9059` 模板分组、`9065` 字段管理**上提到 `9000` 开发平台**，三个页面全部保留；删除 `sys_role_menu(1,9050)` |
++| `5015` 请假恢复 `/demo/leave/recovery` | `visible='0'`，`views/demo/leave/` 下只有 `index/form/detail`，无 `recovery.vue` | 删除菜单行与授权行；权限行 `5016/5017`（`demo_leave_recovery_view/edit`，后端仍在用）改挂到 `5010` 请假申请，权限不丢 |
++| `7001`–`7004` AI 对话/知识库/文档/配置 | 页面存在于 `views/ai/*/index.vue`，菜单路径写成 `/ai/chat` 等，前端匹配不到 | 路径改为 `/ai/chat/index`、`/ai/knowledge/index`、`/ai/document/index`、`/ai/config/index`（与全站 `<模块>/<页>/index` 约定一致） |
++| `2003845299325349889` 通知记录 `/admin/notice/record` | `del_flag='1'`，通知记录已改为 `views/admin/notice/record-dialog.vue` 弹窗 | 物理删除该行；同时删除 3 条重复的软删除通知菜单（`2003464807845371906`、`2003465229045768193`、`2003845114759196673`）与 1 条 `测试`/`/gen` 脏行（`1865408965681963009`）。基线不再播种任何软删除菜单行 |
++| 权限 `wf_form_perm_view` / `wf_form_perm_edit` | 只出现在 `SysRoleController.listRoles` 的 `@HasPermission` 数组里，种子从未有过这两个权限行，任何角色都不可能持有 | 从注解移除。该接口仍由 `sys_role_view`、`sys_user_add`、`sys_user_edit`、`sys_notice_add`、`sys_notice_edit` 任一放行，行为不变 |
++
++改完后种子自洽性（脚本复核）：200 条菜单行、无孤儿 `parent_id`、200 条角色授权且无悬空引用、无重复授权、无软删除行。
++
++### 3.3 文档数字
++
++`sql/README.md` 与 `sql/DATABASE.md` 原有的「99 = 67 + 32」与实测一致，未改。`sql/DATABASE.md` 新增「基线统计（脚本校验）」表，把索引/约束/权限数字显式写出来，供 `check-schema-docs.mjs` 逐行比对：
++
++| 指标 | 数值 |
++| --- | --- |
++| 总表数 | 99 |
++| 项目表 | 67 |
++| Flowable 引擎表 | 32 |
++| V1 表内索引 | 80 |
++| V3 唯一约束 | 27 |
++| V4 性能索引 | 85 |
++| 有效菜单权限 | 154 |
++
++## 4. 接线
++
++| 位置 | 变更 |
++| --- | --- |
++| `Makefile` | 新增 `guardrails` 目标（依次跑三个脚本），加入 `.PHONY` 与 `ci-gate` 依赖 |
++| `.gitlab-ci.yml` | 新增独立 job `guardrails`（`node:22.23.1`，`stage: build`），不依赖 Maven/Docker |
++| `AGENTS.md` | 命令清单加入 `make guardrails`；Definition Of Done 增加该门禁 |
++| `CONTRIBUTING.md` | 常用命令加入 `make guardrails`；提交前自查的「权限串三处一致」标注由该门禁拦截 |
++| `sql/migrations/README.md` | 规则 7 说明三个脚本检查什么，改迁移后必须仍通过 |
++
++## 5. 命令与退出码
++
++工具链：`node v22.23.4`、`bash`、`git`、`python3`；**无 `make` / `java` / `mvn` / `docker`**，无 `PyYAML`、无 `codegraph` CLI。
++
++| 命令 | 退出码 | 结果 |
++| --- | --- | --- |
++| `node scripts/check-permission-consistency.mjs` | 0 | 154 权限行全部可授予；3 条未被引用但只提示 |
++| `node scripts/check-menu-pages.mjs` | 0 | 45 条带路径菜单全部落地 |
++| `node scripts/check-schema-docs.mjs` | 0 | 13 条文档断言全部一致 |
++| `node scripts/acceptance-menu-contract.test.mjs` | 0 | pass 2 |
++| `node scripts/ops-contract-regression.test.mjs` | 0 | 全部 pass |
++| `node scripts/test-generator-ui.mjs` | 0 | pass 6 |
++| `node scripts/test-quartz-schema.mjs` | 0 | pass 1 |
++| `node scripts/test-quartz-ui.mjs` | 0 | pass |
++| `node scripts/test-notice-ui.mjs` | 0 | 1/1 |
++| `node scripts/test-ai-session-ui.mjs` | 0 | pass |
++| `node scripts/public-param-schema.test.mjs` | 0 | pass |
++| `node bixi-ui/tests/frontend-fixes.test.mjs` | 0 | pass |
++| `node bixi-ui/tests/gen-design-removed.test.mjs` | 0 | pass 4（含「种子不得出现 9006」断言） |
++| `node scripts/test-workflow-ui.mjs` | 1 | `Cannot find module 'typescript'`（缺 `bixi-ui/node_modules`，环境限制） |
++| `node bixi-ui/tests/browser-auth.test.mjs` | 1 | 同上 |
++| `node bixi-ui/tests/router-empty-menu.test.mjs` | 1 | 同上 |
++| `node bixi-ui/tests/table-request-order.test.mjs` | 1 | 同上 |
++| `git diff --check` | 0 | 无空白错误 |
++
++### 5.1 反证：门禁确实会失败
++
++三次故意制造漂移，跑完立即还原（还原后三个脚本重新为 0）：
++
++| 制造的问题 | 命令 | 退出码 | 输出 |
++| --- | --- | --- | --- |
++| 新增 `GuardrailProbe.java`，注解 `@HasPermission("zzz_probe_missing_permission")` | `node scripts/check-permission-consistency.mjs` | 1 | 缺失 1 处，定位到 `GuardrailProbe.java:8` |
++| 追加菜单行 `999999` 路径 `/probe/missing/index` | `node scripts/check-menu-pages.mjs` | 1 | 无页面菜单 1 条，`menu_id=999999` |
++| 把 `sql/DATABASE.md` 的「V4 性能索引」改成 86 | `node scripts/check-schema-docs.mjs` | 1 | 差异：文档 86 / 实测 85 |
++
++## 6. 未执行项
++
++| 项 | 原因 |
++| --- | --- |
++| `make guardrails`、`make ci-gate` | 环境无 `make`；已逐条执行三个 node 命令，并静态核对 Makefile 缩进为 Tab |
++| GitLab CI 的 `guardrails` job | 无 GitLab Runner；只做了 YAML 结构与缩进核对（本机无 PyYAML 可解析校验） |
++| `mvn compile` / Java 测试（含 `SysRoleController` 改动的编译） | 环境无 `java` / `mvn` |
++| 真实 MySQL 重放 V1–V4（`scripts/verify-flyway.sh sql`） | 环境无 `docker` |
++| `make verify-cloud` / `verify-single`、前端 `npm run build:prod` | 无 `docker`、无 `bixi-ui/node_modules` |
++| `codegraph sync .` | 环境无 `codegraph` CLI |
++
++可复现命令（有对应环境的机器上）：
++
++```bash
++make guardrails
++scripts/verify-flyway.sh sql
++make verify-cloud && make verify-single
++```
++
++## 7. 已知限制与未完成项
++
++1. **菜单检查只覆盖「叶子菜单」**：判定规则是「没有带 path 的有效子行 → 必须有页面」。目录行自身的 `path` 不校验，因为项目约定目录可携带与子路由不同前缀的路径（如 `2000 系统管理` 的 `/system` 与子路由 `/admin/**`），前端靠 `redirect` 跳转。因此本轮 `/gen/metadata` 这类「目录自身路径无页面」的问题是**人工按指令清理**的，脚本不会拦。要收紧必须先统一目录语义（工作项：把目录行的 `path` 定义为「要么为空、要么是子路由前缀」，再改前端 `backEndComponent`，属于 S4）。
++2. **权限检查的「多余」只提示不失败**：当前有 3 个种子权限行既无 `@HasPermission` 也无 `v-auth`：`acceptance_sys_dict_item_add/edit/del`（明细按钮由 Aggregate 页复用的通用按钮渲染）。是否删除需要产品判断，因此不设失败门槛。
++3. **路径必须显式写 `/index`**：前端 `dynamicImport` 只做 `<path>.vue` 前缀匹配，`/ai/chat` 不会自动落到 `views/ai/chat/index.vue`。本轮按约定把 AI 菜单改成 `/ai/*/index`，没有改前端解析器；若后续想支持「目录 index 自动解析」，需要改 `bixi-ui/src/router/backEnd.ts` 并做浏览器验证。
++4. **修改 V2 会改变 Flyway checksum**：本轮直接修 `V2__seed.sql`（删行、改路径），与「只前滚、不改已执行文件」的常规做法冲突。适用于「项目未上线、基线只有一版」的当前阶段；任何已执行过旧 V2 的本地库必须 `flyway clean` 或重建库后再启动，否则 `validate-on-migrate` 会报 checksum 不一致。这也是本轮不新增 `V5` 的原因：新增版本只能"先播种再删除"，会让基线长期保留错误行。
++5. **V2 改动未在真实 MySQL 上执行过**：改动只有「整行删除」「字符串改路径」「`parent_id` 改指向」三类，未触碰列结构，但未在本轮实测。需要在有 Docker 的环境补跑 `scripts/verify-flyway.sh sql`。
++6. **`/api/swagger-ui.html` 菜单被删除后，Swagger UI 只能通过网关地址直接访问**。若要恢复成菜单入口，需要把它做成绝对地址的外部链接菜单（`path` 以 `http` 开头），这属于产品决策，本轮不做。
++7. **删除的 AI 菜单路径变更未做浏览器验证**（无前端构建环境）。若 `/ai/*/index` 在运行态仍打不开，说明问题在前端解析器而不是种子路径，按第 3 条处理。
+diff --git a/scripts/check-menu-pages.mjs b/scripts/check-menu-pages.mjs
+new file mode 100644
+index 0000000..7bbf642
+--- /dev/null
++++ b/scripts/check-menu-pages.mjs
+@@ -0,0 +1,104 @@
++#!/usr/bin/env node
++/**
++ * 菜单页面检查：`sql/migrations/V2__seed.sql` 里的有效菜单路径必须能在
++ * `bixi-ui/src/views/**` 找到页面组件，否则用户点击菜单会进入空路由（左侧菜单还在，
++ * 页面白屏），这类「未完成菜单」不允许进入基线。
++ *
++ * 判定规则（按顺序）：
++ * 1. `del_flag != '0'` 的软删除行跳过。
++ * 2. `path` 为空：按钮/纯分组，跳过。
++ * 3. `path` 以 `http://`、`https://` 开头：外部链接或 iframe 菜单，跳过。
++ * 4. 存在有效子行且子行带 `path`：目录行，前端按 `redirect` 到首个子路由渲染，跳过。
++ * 5. `path` 命中 `bixi-ui/src/views/<path>.vue|.tsx`，或命中静态路由
++ *    `bixi-ui/src/router/**` 的 `path: '...'`，通过。
++ * 6. 其余一律失败。
++ *
++ * 已知未覆盖：目录行自身携带的 `path`（如历史 `/system`）不做校验，因为项目约定
++ * 分组目录可携带与子路由不同前缀的路径，前端依靠 `redirect` 跳转；要收紧该约定需
++ * 先统一目录语义。
++ *
++ * 用法：node scripts/check-menu-pages.mjs
++ */
++import { existsSync, readFileSync, readdirSync } from 'node:fs';
++import { join, relative } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { parseInserts, rowsOf } from './lib/sql-insert-parser.mjs';
++
++const ROOT = fileURLToPath(new URL('..', import.meta.url));
++const SEED = join(ROOT, 'sql/migrations/V2__seed.sql');
++const VIEWS = join(ROOT, 'bixi-ui/src/views');
++const ROUTER = join(ROOT, 'bixi-ui/src/router');
++
++function viewExists(path) {
++	for (const extension of ['.vue', '.tsx']) {
++		if (existsSync(join(VIEWS, `${path}${extension}`))) return true;
++	}
++	return false;
++}
++
++/** 静态路由（`route.ts` 与 `router/modules/*`）同样能让菜单落地，视为有页面。 */
++function staticRoutePaths() {
++	const paths = new Set();
++	const files = readdirSync(ROUTER, { recursive: true, withFileTypes: true })
++		.filter((entry) => entry.isFile() && /\.(ts|tsx)$/.test(entry.name))
++		.map((entry) => join(entry.parentPath ?? entry.path, entry.name));
++	for (const file of files) {
++		for (const match of readFileSync(file, 'utf8').matchAll(/path:\s*'([^']+)'/g)) {
++			paths.add(match[1]);
++		}
++	}
++	return paths;
++}
++
++const menus = rowsOf(parseInserts(readFileSync(SEED, 'utf8')), 'sys_menu');
++const live = menus.filter((menu) => (menu.del_flag ?? '0') === '0');
++const liveIds = new Set(live.map((menu) => menu.id));
++const childPaths = new Map();
++for (const menu of live) {
++	if (!menu.parent_id || !liveIds.has(menu.parent_id) || !menu.path) continue;
++	if (!childPaths.has(menu.parent_id)) childPaths.set(menu.parent_id, []);
++	childPaths.get(menu.parent_id).push(menu.path);
++}
++
++const staticPaths = staticRoutePaths();
++const violations = [];
++const passed = [];
++
++for (const menu of live) {
++	if (!menu.path) continue;
++	const path = String(menu.path).split('?')[0].split('/:')[0].replace(/\/$/, '');
++	if (/^https?:\/\//.test(path)) {
++		passed.push({ menu, reason: '外部链接' });
++		continue;
++	}
++	if ((childPaths.get(menu.id) ?? []).length > 0) {
++		passed.push({ menu, reason: '目录，跳转子路由' });
++		continue;
++	}
++	if (viewExists(path)) {
++		passed.push({ menu, reason: 'views 命中' });
++		continue;
++	}
++	if (staticPaths.has(path)) {
++		passed.push({ menu, reason: '静态路由命中' });
++		continue;
++	}
++	violations.push(menu);
++}
++
++console.log('菜单页面检查');
++console.log(`  有效菜单行：${live.length}（其中带 path：${live.filter((menu) => menu.path).length}）`);
++console.log(`  通过：${passed.length}（外部链接 ${passed.filter((p) => p.reason === '外部链接').length}、目录 ${passed.filter((p) => p.reason === '目录，跳转子路由').length}、视图 ${passed.filter((p) => p.reason === 'views 命中' || p.reason === '静态路由命中').length}）`);
++
++if (violations.length > 0) {
++	console.error(`\n无页面菜单 ${violations.length} 条：菜单有路径但 bixi-ui 没有对应页面组件`);
++	console.error('  menu_id              类型 可见 路径')
++	for (const menu of violations) {
++		console.error(`  ${String(menu.id).padEnd(20)} ${String(menu.type).padEnd(4)} ${String(menu.visible).padEnd(4)} ${menu.path}  (${menu.name})`);
++	}
++	console.error('\n处理方式：删除未完成的菜单行（含其权限/角色授权行），或在 bixi-ui 补齐页面。不要新建空页面占位。');
++	console.error('\n结论：失败。');
++	process.exit(1);
++}
++
++console.log('\n结论：通过 —— 所有叶子菜单都能落到页面或外部链接。');
+diff --git a/scripts/check-permission-consistency.mjs b/scripts/check-permission-consistency.mjs
+new file mode 100644
+index 0000000..4559ced
+--- /dev/null
++++ b/scripts/check-permission-consistency.mjs
+@@ -0,0 +1,175 @@
++#!/usr/bin/env node
++/**
++ * 权限一致性检查：后端 `@HasPermission` 与前端 `v-auth` 引用的权限串，
++ * 必须都能在 `sql/migrations/V2__seed.sql` 的菜单/按钮行里找到，否则用户无法被授权，
++ * 请求会稳定 403。
++ *
++ * 规则：
++ * 1. `缺失`：代码引用了权限串，种子没有对应 `sys_menu.permission` —— 检查失败（退出码 1）。
++ * 2. `多余`：种子有权限行，但后端与前端都没有引用 —— 只提示，不失败；这类行可能服务于
++ *    `v-auth` 之外的按钮或在后续版本接入，是否删除需人工判断。
++ * 3. 注解里写常量（`@HasPermission(Permissions.USER_ADD)`）时必须能在 Java 源码里解析到
++ *    字符串字面量，解析不到按 `缺失` 处理，避免静默漏检。
++ *
++ * 用法：node scripts/check-permission-consistency.mjs [--verbose]
++ */
++import { readFileSync, readdirSync } from 'node:fs';
++import { join, relative } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { parseInserts, rowsOf } from './lib/sql-insert-parser.mjs';
++
++const ROOT = fileURLToPath(new URL('..', import.meta.url));
++const SEED = join(ROOT, 'sql/migrations/V2__seed.sql');
++const SKIP_DIRS = new Set(['.git', '.codegraph', 'node_modules', 'target', 'dist', 'build', '.idea', '.vscode']);
++const verbose = process.argv.includes('--verbose');
++
++/** 只扫描实现的 Java 主源码：测试与生成物不参与种子权限比对。 */
++function javaMainSources() {
++	return walk(ROOT, (path) => path.endsWith('.java') && path.includes('/src/main/java/'));
++}
++
++function frontendSources() {
++	return walk(join(ROOT, 'bixi-ui/src'), (path) => path.endsWith('.vue') || path.endsWith('.ts'));
++}
++
++function walk(directory, accept) {
++	const found = [];
++	for (const entry of readdirSync(directory, { withFileTypes: true })) {
++		if (entry.isDirectory()) {
++			if (SKIP_DIRS.has(entry.name)) continue;
++			found.push(...walk(join(directory, entry.name), accept));
++		} else if (entry.isFile()) {
++			const path = join(directory, entry.name);
++			if (accept(path.replaceAll('\\', '/'))) found.push(path);
++		}
++	}
++	return found;
++}
++
++/** `static final String NAME = "value";` → { NAME: value, ClassName.NAME: value } */
++function collectStringConstants(files) {
++	const constants = new Map();
++	const pattern = /static\s+final\s+String\s+([A-Z0-9_]+)\s*=\s*"([^"]+)"/g;
++	for (const file of files) {
++		const text = readFileSync(file, 'utf8');
++		const className = file.split('/').pop().replace(/\.java$/, '');
++		for (const match of text.matchAll(pattern)) {
++			const [, name, value] = match;
++			constants.set(name, value);
++			constants.set(`${className}.${name}`, value);
++		}
++	}
++	return constants;
++}
++
++/** 解析 @HasPermission 的实参：支持字符串、数组、`value =`、常量引用。 */
++function annotationArguments(argumentText, constants) {
++	const withoutKey = argumentText.replace(/^\s*value\s*=\s*/, '');
++	const literals = [...withoutKey.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
++	if (literals.length > 0) return { permissions: literals, unresolved: [] };
++
++	const references = withoutKey
++		.replace(/[{}]/g, ' ')
++		.split(',')
++		.map((part) => part.trim())
++		.filter(Boolean);
++	const permissions = [];
++	const unresolved = [];
++	for (const reference of references) {
++		const value = constants.get(reference) ?? constants.get(reference.split('.').pop());
++		if (value) permissions.push(value);
++		else unresolved.push(reference);
++	}
++	return { permissions, unresolved };
++}
++
++function backendUsages(javaFiles, constants) {
++	const usages = [];
++	const pattern = /@HasPermission\s*\(([^)]*)\)/g;
++	for (const file of javaFiles) {
++		const text = readFileSync(file, 'utf8');
++		for (const match of text.matchAll(pattern)) {
++			const line = text.slice(0, match.index).split('\n').length;
++			const { permissions, unresolved } = annotationArguments(match[1], constants);
++			for (const permission of permissions) {
++				usages.push({ permission, file: relative(ROOT, file), line, source: 'backend' });
++			}
++			for (const reference of unresolved) {
++				usages.push({
++					permission: `无法解析的常量 ${reference}`,
++					file: relative(ROOT, file),
++					line,
++					source: 'backend',
++					unresolved: true,
++				});
++			}
++		}
++	}
++	return usages;
++}
++
++/** `v-auth="'sys_user_add'"` 与 `v-auth="sys_user_add"` 两种写法都接受；注释里的示例不算引用。 */
++function frontendUsages(files) {
++	const usages = [];
++	const pattern = /v-auth\s*=\s*"([^"]+)"/g;
++	for (const file of files) {
++		const text = stripComments(readFileSync(file, 'utf8'));
++		for (const match of text.matchAll(pattern)) {
++			const line = text.slice(0, match.index).split('\n').length;
++			const permission = match[1].replace(/^['"]|['"]$/g, '').trim();
++			if (!permission || permission.includes('${')) continue;
++			usages.push({ permission, file: relative(ROOT, file), line, source: 'frontend' });
++		}
++	}
++	return usages;
++}
++
++/** 去掉块注释与整行 `//` 注释，避免把文档示例（`v-auth="xxx"`）当成真实权限串。 */
++function stripComments(text) {
++	return text
++		.replace(/\/\*[\s\S]*?\*\//g, '')
++		.replace(/^\s*\/\/.*$/gm, '');
++}
++
++const seedPermissions = new Map();
++for (const menu of rowsOf(parseInserts(readFileSync(SEED, 'utf8')), 'sys_menu')) {
++	if ((menu.del_flag ?? '0') !== '0') continue;
++	const permission = menu.permission;
++	if (!permission || permission === 'NULL') continue;
++	if (!seedPermissions.has(permission)) {
++		seedPermissions.set(permission, { id: menu.id, name: menu.name, path: menu.path });
++	}
++}
++
++const usages = [...backendUsages(javaMainSources(), collectStringConstants(javaMainSources())), ...frontendUsages(frontendSources())];
++
++const missing = usages.filter((usage) => !seedPermissions.has(usage.permission));
++const referenced = new Set(usages.map((usage) => usage.permission));
++const extra = [...seedPermissions.keys()].filter((permission) => !referenced.has(permission)).sort();
++
++console.log('权限一致性检查');
++console.log(`  种子权限行（V2__seed.sql 有效菜单）：${seedPermissions.size}`);
++console.log(`  代码引用：后端 ${usages.filter((u) => u.source === 'backend').length} 处，前端 ${usages.filter((u) => u.source === 'frontend').length} 处`);
++
++if (missing.length > 0) {
++	console.error(`\n缺失 ${missing.length} 处：代码引用但种子没有权限行（这些接口对任何角色都是 403）`);
++	console.error('  位置                                                 权限串');
++	for (const usage of [...missing].sort((a, b) => `${a.permission}`.localeCompare(`${b.permission}`))) {
++		console.error(`  ${`${usage.file}:${usage.line}`.padEnd(52)} ${usage.permission}`);
++	}
++}
++
++if (extra.length > 0) {
++	console.log(`\n提示：种子中有 ${extra.length} 个权限行未被后端 @HasPermission 或前端 v-auth 引用（不视为失败）`);
++	for (const permission of extra) {
++		const row = seedPermissions.get(permission);
++		console.log(`  ${permission.padEnd(40)} menu_id=${row.id} ${row.name ?? ''}`);
++	}
++}
++
++if (missing.length > 0) {
++	console.error('\n结论：失败 —— 先补种子菜单/按钮权限行，或删除无人能通过的注解。');
++	process.exit(1);
++}
++
++console.log('\n结论：通过 —— 所有代码引用的权限串都能在种子中授予。');
+diff --git a/scripts/check-schema-docs.mjs b/scripts/check-schema-docs.mjs
+new file mode 100644
+index 0000000..43e21a1
+--- /dev/null
++++ b/scripts/check-schema-docs.mjs
+@@ -0,0 +1,103 @@
++#!/usr/bin/env node
++/**
++ * 结构与文档一致性检查：从 `sql/migrations/V1–V4` 实测表数、索引/约束数、权限数，
++ * 再与文档里写死的数字断言比对。
++ *
++ * 覆盖的断言（任一断言缺失或数值不一致都失败）：
++ * - `sql/README.md`、`sql/DATABASE.md` 的「总表数 99（67 个项目表 + 32 个 Flowable 引擎表）」。
++ * - `sql/DATABASE.md`「基线统计」表格中的表数、索引/约束数、权限数。
++ *
++ * 数字只允许出现在上述断言位；改迁移后必须同步文档，否则本检查失败。
++ *
++ * 用法：node scripts/check-schema-docs.mjs [--print-metrics]
++ */
++import { readFileSync } from 'node:fs';
++import { join } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { parseInserts, rowsOf } from './lib/sql-insert-parser.mjs';
++
++const ROOT = fileURLToPath(new URL('..', import.meta.url));
++const MIGRATIONS = join(ROOT, 'sql/migrations');
++
++const read = (name) => readFileSync(join(MIGRATIONS, name), 'utf8');
++const v1 = read('V1__schema.sql');
++const v2 = read('V2__seed.sql');
++const v3 = read('V3__constraints.sql');
++const v4 = read('V4__indexes.sql');
++
++const count = (text, pattern) => (text.match(pattern) ?? []).length;
++
++/** V1 里每张表的建表语句，按是否是 Flowable 引擎表分组。 */
++const tables = [...v1.matchAll(/^\s*CREATE TABLE\s+`?([A-Za-z0-9_]+)`?/gim)].map((match) => match[1]);
++const flowableTables = tables.filter((table) => /^(ACT_|FLW_)/i.test(table)).length;
++const projectTables = tables.length - flowableTables;
++const menuPermissions = new Set(
++	rowsOf(parseInserts(v2), 'sys_menu')
++		.filter((menu) => (menu.del_flag ?? '0') === '0' && menu.permission)
++		.map((menu) => menu.permission),
++);
++
++const metrics = {
++	总表数: tables.length,
++	项目表: projectTables,
++	'Flowable 引擎表': flowableTables,
++	'V1 表内索引': count(v1, /^\s*(?:UNIQUE )?KEY `[A-Za-z0-9_]+`/gim),
++	'V3 唯一约束': count(v3, /\bADD CONSTRAINT\b/gi),
++	'V4 性能索引': count(v4, /^\s*CREATE INDEX /gim),
++	'有效菜单权限': menuPermissions.size,
++};
++
++const docs = {
++	'sql/DATABASE.md': readFileSync(join(ROOT, 'sql/DATABASE.md'), 'utf8'),
++	'sql/README.md': readFileSync(join(ROOT, 'sql/README.md'), 'utf8'),
++};
++
++/** 文档中的断言位：说明文档位置、提取方式、对应指标。 */
++const assertions = [
++	{ file: 'sql/README.md', regex: /\*\*总表数\*\*[:：]\s*(\d+)\s*个/, metric: '总表数' },
++	{ file: 'sql/README.md', regex: /(\d+)\s*个项目表/, metric: '项目表' },
++	{ file: 'sql/README.md', regex: /(\d+)\s*个 Flowable/, metric: 'Flowable 引擎表' },
++	{ file: 'sql/DATABASE.md', regex: /\*\*总表数\*\*[:：]\s*(\d+)\s*个/, metric: '总表数' },
++	{ file: 'sql/DATABASE.md', regex: /(\d+)\s*个项目表/, metric: '项目表' },
++	{ file: 'sql/DATABASE.md', regex: /(\d+)\s*个 Flowable/, metric: 'Flowable 引擎表' },
++];
++
++for (const metric of Object.keys(metrics)) {
++	assertions.push({ file: 'sql/DATABASE.md', regex: new RegExp(`\\|\\s*${metric}\\s*\\|\\s*(\\d+)\\s*\\|`), metric });
++}
++
++const failures = [];
++const rows = [];
++for (const assertion of assertions) {
++	const text = docs[assertion.file];
++	const match = text.match(assertion.regex);
++	if (!match) {
++		failures.push(`${assertion.file} 缺少断言「${assertion.metric}」`);
++		continue;
++	}
++	const documented = Number(match[1]);
++	const measured = metrics[assertion.metric];
++	const ok = documented === measured;
++	rows.push({ file: assertion.file, metric: assertion.metric, documented, measured, ok });
++	if (!ok) failures.push(`${assertion.file} 的「${assertion.metric}」写成 ${documented}，实测 ${measured}`);
++}
++
++console.log('结构与文档一致性检查');
++console.log('  实测：');
++for (const [metric, value] of Object.entries(metrics)) console.log(`    ${metric.padEnd(16)} ${value}`);
++if (process.argv.includes('--print-metrics')) {
++	console.log(JSON.stringify(metrics, null, 2));
++}
++console.log('  文档断言：');
++for (const row of rows) {
++	console.log(`    ${row.ok ? 'OK  ' : '差异'} ${row.file.padEnd(17)} ${row.metric.padEnd(16)} 文档 ${row.documented} / 实测 ${row.measured}`);
++}
++
++if (failures.length > 0) {
++	console.error(`\n结论：失败（${failures.length} 项）`);
++	for (const failure of failures) console.error(`  - ${failure}`);
++	console.error('\n处理方式：以迁移文件为准修正文档数字；不要为了迁就文档改迁移。');
++	process.exit(1);
++}
++
++console.log('\n结论：通过 —— 文档数字与 V1–V4 实测一致。');
+diff --git a/scripts/lib/sql-insert-parser.mjs b/scripts/lib/sql-insert-parser.mjs
+new file mode 100644
+index 0000000..c91d0ee
+--- /dev/null
++++ b/scripts/lib/sql-insert-parser.mjs
+@@ -0,0 +1,134 @@
++/**
++ * 迁移 SQL 的极简 INSERT 解析器（零依赖）。
++ *
++ * 只服务于防漂移检查脚本：把 `V*.sql` 里的 `INSERT [IGNORE] INTO t (cols) VALUES (...)...`
++ * 解析成结构化行，供权限、菜单、表数等断言使用。不追求完整 SQL 语法，遇到
++ * `DELIMITER`、存储过程、`UPDATE`/`DELETE` 一律忽略。
++ *
++ * 值保留原始字面量（去掉引号），`NULL` 表示为 null，函数调用（如 CURRENT_TIMESTAMP）
++ * 原样保留字符串，由调用方决定如何比较。
++ */
++
++/**
++ * @param {string} text SQL 文本
++ * @returns {Array<{table: string, columns: string[], rows: Array<Record<string, string|null>>}>}
++ */
++export function parseInserts(text) {
++	const inserts = [];
++	const head = /INSERT\s+(?:IGNORE\s+)?INTO\s+`?([A-Za-z0-9_]+)`?\s*\(([^)]*)\)\s*VALUES\s*/gi;
++	let match;
++	while ((match = head.exec(text))) {
++		const columns = match[2]
++			.split(',')
++			.map((column) => column.trim().replace(/`/g, ''))
++			.filter(Boolean);
++		const { tuples, end } = parseTuples(text, head.lastIndex);
++		inserts.push({
++			table: match[1],
++			columns,
++			rows: tuples.map((tuple) => {
++				const row = {};
++				columns.forEach((column, index) => {
++					row[column] = tuple[index] === undefined ? null : tuple[index];
++				});
++				return row;
++			}),
++		});
++		head.lastIndex = end;
++	}
++	return inserts;
++}
++
++/** 把某张表的所有 INSERT 展开成行数组，列缺失时补 null。 */
++export function rowsOf(inserts, table) {
++	return inserts.filter((insert) => insert.table === table).flatMap((insert) => insert.rows);
++}
++
++function parseTuples(text, start) {
++	const tuples = [];
++	let index = start;
++	while (index < text.length) {
++		const char = text[index];
++		if (char === ';') {
++			index += 1;
++			break;
++		}
++		if (char === ',' || /\s/.test(char)) {
++			index += 1;
++			continue;
++		}
++		if (char !== '(') break;
++		const tuple = parseTuple(text, index + 1);
++		tuples.push(tuple.values);
++		index = tuple.end;
++	}
++	return { tuples, end: index };
++}
++
++function parseTuple(text, start) {
++	const values = [];
++	let current = '';
++	let quoted = false;
++	let depth = 0;
++	let index = start;
++	while (index < text.length) {
++		const char = text[index];
++		if (quoted) {
++			if (char === '\\') {
++				current += text[index + 1];
++				index += 2;
++				continue;
++			}
++			if (char === "'") {
++				if (text[index + 1] === "'") {
++					current += "'";
++					index += 2;
++					continue;
++				}
++				quoted = false;
++				index += 1;
++				continue;
++			}
++			current += char;
++			index += 1;
++			continue;
++		}
++		if (char === "'") {
++			quoted = true;
++			index += 1;
++			continue;
++		}
++		if (char === '(') {
++			depth += 1;
++			current += char;
++			index += 1;
++			continue;
++		}
++		if (char === ')') {
++			if (depth > 0) {
++				depth -= 1;
++				current += char;
++				index += 1;
++				continue;
++			}
++			values.push(normalize(current));
++			return { values, end: index + 1 };
++		}
++		if (char === ',' && depth === 0) {
++			values.push(normalize(current));
++			current = '';
++			index += 1;
++			continue;
++		}
++		current += char;
++		index += 1;
++	}
++	throw new Error(`未闭合的 VALUES 元组（偏移 ${start}）`);
++}
++
++function normalize(raw) {
++	const value = raw.trim();
++	if (!value) return null;
++	if (/^NULL$/i.test(value)) return null;
++	return value;
++}
+diff --git a/sql/DATABASE.md b/sql/DATABASE.md
+index 21b1b3d..cb78860 100644
+--- a/sql/DATABASE.md
++++ b/sql/DATABASE.md
+@@ -21,6 +21,20 @@
+ 
+ 表数量会随迁移增长，本文不手写分模块数字；以 `grep -c '^CREATE TABLE' sql/migrations/V1__schema.sql`（项目表 67）与 `grep -ciE '^create table (act_|flw_)' sql/migrations/V1__schema.sql`（引擎表 32）复查。
+ 
++### 基线统计（脚本校验）
++
++下表数字由 `node scripts/check-schema-docs.mjs` 从 `sql/migrations/V1–V4` 实测后与本表逐行比对，不一致即失败。改迁移后必须同步本表，不要只改代码。
++
++| 指标 | 数值 |
++| --- | --- |
++| 总表数 | 99 |
++| 项目表 | 67 |
++| Flowable 引擎表 | 32 |
++| V1 表内索引 | 80 |
++| V3 唯一约束 | 27 |
++| V4 性能索引 | 85 |
++| 有效菜单权限 | 154 |
++
+ ---
+ 
+ ## 🎯 核心设计理念
+diff --git a/sql/migrations/README.md b/sql/migrations/README.md
+index 5945b17..7293814 100644
+--- a/sql/migrations/README.md
++++ b/sql/migrations/README.md
+@@ -27,7 +27,7 @@
+ 4. **不使用 `DELIMITER` 与存储过程**：Flyway 不支持 MySQL `DELIMITER`，基线已把所有历史过程式迁移改写为幂等 DDL/DML。
+ 5. **Flowable 引擎表**：`V1` 已创建全部 `ACT_*` / `FLW_*` 表，`WORKFLOW_SCHEMA_UPDATE` 保持 `false`；引擎升级时才需要新的 `V*`。
+ 6. 字符集 `utf8mb4`；不写库名、明文密码、个人绝对路径、环境地址。
+-7. 表清单由脚本从迁移生成，不手写数字。
++7. 表清单由脚本从迁移生成，不手写数字。`make guardrails` 会跑 `scripts/check-schema-docs.mjs`（表数/索引数/权限数与 `sql/README.md`、`sql/DATABASE.md` 的断言比对）、`scripts/check-permission-consistency.mjs`（`@HasPermission`/`v-auth` 与 `V2` 权限行比对）、`scripts/check-menu-pages.mjs`（菜单路径与 `bixi-ui/src/views` 比对）。改迁移后这三个脚本必须仍通过。
+ 
+ ## 迁移记录
+ 
+diff --git a/sql/migrations/V2__seed.sql b/sql/migrations/V2__seed.sql
+index b410c01..70171fb 100644
+--- a/sql/migrations/V2__seed.sql
++++ b/sql/migrations/V2__seed.sql
+@@ -205,7 +205,6 @@ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visi
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (2908, '查看文件', NULL, 'sys_file_view', NULL, 2906, NULL, '1', 0, '0', NULL, '1', NULL, NULL, '2026-09-21 00:00:00', NULL, '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (2909, '上传文件', NULL, 'sys_file_add', NULL, 2906, NULL, '1', 2, '0', NULL, '1', NULL, NULL, '2026-09-23 00:00:00', NULL, '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (4000, '系统监控', 'monitor', NULL, '/daemon', -1, 'iconfont icon-shuju', '1', 3, '0', '0', '0', NULL, NULL, '2023-02-06 20:20:47', '2023-02-23 20:01:07', '0', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (4001, '文档扩展', 'doc', NULL, '/api/swagger-ui.html', 4000, 'iconfont icon-biaodan', '1', 2, '0', '1', '0', NULL, 1, '2018-06-26 10:50:32', '2024-12-26 14:23:54', '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (4002, '缓存监控', 'cache', NULL, '/ext/cache', 4000, 'iconfont icon-shuju', '1', 1, '0', '0', '0', NULL, NULL, '2023-05-29 15:12:59', '2023-06-06 11:58:41', '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (5000, '示例业务', 'demo', NULL, '/demo', -1, 'ele-List', '1', 2, '0', '0', '0', NULL, NULL, '2026-08-25 00:00:00', NULL, '0', '0', '0', NULL, '独立业务域示例');
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (5001, '示例任务', 'task', NULL, '/demo/task/index', 5000, 'ele-Checked', '1', 1, '1', '0', '0', NULL, NULL, '2026-08-25 00:00:00', NULL, '0', '0', '0', NULL, '标准 CRUD 示例');
+@@ -219,27 +218,21 @@ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visi
+ -- intentionally not seeded; its backend endpoints never existed. See bixi-ui/src/views/gen/design/README.md
+ -- for the retirement note; the one-off cleanup migration was folded into this Flyway baseline.
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9007, '生成页面', 'generation', NULL, '/gen/gener/index', 9000, 'iconfont icon-tongzhi4', '0', 0, '0', '0', '0', NULL, NULL, '2023-02-20 09:58:23', '2023-07-05 10:27:06', '0', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9050, '元数据管理', 'metadata', NULL, '/gen/metadata', 9000, 'iconfont icon--chaifenhang', '1', 9, '0', '0', '0', NULL, NULL, '2018-07-27 01:13:21', '2023-07-05 10:27:13', '0', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9051, '模板管理', 'template', NULL, '/gen/template/index', 9050, 'iconfont icon--chaifenhang', '1', 5, '0', '0', '0', NULL, NULL, '2023-02-21 11:22:54', '2023-07-05 10:27:18', '0', '0', '0', NULL, NULL);
++INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9051, '模板管理', 'template', NULL, '/gen/template/index', 9000, 'iconfont icon--chaifenhang', '1', 5, '0', '0', '0', NULL, NULL, '2023-02-21 11:22:54', '2023-07-05 10:27:18', '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9052, '查询', NULL, 'codegen_template_view', NULL, 9051, NULL, '0', 0, '0', '0', '1', NULL, NULL, '2023-02-21 12:33:03', '2023-02-21 13:50:54', '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9053, '增加', NULL, NULL, NULL, 9051, NULL, '1', 0, '0', '0', '1', NULL, NULL, '2023-02-21 13:34:10', '2023-02-21 13:39:49', '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9054, '新增', NULL, 'codegen_template_add', NULL, 9051, NULL, '0', 1, '0', '0', '1', NULL, NULL, '2023-02-21 13:51:32', NULL, '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9055, '导出', NULL, 'codegen_template_export', NULL, 9051, NULL, '0', 2, '0', '0', '1', NULL, NULL, '2023-02-21 13:51:58', NULL, '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9056, '删除', NULL, 'codegen_template_del', NULL, 9051, NULL, '0', 3, '0', '0', '1', NULL, NULL, '2023-02-21 13:52:16', NULL, '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9057, '编辑', NULL, 'codegen_template_edit', NULL, 9051, NULL, '0', 4, '0', '0', '1', NULL, NULL, '2023-02-21 13:52:58', NULL, '0', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9059, '模板分组', 'group', NULL, '/gen/group/index', 9050, 'iconfont icon-shuxingtu', '1', 6, '0', '0', '0', NULL, NULL, '2023-02-21 15:06:50', '2023-07-05 10:27:22', '0', '0', '0', NULL, NULL);
++INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9059, '模板分组', 'group', NULL, '/gen/group/index', 9000, 'iconfont icon-shuxingtu', '1', 6, '0', '0', '0', NULL, NULL, '2023-02-21 15:06:50', '2023-07-05 10:27:22', '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9060, '查询', NULL, 'codegen_group_view', NULL, 9059, NULL, '0', 0, '0', '0', '1', NULL, NULL, '2023-02-21 15:08:07', NULL, '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9061, '新增', NULL, 'codegen_group_add', NULL, 9059, NULL, '0', 0, '0', '0', '1', NULL, NULL, '2023-02-21 15:08:28', NULL, '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9062, '修改', NULL, 'codegen_group_edit', NULL, 9059, NULL, '0', 0, '0', '0', '1', NULL, NULL, '2023-02-21 15:08:43', NULL, '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9063, '删除', NULL, 'codegen_group_del', NULL, 9059, NULL, '0', 0, '0', '0', '1', NULL, NULL, '2023-02-21 15:09:02', NULL, '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9064, '导出', NULL, 'codegen_group_export', NULL, 9059, NULL, '0', 0, '0', '0', '1', NULL, NULL, '2023-02-21 15:09:22', NULL, '0', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9065, '字段管理', 'field', NULL, '/gen/field-type/index', 9050, 'iconfont icon-fuwenben', '1', 0, '0', '0', '0', NULL, NULL, '2023-02-23 20:05:09', '2023-07-05 10:27:31', '0', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (1865408965681963009, '测试', 'test', 'test', '/gen', 9000, 'iconfont icon-shuxingtu', '1', 10, '0', '0', '1', 1, 1, '2024-12-07 22:52:10', '2024-12-07 22:52:22', '1', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (2003464807845371906, '通知管理', 'notice', NULL, '/notice', -1, 'iconfont icon-tongzhi1', '1', 2, '0', NULL, '0', 1, 1, '2025-12-23 21:56:47', '2025-12-23 21:57:46', '1', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (2003465229045768193, '通知管理', 'notice', NULL, '/admin/notice', 2000, 'iconfont icon-tongzhi1', '1', 2, '0', NULL, '0', 1, 1, '2025-12-23 21:58:28', '2025-12-23 22:22:19', '1', '0', '0', NULL, NULL);
++INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (9065, '字段管理', 'field', NULL, '/gen/field-type/index', 9000, 'iconfont icon-fuwenben', '1', 0, '0', '0', '0', NULL, NULL, '2023-02-23 20:05:09', '2023-07-05 10:27:31', '0', '0', '0', NULL, NULL);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (2003471392852377602, '通知管理', 'notice', NULL, '/admin/notice/index', 2000, 'iconfont icon-tongzhi1', '1', 0, '0', '0', '0', 1, 1, '2025-12-23 22:22:57', '2025-12-24 23:22:49', '0', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (2003845114759196673, '通知下发', 'notice_index', NULL, '/admin/notice/index', 2003471392852377602, 'iconfont icon-shouye_dongtaihui', '1', 0, '0', '0', '0', 1, 1, '2025-12-24 23:08:00', '2025-12-24 23:22:42', '1', '0', '0', NULL, NULL);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (2003845299325349889, '通知记录', 'notice_record', NULL, '/admin/notice/record', 2003471392852377602, 'iconfont icon-chazhaobiaodanliebiao', '1', 0, '0', '0', '0', 1, 1, '2025-12-24 23:08:44', '2025-12-24 23:22:38', '1', '0', '0', NULL, NULL);
+ INSERT INTO sys_notice (id, title, content, type, sender_id, priority, status, create_by, update_by, create_time, update_time, del_flag, data_status, tenant_id, remark) VALUES (2003852783070941185, '测试', '测试', '0', NULL, '0', '1', 1, 1, '2025-12-24 23:38:28', '2025-12-24 23:38:43', '0', '0', NULL, '测试');
+ INSERT INTO sys_notice (id, title, content, type, sender_id, priority, status, create_by, update_by, create_time, update_time, del_flag, data_status, tenant_id, remark) VALUES (2003868217950277633, '123', '123', '0', NULL, '0', '1', 1, 1, '2025-12-25 00:39:48', '2025-12-25 00:39:52', '0', '0', NULL, '123');
+ INSERT INTO sys_oauth_client_details (id, client_id, resource_ids, client_secret, scope, authorized_grant_types, web_server_redirect_uri, authorities, access_token_validity, refresh_token_validity, additional_information, autoapprove, create_by, update_by, create_time, update_time, del_flag, status, data_status, tenant_id, remark) VALUES (1, 'app', NULL, 'RUNTIME_SECRET_REQUIRED', 'server', 'password,refresh_token,authorization_code,client_credentials,mobile', 'https://invalid.invalid/oauth/callback', NULL, 43200, 2592001, '{"enc_flag":"1","captcha_flag":"1","online_quantity":"1"}', 'true', NULL, NULL, NULL, '2023-02-09 13:54:54', '0', '0', '0', NULL, NULL);
+@@ -335,7 +328,6 @@ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 2907, '2025
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 2908, '2026-09-21 00:00:00');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 2909, '2026-09-23 00:00:00');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 4000, '2025-01-05 22:11:04');
+-INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 4001, '2025-01-05 22:11:04');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 4002, '2025-01-05 22:11:04');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5000, '2026-08-25 00:00:00');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5001, '2026-08-25 00:00:00');
+@@ -346,7 +338,6 @@ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5005, '2026
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9000, '2025-01-05 22:11:04');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9005, '2025-01-05 22:11:04');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9007, '2025-01-05 22:11:04');
+-INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9050, '2025-01-05 22:11:04');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9051, '2025-01-05 22:11:04');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9052, '2025-01-05 22:11:04');
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 9053, '2025-01-05 22:11:04');
+@@ -469,9 +460,8 @@ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visi
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (5012, '新建请假', NULL, 'demo_leave_add', NULL, 5010, NULL, '0', 2, '1', '0', '0', CURRENT_TIMESTAMP);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (5013, '修改及提交请假', NULL, 'demo_leave_edit', NULL, 5010, NULL, '0', 3, '1', '0', '0', CURRENT_TIMESTAMP);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (5014, '删除请假草稿', NULL, 'demo_leave_del', NULL, 5010, NULL, '0', 4, '1', '0', '0', CURRENT_TIMESTAMP);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (5015, '请假恢复', 'leaveRecovery', NULL, '/demo/leave/recovery', 5000, 'ele-Refresh', '0', 5, '0', '0', '0', CURRENT_TIMESTAMP);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (5016, '查看请假恢复', NULL, 'demo_leave_recovery_view', NULL, 5015, NULL, '0', 1, '1', '0', '0', CURRENT_TIMESTAMP);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (5017, '执行请假恢复', NULL, 'demo_leave_recovery_edit', NULL, 5015, NULL, '0', 2, '1', '0', '0', CURRENT_TIMESTAMP);
++INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (5016, '查看请假恢复', NULL, 'demo_leave_recovery_view', NULL, 5010, NULL, '0', 1, '1', '0', '0', CURRENT_TIMESTAMP);
++INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (5017, '执行请假恢复', NULL, 'demo_leave_recovery_edit', NULL, 5010, NULL, '0', 2, '1', '0', '0', CURRENT_TIMESTAMP);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (6000, '工作流', 'workflow', NULL, '/workflow', -1, 'ele-Connection', '1', 3, '0', '0', '0', CURRENT_TIMESTAMP);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (6001, '我的待办', 'todo', NULL, '/workflow/task/todo', 6000, 'ele-DocumentChecked', '1', 1, '0', '0', '0', CURRENT_TIMESTAMP);
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (6002, '我的已办', 'done', NULL, '/workflow/task/done', 6000, 'ele-Finished', '1', 2, '0', '0', '0', CURRENT_TIMESTAMP);
+@@ -500,7 +490,6 @@ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5011, CURRE
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5012, CURRENT_TIMESTAMP);
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5013, CURRENT_TIMESTAMP);
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5014, CURRENT_TIMESTAMP);
+-INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5015, CURRENT_TIMESTAMP);
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5016, CURRENT_TIMESTAMP);
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 5017, CURRENT_TIMESTAMP);
+ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 6000, CURRENT_TIMESTAMP);
+@@ -569,10 +558,10 @@ INSERT INTO sys_role_menu (role_id, menu_id, create_time) VALUES (1, 2905, CURRE
+ 
+ -- AI 服务权限：页面菜单和接口权限统一使用 snake_case 标识。
+ INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (7000, 'AI服务', 'ai', NULL, '/ai', -1, 'ele-ChatDotRound', '1', 4, '0', '0', '0', CURRENT_TIMESTAMP);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (7001, 'AI对话', 'chat', NULL, '/ai/chat', 7000, 'ele-ChatDotRound', '1', 1, '0', '0', '0', CURRENT_TIMESTAMP);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (7002, 'AI知识库', 'knowledge', NULL, '/ai/knowledge', 7000, 'ele-Reading', '1', 2, '0', '0', '0', CURRENT_TIMESTAMP);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (7003, 'AI文档', 'document', NULL, '/ai/document', 7000, 'ele-Files', '1', 3, '0', '0', '0', CURRENT_TIMESTAMP);
+-INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (7004, 'AI配置', 'config', NULL, '/ai/config', 7000, 'ele-Setting', '0', 4, '0', '0', '0', CURRENT_TIMESTAMP);
++INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (7001, 'AI对话', 'chat', NULL, '/ai/chat/index', 7000, 'ele-ChatDotRound', '1', 1, '0', '0', '0', CURRENT_TIMESTAMP);
++INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (7002, 'AI知识库', 'knowledge', NULL, '/ai/knowledge/index', 7000, 'ele-Reading', '1', 2, '0', '0', '0', CURRENT_TIMESTAMP);
++INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (7003, 'AI文档', 'document', NULL, '/ai/document/index', 7000, 'ele-Files', '1', 3, '0', '0', '0', CURRENT_TIMESTAMP);
++INSERT INTO sys_menu (id, name, en_name, permission, path, parent_id, icon, visible, sn, type, keep_alive, embedded, create_time) VALUES (7004, 'AI配置', 'config', NULL, '/ai/config/index', 7000, 'ele-Setting', '0', 4, '0', '0', '0', CURRENT_TIMESTAMP);
+ INSERT INTO sys_menu (id, name, permission, parent_id, visible, sn, type, keep_alive, embedded, create_time) VALUES (7011, 'AI对话', 'ai_chat_add', 7001, '0', 1, '1', '0', '0', CURRENT_TIMESTAMP);
+ INSERT INTO sys_menu (id, name, permission, parent_id, visible, sn, type, keep_alive, embedded, create_time) VALUES (7021, 'AI知识库对话', 'ai_rag_add', 7002, '0', 1, '1', '0', '0', CURRENT_TIMESTAMP);
+ INSERT INTO sys_menu (id, name, permission, parent_id, visible, sn, type, keep_alive, embedded, create_time) VALUES (7031, 'AI会话查看', 'ai_session_view', 7001, '0', 2, '1', '0', '0', CURRENT_TIMESTAMP);
+-- 
+2.47.3
+

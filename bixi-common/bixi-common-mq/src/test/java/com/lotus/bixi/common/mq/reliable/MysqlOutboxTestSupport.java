@@ -32,7 +32,7 @@ abstract class MysqlOutboxTestSupport {
         store = new JdbcOutboxStore(dataSource, manager, properties);
         assertThat(jdbc.queryForObject("SELECT VERSION()", String.class)).startsWith("8.0.");
         new ResourceDatabasePopulator(new FileSystemResource(Path.of(System.getProperty("outbox.test.schema",
-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"))))
+                "../../sql/migrations/V1__schema.sql"))))
                 .execute(dataSource);
         jdbc.execute("CREATE TABLE IF NOT EXISTS outbox_test_business (id INT PRIMARY KEY) ENGINE=InnoDB");
         jdbc.execute("TRUNCATE TABLE reliable_outbox");

@@ -19,13 +19,11 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 /** Real-broker coverage for confirm, routing and inbox duplicate handling. */
 @EnabledIfEnvironmentVariable(named = "OUTBOX_TEST_JDBC_URL", matches = ".+")
 class RabbitOwnerEndpointIntegrationTest extends MysqlInboxTestSupport {
-    private static final String TEST_SCHEMA = "20260921_reliable_quarantine.sql";
-
     @BeforeEach
     void prepareQuarantine() {
         Path schema = Path.of(System.getProperty("outbox.test.schema",
-                "../../bixi-project-documents/sql/migrations/20260921_reliable_outbox.sql"));
-        new ResourceDatabasePopulator(new FileSystemResource(schema.resolveSibling(TEST_SCHEMA)))
+                "../../sql/migrations/V1__schema.sql"));
+        new ResourceDatabasePopulator(new FileSystemResource(schema))
                 .execute(dataSource);
         jdbc.execute("TRUNCATE TABLE reliable_quarantine");
     }

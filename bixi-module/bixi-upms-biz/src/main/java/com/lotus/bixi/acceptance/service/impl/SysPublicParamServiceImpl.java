@@ -23,6 +23,7 @@ import com.lotus.bixi.common.core.context.TenantContextHolder;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
@@ -43,6 +44,7 @@ import java.util.Objects;
 import java.util.Set;
 
 @Service("acceptanceSysPublicParamService")
+@ConditionalOnProperty(name = "bixi.acceptance.enabled", havingValue = "true")
 public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper, SysPublicParam> implements SysPublicParamService {
 	private static final int MAX_IMPORT_ROWS = 1000;
 	private static final int MAX_IMPORT_ERRORS = SysPublicParamImportResult.MAX_ERRORS;

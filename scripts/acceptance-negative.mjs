@@ -80,6 +80,13 @@ async function main() {
 			return [line.slice(0, separator).trim(), line.slice(separator + 1).trim().replace(/^(['"])(.*)\1$/, '$2')];
 		}));
 	const env = { ...fileEnv, ...process.env };
+	if (String(env.BIXI_ACCEPTANCE_ENABLED ?? '').toLowerCase() !== 'true') {
+		throw new Error([
+			'acceptance endpoints are disabled (bixi.acceptance.enabled=false).',
+			'Start the dev stack with the acceptance flag and dev seed, then rerun:',
+			'  make start-cloud-acceptance   # or: make start-single-acceptance',
+		].join('\n'));
+	}
 	const mode = env.BIXI_MODE || 'single';
 	assert(['cloud', 'single'].includes(mode), 'BIXI_MODE must be cloud or single');
 	const fixtureDriver = env.BIXI_FIXTURE_DRIVER || 'docker';
@@ -508,9 +515,8 @@ DELETE FROM sys_tenant WHERE id=${tenantId};
 		checked.push('Legacy parameters: low permission reads and internal lookup denied');
 		const menu = api(await call('/admin/menu', { token: lowToken }), 'low permission navigation');
 		const menuText = JSON.stringify(menu);
-		assert(!menuText.includes('/acceptance/dictAggregate/index')
-			&& !menuText.includes('/acceptance/publicParam/index'), 'Low permission menu exposed Acceptance resources');
-		checked.push('BB-09: Acceptance menus hidden from low permission role');
+		assert(!menuText.includes('/acceptance/'), 'Low permission menu exposed Acceptance resources');
+		checked.push('BB-09: Acceptance routes absent from the product menu');
 		for (const resource of resources) {
 			try { await checkResource(resource, lowToken, tenantToken); }
 			catch (error) { failures.push({ resource: resource.name, case: 'RESOURCE_CHECK', error: error.message }); }

@@ -4,8 +4,8 @@ set -eu
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 METRICS="$ROOT/scripts/workflow-performance-metrics.mjs"
 METRICS_TEST="$ROOT/scripts/workflow-performance-metrics.test.mjs"
-OPERATIONS="$ROOT/.docs/workflow/OPERATIONS.md"
-EVIDENCE="$ROOT/.docs/workflow/EVIDENCE-3B.md"
+OPERATIONS="$ROOT/docs/workflow/OPERATIONS.md"
+EVIDENCE="$ROOT/docs/workflow/EVIDENCE-3B.md"
 
 require_text() {
     file="$1"

@@ -1,56 +1,68 @@
+# Bixi Seata 客户端默认参数模板。
+#
+# 本文件只在 seata.enabled=true 时由 SeataAutoConfiguration 加载。
+# 优先级低于 Nacos、application.yml、环境变量和启动参数，因此部署侧
+# 只需要覆盖 SEATA_* 变量或在 Nacos 中配置同名的 seata.* 属性。
+#
+# 默认使用 file 注册/配置，适合单机或本地 demo；cloud 模式请使用
+# deploy/nacos/application-dev.yml 中的 Nacos 模板。
 seata:
-  enabled: true
-  tx-service-group: bixi_tx_group # 事务群组（可以每个应用独立取名，也可以使用相同的名字）
+  tx-service-group: ${SEATA_TX_SERVICE_GROUP:bixi_tx_group}
+  enable-auto-data-source-proxy: ${SEATA_AUTO_DATA_SOURCE_PROXY:true}
+  data-source-proxy-mode: ${SEATA_DATA_SOURCE_PROXY_MODE:AT}
+  use-jdk-proxy: ${SEATA_USE_JDK_PROXY:true}
   client:
-    rm-report-success-enable: true
-    rm-table-meta-check-enable: false # 自动刷新缓存中的表结构（默认false）
-    rm-report-retry-count: 5 # 一阶段结果上报TC重试次数（默认5）
-    rm-async-commit-buffer-limit: 10000 # 异步提交缓存队列长度（默认10000）
     rm:
+      report-success-enable: ${SEATA_RM_REPORT_SUCCESS:true}
+      table-meta-check-enable: false # 自动刷新缓存中的表结构（默认 false）
+      report-retry-count: 5 # 一阶段结果上报 TC 重试次数
+      async-commit-buffer-limit: 10000 # 异步提交缓存队列长度
       lock:
-        lock-retry-internal: 10 # 校验或占用全局锁重试间隔（默认10ms）
-        lock-retry-times: 30 # 校验或占用全局锁重试次数（默认30）
-        lock-retry-policy-branch-rollback-on-conflict: true # 分支事务与其它全局回滚事务冲突时锁策略（优先释放本地锁让回滚成功）
-    tm-commit-retry-count: 3 # 一阶段全局提交结果上报TC重试次数（默认1次，建议大于1）
-    tm-rollback-retry-count: 3 # 一阶段全局回滚结果上报TC重试次数（默认1次，建议大于1）
+        retry-interval: 10 # 校验或占用全局锁重试间隔（毫秒）
+        retry-times: 30 # 校验或占用全局锁重试次数
+        retry-policy-branch-rollback-on-conflict: true # 冲突时优先释放本地锁让回滚成功
+    tm:
+      commit-retry-count: 3
+      rollback-retry-count: 3
     undo:
-      data-validation: true # 二阶段回滚镜像校验（默认true开启）
-      log-serialization: jackson # undo序列化方式（默认jackson 不支持 LocalDateTime）
-      log-table: undo_log  # 自定义undo表名（默认undo_log）
-    log:
-      exceptionRate: 100 # 日志异常输出概率（默认100）
-    support:
-      spring:
-        datasource-autoproxy: true
+      data-validation: true # 二阶段回滚镜像校验
+      log-serialization: jackson
+      log-table: undo_log
   service:
     vgroup-mapping:
-      bixi_tx_group: default # TC 集群（必须与seata-server保持一致）
-    enable-degrade: false # 降级开关
-    disable-global-transaction: false # 禁用全局事务（默认false）
+      bixi_tx_group: ${SEATA_VGROUP_MAPPING:default}
     grouplist:
-      default: bixi-seata:8091
+      default: ${SEATA_SERVER_ADDR:127.0.0.1:8091}
+    disable-global-transaction: false
   transport:
-    shutdown:
-      wait: 3
-    thread-factory:
-      boss-thread-prefix: NettyBoss
-      worker-thread-prefix: NettyServerNIOWorker
-      server-executor-thread-prefix: NettyServerBizHandler
-      share-boss-worker: false
-      client-selector-thread-prefix: NettyClientSelector
-      client-selector-thread-size: 1
-      client-worker-thread-prefix: NettyClientWorkerThread
     type: TCP
     server: NIO
     heartbeat: true
     serialization: seata
     compressor: none
-    enable-client-batch-send-request: true # 客户端事务消息请求是否批量合并发送（默认true）
+    enable-client-batch-send-request: true
+    shutdown:
+      wait: 3
   registry:
+    type: ${SEATA_REGISTRY_TYPE:file}
     file:
-      name: file.conf
-    type: file
+      name: ${SEATA_REGISTRY_FILE:file.conf}
+    nacos:
+      application: ${SEATA_REGISTRY_APPLICATION:seata-server}
+      server-addr: ${SEATA_NACOS_SERVER_ADDR:127.0.0.1:8848}
+      namespace: ${SEATA_NACOS_NAMESPACE:bixi}
+      group: ${SEATA_REGISTRY_GROUP:SEATA_GROUP}
+      cluster: ${SEATA_REGISTRY_CLUSTER:default}
+      username: ${SEATA_NACOS_USERNAME:}
+      password: ${SEATA_NACOS_PASSWORD:}
   config:
+    type: ${SEATA_CONFIG_TYPE:file}
     file:
-      name: file.conf
-    type: file
+      name: ${SEATA_CONFIG_FILE:file.conf}
+    nacos:
+      server-addr: ${SEATA_NACOS_SERVER_ADDR:127.0.0.1:8848}
+      namespace: ${SEATA_NACOS_NAMESPACE:bixi}
+      group: ${SEATA_CONFIG_GROUP:SEATA_GROUP}
+      data-id: ${SEATA_CONFIG_DATA_ID:seataServer.properties}
+      username: ${SEATA_NACOS_USERNAME:}
+      password: ${SEATA_NACOS_PASSWORD:}

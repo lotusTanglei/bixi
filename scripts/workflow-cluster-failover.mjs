@@ -28,7 +28,6 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = requiredEnv('BIXI_FAULT_ENV_FILE');
 const project = requiredEnv('BIXI_FAULT_PROJECT');
 const reportFile = requiredEnv('BIXI_FAULT_REPORT_FILE');
-const deferredMigration = await resolveDeferredMigration(requiredEnv('BIXI_FAULT_DEFERRED_MIGRATION'));
 const namespace = requiredEnv('NACOS_NAMESPACE');
 const gatewayPort = requiredEnv('BIXI_FAULT_GATEWAY_PORT');
 const fileEnv = await readEnv(envFile);
@@ -199,7 +198,6 @@ try {
 	assert(maintenanceReviewTask?.taskId, 'v2 review task was not assigned to the separate actor', maintenanceTodo);
 
 	token = adminToken;
-	const migrationRejection = await expectControlledMigrationRejected();
 	const workflowAStop = await stopOwner('workflow-a');
 	const afterWorkflowAStop = await poll(
 		() => nacosCount(),
@@ -214,7 +212,6 @@ try {
 		'zero healthy Workflow replicas for the maintenance window',
 		60_000
 	);
-	const migrationApplied = await runControlledMigration();
 	const ownersRestarted = await restartOwners();
 
 	const v2BindingAfterRestart = await definitionBinding(maintenanceProcessInstanceId);
@@ -265,7 +262,6 @@ try {
 		startedAt: new Date(maintenanceStartedAt).toISOString(),
 		finishedAt: new Date().toISOString(),
 		durationMillis: Date.now() - maintenanceStartedAt,
-		deferredMigration: deferredMigration.relativePath,
 		v2Deployment: pickDefinitionDeployment(v2Deployment),
 		oldInstance: {
 			applicantId: String(adminUser.id),
@@ -280,14 +276,12 @@ try {
 			bindingAfterV3Deployment: v2BindingAfterV3,
 			bindingAfterCompletion: v2BindingAfterCompletion,
 		},
-		runningReplicaRejection: migrationRejection,
 		ownerStops: {
 			workflowA: workflowAStop,
 			nacosHealthyAfterWorkflowA: afterWorkflowAStop,
 			workflowB: workflowBStop,
 			nacosHealthyAfterAllStopped: afterAllOwnersStopped,
 		},
-		controlledMigration: migrationApplied,
 		restart: ownersRestarted,
 		v3Deployment: pickDefinitionDeployment(v3Deployment),
 		definitionsAfterV3: definitions.map(row => ({
@@ -1081,84 +1075,6 @@ async function runGracefulDrainProbe({ adminToken: flowAdminToken, actorToken, a
 	};
 }
 
-async function expectControlledMigrationRejected() {
-	const startedAt = Date.now();
-	const ownersBefore = await workflowOwnerStates();
-	assertOwnersInState(ownersBefore, 'running', 'controlled migration guard precondition');
-	const schemaBefore = await deferredMigrationSchemaState();
-	assertDeferredMigrationSchemaState(schemaBefore, 0, 'running-replica guard precondition');
-	const result = await controlledMigrationCommand();
-	const schemaAfter = await deferredMigrationSchemaState();
-	assertDeferredMigrationSchemaState(schemaAfter, 0, 'rejected controlled migration result');
-	const diagnostic = 'Stop workflow/workflow-a/workflow-b before applying a schema migration.';
-	const output = `${result.stdout}\n${result.stderr}`;
-	assert(result.exitCode !== 0, 'controlled migration unexpectedly succeeded while Workflow replicas were running');
-	assert(output.includes(diagnostic), 'controlled migration failed without the running-replica guard diagnostic', {
-		exitCode: result.exitCode,
-		output: sanitizeOutput(output),
-	});
-	const ownersAfter = await workflowOwnerStates();
-	assertOwnersInState(ownersAfter, 'running', 'controlled migration guard result');
-	return {
-		startedAt: new Date(startedAt).toISOString(),
-		finishedAt: new Date().toISOString(),
-		durationMillis: Date.now() - startedAt,
-		exitCode: result.exitCode,
-		expectedDiagnostic: diagnostic,
-		ownersBefore,
-		ownersAfter,
-		schemaBefore,
-		schemaAfter,
-	};
-}
-
-async function runControlledMigration() {
-	const startedAt = Date.now();
-	const ownersBefore = await workflowOwnerStates();
-	assertOwnersInState(ownersBefore, 'exited', 'controlled migration precondition');
-	assert(await nacosCount() === 0, 'Nacos still reports a healthy Workflow replica before migration');
-	const result = await controlledMigrationCommand();
-	assert(result.exitCode === 0, 'controlled migration entrypoint failed', {
-		exitCode: result.exitCode,
-		output: sanitizeOutput(`${result.stdout}\n${result.stderr}`),
-	});
-	const schemaAfter = await deferredMigrationSchemaState();
-	assertDeferredMigrationSchemaState(schemaAfter, 1, 'controlled migration result');
-	const ownersAfter = await workflowOwnerStates();
-	assertOwnersInState(ownersAfter, 'exited', 'controlled migration verification');
-	const nacosHealthyInstances = await nacosCount();
-	assert(nacosHealthyInstances === 0, 'Workflow replica rejoined Nacos during migration verification', {
-		nacosHealthyInstances,
-	});
-	return {
-		startedAt: new Date(startedAt).toISOString(),
-		finishedAt: new Date().toISOString(),
-		durationMillis: Date.now() - startedAt,
-		exitCode: result.exitCode,
-		migrationId: schemaAfter.migrationId,
-		ledgerCount: schemaAfter.ledgerCount,
-		recoveryAuditTableCount: schemaAfter.recoveryAuditTableCount,
-		schemaAfter,
-		nacosHealthyInstances,
-		ownersBefore,
-		ownersAfter,
-	};
-}
-
-async function deferredMigrationSchemaState() {
-	const migrationId = basename(deferredMigration.relativePath);
-	const [ledgerCount, recoveryAuditTableCount] = await Promise.all([
-		mysql(`SELECT COUNT(*) FROM bixi_schema_migration WHERE migration_id=${sql(migrationId)}`),
-		mysql("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='wf_recovery_audit'"),
-	]);
-	return {
-		migrationId,
-		ledgerCount: Number(ledgerCount),
-		recoveryAuditTableCount: Number(recoveryAuditTableCount),
-		observedAt: new Date().toISOString(),
-	};
-}
-
 function assertDeferredMigrationSchemaState(state, expectedCount, description) {
 	assert(state.ledgerCount === expectedCount && state.recoveryAuditTableCount === expectedCount,
 		`${description}: expected deferred migration ledger/table counts to equal ${expectedCount}`,
@@ -1194,15 +1110,6 @@ async function restartOwners() {
 		ownersAfter,
 		cluster,
 	};
-}
-
-async function controlledMigrationCommand() {
-	return runForStatus('env', [
-		`BIXI_ENV_FILE=${envFile}`,
-		'bash',
-		'scripts/migrate-workflow-schema.sh',
-		deferredMigration.relativePath,
-	]);
 }
 
 async function waitForServices() {
@@ -1709,25 +1616,6 @@ function requiredEnv(name) {
 	const value = process.env[name];
 	if (!value) throw new Error(`missing environment variable: ${name}`);
 	return value;
-}
-
-async function resolveDeferredMigration(value) {
-	assert(value.endsWith('.sql'), 'BIXI_FAULT_DEFERRED_MIGRATION must name a .sql file');
-	const candidate = resolve(root, value);
-	assertPathWithinRoot(candidate, 'deferred migration path');
-	let canonical;
-	try {
-		canonical = await realpath(candidate);
-	} catch {
-		throw new Error(`deferred migration does not exist: ${value}`);
-	}
-	assertPathWithinRoot(canonical, 'resolved deferred migration path');
-	const relativePath = relative(root, canonical);
-	assert(relativePath.startsWith('bixi-project-documents/sql/migrations/') && relativePath.endsWith('.sql'),
-		'deferred migration must be a SQL file under bixi-project-documents/sql/migrations');
-	const metadata = await stat(canonical);
-	assert(metadata.isFile(), 'deferred migration must be a regular file');
-	return { absolutePath: canonical, relativePath };
 }
 
 function assertPathWithinRoot(path, description) {

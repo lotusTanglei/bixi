@@ -25,6 +25,16 @@ build_frontend:
     paths:
       - bixi-ui/dist/
 
+# 防漂移门禁：权限串、菜单页面、文档数字三处口头约定，任一不一致即失败。
+guardrails:
+  image: node:22.23.1
+  stage: build
+  script:
+    - node scripts/check-permission-consistency.mjs
+    - node scripts/check-menu-pages.mjs
+    - node scripts/check-schema-docs.mjs
+    - node scripts/generate-feature-inventory.mjs --check
+
 test_backend_cloud:
   stage: test
   before_script:

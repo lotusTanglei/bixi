@@ -1,12 +1,14 @@
 package com.lotus.bixi.common.security.component;
 
 import cn.hutool.extra.spring.SpringUtil;
+import com.lotus.bixi.common.core.constant.SecurityConstants;
 import com.lotus.bixi.common.core.context.TenantContextHolder;
 import com.lotus.bixi.upms.api.service.TenantStatusService;
 import jakarta.servlet.ServletException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockedStatic;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -150,6 +152,99 @@ class TenantContextFilterTest {
 
 		assertThat(seenTenant).hasValue(42L);
 		assertThat(response.getStatus()).isEqualTo(200);
+	}
+
+	@Test
+	void anonymousSmsCodeRequestCanStillSelectTenant() throws ServletException, IOException {
+		SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
+				"test-key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
+		var request = new MockHttpServletRequest("GET", "/mobile/13800000000");
+		request.addHeader("X-Tenant-Id", "42");
+		var response = new MockHttpServletResponse();
+		var seenTenant = new AtomicReference<Long>();
+
+		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
+			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
+			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+					seenTenant.set(TenantContextHolder.get()));
+		}
+
+		assertThat(seenTenant).hasValue(42L);
+	}
+
+	@Test
+	void internalServiceCallKeepsTenantEstablishedUpstream() throws ServletException, IOException {
+		var request = new MockHttpServletRequest("GET", "/user/info/query");
+		request.addHeader("X-Tenant-Id", "42");
+		request.addHeader(SecurityConstants.FROM, SecurityConstants.FROM_IN);
+		var response = new MockHttpServletResponse();
+		var seenTenant = new AtomicReference<Long>();
+
+		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
+			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
+			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+					seenTenant.set(TenantContextHolder.get()));
+		}
+
+		assertThat(seenTenant).hasValue(42L);
+	}
+
+	@Test
+	void anonymousRequestOutsideLoginEndpointsIgnoresTenantHeader() throws ServletException, IOException {
+		SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
+				"test-key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
+		var request = new MockHttpServletRequest("POST", "/register/user");
+		request.addHeader("X-Tenant-Id", "42");
+		var response = new MockHttpServletResponse();
+		var seenTenant = new AtomicReference<Long>();
+
+		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
+			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
+			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+					seenTenant.set(TenantContextHolder.get()));
+		}
+
+		assertThat(seenTenant).hasValue(SecurityConstants.DEFAULT_TENANT_ID);
+		assertThat(response.getStatus()).isEqualTo(200);
+	}
+
+	@Test
+	void anonymousTenantSelectionIsLimitedByServerSideWhitelist() throws ServletException, IOException {
+		var request = new MockHttpServletRequest("POST", "/oauth2/token");
+		request.addHeader("X-Tenant-Id", "42");
+		var response = new MockHttpServletResponse();
+		var seenTenant = new AtomicReference<Long>();
+		var environment = new MockEnvironment()
+			.withProperty("bixi.security.tenant.anonymous-select-tenant-ids", "7");
+
+		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
+			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
+			spring.when(() -> SpringUtil.getBean(org.springframework.core.env.Environment.class))
+				.thenReturn(environment);
+			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+					seenTenant.set(TenantContextHolder.get()));
+		}
+
+		assertThat(seenTenant).hasValue(SecurityConstants.DEFAULT_TENANT_ID);
+	}
+
+	@Test
+	void anonymousTenantSelectionCanBeDisabledCompletely() throws ServletException, IOException {
+		var request = new MockHttpServletRequest("POST", "/oauth2/token");
+		request.addHeader("X-Tenant-Id", "42");
+		var response = new MockHttpServletResponse();
+		var seenTenant = new AtomicReference<Long>();
+		var environment = new MockEnvironment().withProperty("bixi.security.tenant.anonymous-select-paths", "");
+
+		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
+			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
+			spring.when(() -> SpringUtil.getBean(org.springframework.core.env.Environment.class))
+				.thenReturn(environment);
+			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
+					seenTenant.set(TenantContextHolder.get()));
+		}
+
+		assertThat(seenTenant).hasValue(SecurityConstants.DEFAULT_TENANT_ID);
 	}
 
 	private static boolean allTenantsReadOnly() {

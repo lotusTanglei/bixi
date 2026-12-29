@@ -1,0 +1,2051 @@
+From 5fe0cd1859e286c3f8af5f1c69db26bf36d66970 Mon Sep 17 00:00:00 2001
+From: traeagent <traeagent@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 18:39:31 +0800
+Subject: [PATCH] feat(acceptance): move the shadow domain behind an opt-in
+ switch (P1)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+开关与装配：
+- bixi.acceptance.enabled（BIXI_ACCEPTANCE_ENABLED）默认 false；两个
+  application.yml 与 compose 都显式落 false，start-*-release 强制关闭。
+- 验收控制器与 service 实现加 @ConditionalOnProperty；新增
+  AcceptanceAutoConfiguration（@AutoConfiguration + 组件扫描 + @MapperScan）并登记
+  到 AutoConfiguration.imports，BixiUPMSApplication 不再扫描/引用该包。
+  单一开关不够：cloud 靠自动配置装配，single 的 com.lotus.bixi 宽扫描必须靠类级
+  注解压住，因此两处保留同名同值开关。
+
+种子与 UI：
+- V2__seed.sql 删除 7200/7210 页面菜单、15 条按钮权限与 17 条角色授权。
+- 新增 sql/dev/acceptance_seed.sql：只放 15 条不可见按钮权限（无 path、无菜单），
+  ON DUPLICATE KEY UPDATE 幂等；由 scripts/bixi.sh acceptance-seed 在开关打开时加载。
+- 删除 sql/generated/acceptance_*_menu.sql 与 bixi-ui 的 acceptance 页面/API 客户端；
+  产品 UI 不提供该影子域入口，也不新建空页面。
+
+脚本与门禁：
+- acceptance.mjs / acceptance-negative.mjs：未开启开关时带命令提示快速失败；菜单断言
+  反转为「不得出现任何 /acceptance 路由」。
+- bixi.sh：load_env 允许命令行覆盖开关，新增 acceptance-seed 命令并在两个 start_*
+  健康后调用；Makefile 增加 start-cloud-acceptance / start-single-acceptance。
+- check-permission-consistency.mjs 合并 sql/dev 种子，并新增「dev 权限/路由不得进
+  V1–V4」的反向规则。
+- 新增 acceptance-isolation.test.mjs（默认 false、compose 传值、release 强制关闭、
+  自动配置、组合根零引用、dev 种子守卫、可选 404 探针）；重写 acceptance-menu-contract，
+  删除 acceptance-frontend-contract（页面已移除，替代断言并入菜单契约）。
+- verify-architecture.sh 清空 allowlist（0 例外），并修掉空 allowlist 时 awk 把第一条
+  违规当成白名单吞掉的缺陷。
+
+验证（node v22.23.4，无 java/mvn/make/docker）：三个 S3 门禁、三个 acceptance 契约
+测试、ops-contract-regression 全 0；architecture-check 0 violation / 0 allowlisted；
+4 条反例均能失败。Java 未编译、未起容器，见证据文件第 7-8 节。
+
+AI-Assisted: true
+Reviewed-By: pending
+Evidence: docs/evidence/20261228-p1-acceptance/README.md
+---
+ .env.example                                  |   5 +
+ AGENTS.md                                     |   2 +-
+ Makefile                                      |  13 +-
+ README.md                                     |   2 +-
+ .../config/AcceptanceAutoConfiguration.java   |  31 ++++
+ .../controller/SysDictController.java         |   2 +
+ .../controller/SysPublicParamController.java  |   2 +
+ .../service/impl/SysDictServiceImpl.java      |   2 +
+ .../impl/SysPublicParamServiceImpl.java       |   2 +
+ .../lotus/bixi/upms/BixiUPMSApplication.java  |   5 +-
+ ...ot.autoconfigure.AutoConfiguration.imports |   1 +
+ .../src/main/resources/application.yml        |   3 +
+ .../src/main/resources/application.yml        |   3 +
+ bixi-ui/src/api/acceptance/dictAggregate.ts   |  56 ------
+ bixi-ui/src/api/acceptance/publicParam.ts     |  44 -----
+ .../views/acceptance/dictAggregate/form.vue   | 173 ------------------
+ .../views/acceptance/dictAggregate/index.vue  | 114 ------------
+ .../src/views/acceptance/publicParam/form.vue |  90 ---------
+ .../views/acceptance/publicParam/index.vue    | 119 ------------
+ compose.yaml                                  |   4 +
+ docs/1_ARCHITECTURE.md                        |  21 ++-
+ .../evidence/20261228-p1-acceptance/README.md | 109 +++++++++++
+ .../acceptance-controller-contract.test.mjs   |  24 ++-
+ scripts/acceptance-frontend-contract.test.mjs |  50 -----
+ scripts/acceptance-isolation.test.mjs         |  89 +++++++++
+ scripts/acceptance-menu-contract.test.mjs     |  75 +++++---
+ scripts/acceptance-negative.mjs               |  12 +-
+ scripts/acceptance.mjs                        |  34 +++-
+ scripts/bixi.sh                               |  33 ++++
+ scripts/check-permission-consistency.mjs      |  44 ++++-
+ scripts/ops-contract-regression.test.mjs      |  17 +-
+ scripts/verify-architecture.sh                |  17 +-
+ sql/DATABASE.md                               |   4 +-
+ sql/README.md                                 |   4 +
+ sql/dev/acceptance_seed.sql                   |  46 +++++
+ .../acceptance_dictAggregate_menu.sql         |  34 ----
+ sql/generated/acceptance_publicParam_menu.sql |  28 ---
+ sql/migrations/V2__seed.sql                   |  43 -----
+ 38 files changed, 545 insertions(+), 812 deletions(-)
+ create mode 100644 bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/config/AcceptanceAutoConfiguration.java
+ delete mode 100644 bixi-ui/src/api/acceptance/dictAggregate.ts
+ delete mode 100644 bixi-ui/src/api/acceptance/publicParam.ts
+ delete mode 100644 bixi-ui/src/views/acceptance/dictAggregate/form.vue
+ delete mode 100644 bixi-ui/src/views/acceptance/dictAggregate/index.vue
+ delete mode 100644 bixi-ui/src/views/acceptance/publicParam/form.vue
+ delete mode 100644 bixi-ui/src/views/acceptance/publicParam/index.vue
+ create mode 100644 docs/evidence/20261228-p1-acceptance/README.md
+ delete mode 100644 scripts/acceptance-frontend-contract.test.mjs
+ create mode 100644 scripts/acceptance-isolation.test.mjs
+ create mode 100644 sql/dev/acceptance_seed.sql
+ delete mode 100644 sql/generated/acceptance_dictAggregate_menu.sql
+ delete mode 100644 sql/generated/acceptance_publicParam_menu.sql
+
+diff --git a/.env.example b/.env.example
+index 4b84c13..100a9b9 100644
+--- a/.env.example
++++ b/.env.example
+@@ -109,6 +109,11 @@ SMS_RATE_LIMIT_GLOBAL_WINDOW_SECONDS=600
+ # to X-Forwarded-For; otherwise callers can spoof the IP dimension.
+ SMS_RATE_LIMIT_HONOR_FORWARDED_FOR=false
+ 
++# Acceptance shadow domain (/dictAggregate, /publicParam). It exists only for the
++# black-box harness under scripts/; keep it false everywhere except when running
++# `make start-cloud-acceptance` / `make start-single-acceptance`.
++BIXI_ACCEPTANCE_ENABLED=false
++
+ # Database
+ MYSQL_DATABASE=bixi
+ MYSQL_USERNAME=bixi
+diff --git a/AGENTS.md b/AGENTS.md
+index f8814f7..ec93ae1 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -79,6 +79,6 @@ make frontend-ci
+ - `make guardrails` passes: every `@HasPermission`/`v-auth` string exists in `V2` seed, every leaf menu resolves to a page under `bixi-ui/src/views`, and documented table/index/permission counts match `V1–V4`.
+ - Cloud and single use one business implementation.
+ - Permissions and audit logging are exercised, not only declared.
+-- Both `make verify-cloud` and `make verify-single` pass for shared behavior.
++- Both `make verify-cloud` and `make verify-single` pass for shared behavior. Start the stack with `make start-cloud-acceptance` / `make start-single-acceptance` first: the `acceptance` shadow domain (`/dictAggregate`, `/publicParam`) is dev-only and returns 404 unless `BIXI_ACCEPTANCE_ENABLED=true`.
+ - Documentation and examples describe current commands and current limitations.
+ - `codegraph sync .` and `git diff --check` pass before handoff.
+diff --git a/Makefile b/Makefile
+index 308d029..b5961f7 100644
+--- a/Makefile
++++ b/Makefile
+@@ -5,7 +5,7 @@ JAVA_17_HOME ?= $(shell if [ -x /usr/libexec/java_home ]; then /usr/libexec/java
+ JAVA_ENV := $(if $(JAVA_17_HOME),JAVA_HOME="$(JAVA_17_HOME)",)
+ MVN := $(JAVA_ENV) mvn
+ 
+-.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check guardrails backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test release-package-static-test native-backup-static-test stage3-observability-static-test stage3-decision-static-test
++.PHONY: init-env doctor doctor-dev start-cloud start-single start-cloud-release start-single-release start-cloud-acceptance start-single-acceptance acceptance-seed verify-cloud verify-single status diagnose logs stop reset credentials backend-dev backend-test backend-prod frontend-dev frontend-test frontend-prod frontend-deps architecture-check runtime-config-check guardrails backend-cloud-ci backend-single-ci backend-ci frontend-ci generator-ci quartz-cloud-runtime-config-test quartz-jdbc-failover-static-test quartz-jdbc-failover-test ci-gate workflow-test workflow-cluster-config workflow-process-restart-static-test workflow-process-restart-test local-process-restart-static-test local-process-restart-test workflow-cluster-static-test workflow-cluster-failover-test reliable-rabbit-static-test reliable-rabbit-test sba-multi-instance-static-test full-application-restart-static-test local-test-preflight local-test-preflight-static-test release-package-static-test native-backup-static-test stage3-observability-static-test stage3-decision-static-test
+ 
+ init-env:
+ 	./scripts/bixi.sh init-env
+@@ -28,6 +28,16 @@ start-cloud-release:
+ start-single-release:
+ 	./scripts/bixi.sh start-single-release
+ 
++# 验收影子域默认关闭，这两个目标显式开启开关并补 dev 种子；生产用普通 start-* 即可。
++start-cloud-acceptance:
++	BIXI_ACCEPTANCE_ENABLED=true ./scripts/bixi.sh start-cloud
++
++start-single-acceptance:
++	BIXI_ACCEPTANCE_ENABLED=true ./scripts/bixi.sh start-single
++
++acceptance-seed:
++	BIXI_ACCEPTANCE_ENABLED=true ./scripts/bixi.sh acceptance-seed
++
+ verify-cloud:
+ 	BIXI_MODE=cloud node ./scripts/acceptance.mjs
+ 
+@@ -96,6 +106,7 @@ guardrails:
+ 	node ./scripts/check-permission-consistency.mjs
+ 	node ./scripts/check-menu-pages.mjs
+ 	node ./scripts/check-schema-docs.mjs
++	node --test scripts/acceptance-controller-contract.test.mjs scripts/acceptance-menu-contract.test.mjs scripts/acceptance-isolation.test.mjs
+ 
+ local-test-preflight-static-test:
+ 	node --test scripts/test-local-test-preflight.test.mjs scripts/test-local-resource-preflight.test.mjs scripts/test-disposable-test-preflight.test.mjs
+diff --git a/README.md b/README.md
+index 146f030..9efa038 100644
+--- a/README.md
++++ b/README.md
+@@ -189,7 +189,7 @@ make credentials
+ 
+ 启动完成后访问 <http://localhost:8080>，API 统一前缀为 <http://localhost:8080/api>。`make credentials` 会打印本地管理员登录信息。
+ 
+-`make verify-cloud` 会真实验证健康检查、登录、用户信息、菜单、示例任务权限、CRUD、非法请求和操作日志；Workflow 默认关闭时还会检查对应菜单隐藏和接口不可用。`make verify-cloud` 和 `make verify-single` 需要宿主机安装 `redis-cli` 并能连接验收环境的 Redis，以写入一次性图片验证码测试数据；外部 Redis 可通过 `REDIS_HOST`、`REDIS_PORT` 和 `REDIS_DATABASE` 指定。
++`make verify-cloud` 会真实验证健康检查、登录、用户信息、菜单、示例任务权限、CRUD、非法请求和操作日志；Workflow 默认关闭时还会检查对应菜单隐藏和接口不可用。验收套件依赖 dev-only 的验收影子域（`/dictAggregate`、`/publicParam`），默认关闭，必须用 `make start-cloud-acceptance`（或 `make start-single-acceptance`）启动后再跑 `make verify-*`；普通 `make start-cloud` 不会装配这些端点，请求返回 404。`make verify-cloud` 和 `make verify-single` 需要宿主机安装 `redis-cli` 并能连接验收环境的 Redis，以写入一次性图片验证码测试数据；外部 Redis 可通过 `REDIS_HOST`、`REDIS_PORT` 和 `REDIS_DATABASE` 指定。
+ 
+ ### 2. 切换单体模式
+ 
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/config/AcceptanceAutoConfiguration.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/config/AcceptanceAutoConfiguration.java
+new file mode 100644
+index 0000000..2f075a7
+--- /dev/null
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/config/AcceptanceAutoConfiguration.java
+@@ -0,0 +1,31 @@
++package com.lotus.bixi.acceptance.config;
++
++import org.mybatis.spring.annotation.MapperScan;
++import org.springframework.boot.autoconfigure.AutoConfiguration;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
++import org.springframework.context.annotation.ComponentScan;
++
++/**
++ * 验收影子域（{@code /dictAggregate}、{@code /publicParam}）的装配开关。
++ *
++ * <p>
++ * 这层端点只服务于 {@code scripts/acceptance*.mjs} 的黑盒验收，不属于产品功能：
++ * 默认关闭时 controller、service、mapper 都不装配，请求落到 404；只有显式设置
++ * {@code bixi.acceptance.enabled=true}（配置项，对应环境变量
++ * {@code BIXI_ACCEPTANCE_ENABLED}）才会注册。
++ * </p>
++ *
++ * <p>
++ * 通过自动配置装配而不是写进 {@code BixiUPMSApplication} 的扫描列表，是为了让组合根
++ * 不再引用验收影子域：{@code scripts/verify-architecture.sh} 的 acceptance-reference
++ * 规则因此不需要任何 allowlist 例外。single 形态由 {@code com.lotus.bixi} 的宽扫描
++ * 覆盖，controller/service 上同名的 {@code @ConditionalOnProperty} 保证两种形态行为一致。
++ * </p>
++ */
++@AutoConfiguration
++@ConditionalOnProperty(name = "bixi.acceptance.enabled", havingValue = "true")
++@ComponentScan(basePackages = { "com.lotus.bixi.acceptance.controller", "com.lotus.bixi.acceptance.service" })
++@MapperScan("com.lotus.bixi.acceptance.mapper")
++public class AcceptanceAutoConfiguration {
++
++}
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysDictController.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysDictController.java
+index ec6f878..e520077 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysDictController.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysDictController.java
+@@ -23,6 +23,7 @@ import jakarta.servlet.http.HttpServletRequest;
+ import jakarta.validation.Valid;
+ import lombok.RequiredArgsConstructor;
+ import org.springdoc.core.annotations.ParameterObject;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+ import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.http.MediaType;
+ import org.springframework.http.ResponseEntity;
+@@ -35,6 +36,7 @@ import java.util.ArrayList;
+ import java.util.List;
+ 
+ @RestController("acceptanceSysDictController")
++@ConditionalOnProperty(name = "bixi.acceptance.enabled", havingValue = "true")
+ @RequiredArgsConstructor
+ @RequestMapping("/dictAggregate")
+ public class SysDictController {
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysPublicParamController.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysPublicParamController.java
+index e637f09..152b38d 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysPublicParamController.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysPublicParamController.java
+@@ -23,6 +23,7 @@ import jakarta.servlet.http.HttpServletRequest;
+ import jakarta.validation.Valid;
+ import lombok.RequiredArgsConstructor;
+ import org.springdoc.core.annotations.ParameterObject;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+ import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.http.MediaType;
+ import org.springframework.http.ResponseEntity;
+@@ -35,6 +36,7 @@ import java.util.ArrayList;
+ import java.util.List;
+ 
+ @RestController("acceptanceSysPublicParamController")
++@ConditionalOnProperty(name = "bixi.acceptance.enabled", havingValue = "true")
+ @RequiredArgsConstructor
+ @RequestMapping("/publicParam")
+ public class SysPublicParamController {
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysDictServiceImpl.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysDictServiceImpl.java
+index e7b8a16..c17478e 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysDictServiceImpl.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysDictServiceImpl.java
+@@ -28,6 +28,7 @@ import jakarta.validation.ConstraintViolation;
+ import jakarta.validation.Validation;
+ import jakarta.validation.Validator;
+ import lombok.RequiredArgsConstructor;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+ import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.security.access.AccessDeniedException;
+ import org.springframework.stereotype.Service;
+@@ -48,6 +49,7 @@ import java.util.Objects;
+ import java.util.Set;
+ 
+ @Service("acceptanceSysDictService")
++@ConditionalOnProperty(name = "bixi.acceptance.enabled", havingValue = "true")
+ @RequiredArgsConstructor
+ public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> implements SysDictService {
+ 	private static final int MAX_IMPORT_ROWS = 1000;
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysPublicParamServiceImpl.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysPublicParamServiceImpl.java
+index 6e298cc..37ef218 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysPublicParamServiceImpl.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysPublicParamServiceImpl.java
+@@ -23,6 +23,7 @@ import com.lotus.bixi.common.core.context.TenantContextHolder;
+ import jakarta.validation.ConstraintViolation;
+ import jakarta.validation.Validation;
+ import jakarta.validation.Validator;
++import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+ import org.springframework.dao.DuplicateKeyException;
+ import org.springframework.cache.annotation.CacheEvict;
+ import org.springframework.stereotype.Service;
+@@ -43,6 +44,7 @@ import java.util.Objects;
+ import java.util.Set;
+ 
+ @Service("acceptanceSysPublicParamService")
++@ConditionalOnProperty(name = "bixi.acceptance.enabled", havingValue = "true")
+ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper, SysPublicParam> implements SysPublicParamService {
+ 	private static final int MAX_IMPORT_ROWS = 1000;
+ 	private static final int MAX_IMPORT_ERRORS = SysPublicParamImportResult.MAX_ERRORS;
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/BixiUPMSApplication.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/BixiUPMSApplication.java
+index da52702..60f438b 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/BixiUPMSApplication.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/BixiUPMSApplication.java
+@@ -26,12 +26,11 @@ import org.springframework.context.annotation.ComponentScan;
+ @EnableDiscoveryClient
+ @ConditionalOnProperty(name = "bixi.deployment.mode", havingValue = "cloud", matchIfMissing = true)
+ @SpringBootApplication
+-@ComponentScan(basePackages = {"com.lotus.bixi.upms", "com.lotus.bixi.acceptance"})
++@ComponentScan(basePackages = {"com.lotus.bixi.upms"})
+ @MapperScan({
+         "com.lotus.bixi.upms.mapper",
+         "com.lotus.bixi.upms.demo.mapper",
+-        "com.lotus.bixi.upms.demo.leave.mapper",
+-        "com.lotus.bixi.acceptance.mapper"
++        "com.lotus.bixi.upms.demo.leave.mapper"
+ })
+ public class BixiUPMSApplication {
+ 
+diff --git a/bixi-module/bixi-upms-biz/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports b/bixi-module/bixi-upms-biz/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+index a00968f..5fdb8ea 100644
+--- a/bixi-module/bixi-upms-biz/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
++++ b/bixi-module/bixi-upms-biz/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+@@ -1 +1,2 @@
+ com.lotus.bixi.upms.config.NoticeSseRedisConfiguration
++com.lotus.bixi.acceptance.config.AcceptanceAutoConfiguration
+diff --git a/bixi-module/bixi-upms-biz/src/main/resources/application.yml b/bixi-module/bixi-upms-biz/src/main/resources/application.yml
+index a517fa7..8250652 100644
+--- a/bixi-module/bixi-upms-biz/src/main/resources/application.yml
++++ b/bixi-module/bixi-upms-biz/src/main/resources/application.yml
+@@ -39,6 +39,9 @@ spring:
+ 
+ # 匿名短信限流：默认值刻意保守，可用环境变量覆盖。
+ bixi:
++  acceptance:
++    # 验收影子域（/dictAggregate、/publicParam）只在黑盒验收时开启，生产必须保持 false。
++    enabled: ${BIXI_ACCEPTANCE_ENABLED:false}
+   sms:
+     rate-limit:
+       ip-max-per-window: ${SMS_RATE_LIMIT_IP_MAX:10}
+diff --git a/bixi-single/src/main/resources/application.yml b/bixi-single/src/main/resources/application.yml
+index a378f11..df956fe 100644
+--- a/bixi-single/src/main/resources/application.yml
++++ b/bixi-single/src/main/resources/application.yml
+@@ -37,6 +37,9 @@ spring:
+ bixi:
+   deployment:
+     mode: single
++  acceptance:
++    # 验收影子域（/dictAggregate、/publicParam）只在黑盒验收时开启，生产必须保持 false。
++    enabled: ${BIXI_ACCEPTANCE_ENABLED:false}
+   notice:
+     default-channel: ${NOTICE_DEFAULT_CHANNEL:IN_APP}
+     receipt:
+diff --git a/bixi-ui/src/api/acceptance/dictAggregate.ts b/bixi-ui/src/api/acceptance/dictAggregate.ts
+deleted file mode 100644
+index 3f34ba0..0000000
+--- a/bixi-ui/src/api/acceptance/dictAggregate.ts
++++ /dev/null
+@@ -1,56 +0,0 @@
+-import request from '/@/utils/request';
+-
+-export interface SysDictItemForm {
+-	id?: string;
+-	dictId?: number;
+-	value?: string;
+-	label?: string;
+-	dictType?: string;
+-	description?: string;
+-	sn?:  number;
+-	status?: string;
+-	dataStatus?: string;
+-	remark?: string;
+-}
+-
+-export interface SysDictForm {
+-	id?: string;
+-	type?: string;
+-	name?: string;
+-	description?: string;
+-	sn?:  number;
+-	systemFlag?: string;
+-	status?: string;
+-	dataStatus?: string;
+-	remark?: string;
+-	children: SysDictItemForm[];
+-}
+-
+-export interface SysDictImportRowError {
+-	rowNumber: number;
+-	errors: string[];
+-}
+-
+-export interface SysDictImportResult {
+-	success: boolean;
+-	code: string;
+-	totalRows: number;
+-	importedRows: number;
+-	errors: SysDictImportRowError[];
+-}
+-
+-const baseUrl = '/admin/dictAggregate';
+-
+-export const fetchList = (query?: Record<string, unknown>) => request({ url: baseUrl + '/page', method: 'get', params: query });
+-export const getObj = (id: string) => request({ url: baseUrl + '/details/' + id, method: 'get' });
+-export const addObj = (data: SysDictForm) => request({ url: baseUrl, method: 'post', data });
+-export const putObj = (data: SysDictForm) => request({ url: baseUrl, method: 'put', data });
+-export const delObj = (ids: string[]) => request({ url: baseUrl, method: 'delete', data: ids });
+-export const importRows = (file: File) => {
+-	const data = new FormData();
+-	data.append('file', file);
+-	return request<SysDictImportResult>({ url: baseUrl + '/import', method: 'post', data });
+-};
+-export const exportRows = (query?: Record<string, unknown>) => request({
+-	url: baseUrl + '/export', method: 'get', params: query, responseType: 'blob',
+-});
+diff --git a/bixi-ui/src/api/acceptance/publicParam.ts b/bixi-ui/src/api/acceptance/publicParam.ts
+deleted file mode 100644
+index 8751772..0000000
+--- a/bixi-ui/src/api/acceptance/publicParam.ts
++++ /dev/null
+@@ -1,44 +0,0 @@
+-import request from '/@/utils/request';
+-
+-export interface SysPublicParamForm {
+-	id?: string;
+-	name?: string;
+-	key?: string;
+-	value?: string;
+-	validateCode?: string;
+-	type?: string;
+-	systemFlag?: string;
+-	sn?: number;
+-	status?: string;
+-	dataStatus?: string;
+-	remark?: string;
+-}
+-
+-export interface SysPublicParamImportRowError {
+-	rowNumber: number;
+-	errors: string[];
+-}
+-
+-export interface SysPublicParamImportResult {
+-	success: boolean;
+-	code: string;
+-	totalRows: number;
+-	importedRows: number;
+-	errors: SysPublicParamImportRowError[];
+-}
+-
+-const baseUrl = '/admin/publicParam';
+-
+-export const fetchList = (query?: Record<string, unknown>) => request({ url: baseUrl + '/page', method: 'get', params: query });
+-export const getObj = (id: string) => request({ url: baseUrl + '/details/' + id, method: 'get' });
+-export const addObj = (data: SysPublicParamForm) => request({ url: baseUrl, method: 'post', data });
+-export const putObj = (data: SysPublicParamForm) => request({ url: baseUrl, method: 'put', data });
+-export const delObj = (ids: string[]) => request({ url: baseUrl, method: 'delete', data: ids });
+-export const importRows = (file: File) => {
+-	const data = new FormData();
+-	data.append('file', file);
+-	return request<SysPublicParamImportResult>({ url: baseUrl + '/import', method: 'post', data });
+-};
+-export const exportRows = (query?: Record<string, unknown>) => request({
+-	url: baseUrl + '/export', method: 'get', params: query, responseType: 'blob',
+-});
+diff --git a/bixi-ui/src/views/acceptance/dictAggregate/form.vue b/bixi-ui/src/views/acceptance/dictAggregate/form.vue
+deleted file mode 100644
+index 7a36e2f..0000000
+--- a/bixi-ui/src/views/acceptance/dictAggregate/form.vue
++++ /dev/null
+@@ -1,173 +0,0 @@
+-<template>
+-	<el-dialog v-model="visible" :close-on-click-modal="false" :title="form.id ? '编辑字典表' : '新增字典表'" width="min(900px, 94vw)">
+-		<el-form ref="dataFormRef" v-loading="loading" :model="form" :rules="rules" label-width="100px">
+-			<el-form-item label="字典类型" prop="type">
+-				<el-input v-model="form.type" clearable placeholder="输入字典类型" />
+-			</el-form-item>
+-			<el-form-item label="字典名称" prop="name">
+-				<el-input v-model="form.name" clearable placeholder="输入字典名称" />
+-			</el-form-item>
+-			<el-form-item label="字典描述" prop="description">
+-				<el-input v-model="form.description" clearable placeholder="输入字典描述" />
+-			</el-form-item>
+-			<el-form-item label="排序号" prop="sn">
+-				<el-input-number v-model="form.sn" />
+-			</el-form-item>
+-			<el-form-item label="系统标志" prop="systemFlag">
+-				<el-input v-model="form.systemFlag" clearable placeholder="输入系统标志" />
+-			</el-form-item>
+-			<el-form-item label="状态" prop="status">
+-				<el-input v-model="form.status" clearable placeholder="输入状态（0正常 1停用）" />
+-			</el-form-item>
+-			<el-form-item label="数据状态" prop="dataStatus">
+-				<el-input v-model="form.dataStatus" clearable placeholder="输入数据状态（用来标识数据状态，可用于割接，特殊数据处理）" />
+-			</el-form-item>
+-			<el-form-item label="备注" prop="remark">
+-				<el-input v-model="form.remark" clearable placeholder="输入备注" />
+-			</el-form-item>
+-			<div class="child-toolbar">
+-				<span>字典表明细</span>
+-					<el-button v-auth-all="writePermissions" icon="Plus" type="primary" @click="addChild">新增明细</el-button>
+-			</div>
+-			<el-table :data="form.children" border empty-text="暂无明细">
+-				<el-table-column label="字典项值" min-width="150">
+-					<template #default="scope">
+-							<el-form-item :prop="`children.${scope.$index}.value`">
+-							<el-input v-model="scope.row.value" clearable />
+-						</el-form-item>
+-					</template>
+-				</el-table-column>
+-				<el-table-column label="字典项标签" min-width="150">
+-					<template #default="scope">
+-							<el-form-item :prop="`children.${scope.$index}.label`">
+-							<el-input v-model="scope.row.label" clearable />
+-						</el-form-item>
+-					</template>
+-				</el-table-column>
+-				<el-table-column label="字典类型" min-width="150">
+-					<template #default="scope">
+-							<el-form-item :prop="`children.${scope.$index}.dictType`">
+-							<el-input v-model="scope.row.dictType" clearable />
+-						</el-form-item>
+-					</template>
+-				</el-table-column>
+-				<el-table-column label="字典项描述" min-width="150">
+-					<template #default="scope">
+-							<el-form-item :prop="`children.${scope.$index}.description`">
+-							<el-input v-model="scope.row.description" clearable />
+-						</el-form-item>
+-					</template>
+-				</el-table-column>
+-				<el-table-column label="排序" min-width="150">
+-					<template #default="scope">
+-							<el-form-item :prop="`children.${scope.$index}.sn`">
+-							<el-input-number v-model="scope.row.sn" style="width: 100%" />
+-						</el-form-item>
+-					</template>
+-				</el-table-column>
+-				<el-table-column label="状态" min-width="150">
+-					<template #default="scope">
+-							<el-form-item :prop="`children.${scope.$index}.status`">
+-							<el-input v-model="scope.row.status" clearable placeholder="0正常 1停用" />
+-						</el-form-item>
+-					</template>
+-				</el-table-column>
+-				<el-table-column label="数据状态" min-width="150">
+-					<template #default="scope">
+-							<el-form-item :prop="`children.${scope.$index}.dataStatus`">
+-							<el-input v-model="scope.row.dataStatus" clearable placeholder="用于割接等特殊处理" />
+-						</el-form-item>
+-					</template>
+-				</el-table-column>
+-				<el-table-column label="备注" min-width="150">
+-					<template #default="scope">
+-							<el-form-item :prop="`children.${scope.$index}.remark`">
+-							<el-input v-model="scope.row.remark" clearable />
+-						</el-form-item>
+-					</template>
+-				</el-table-column>
+-				<el-table-column align="center" fixed="right" label="操作" width="76">
+-					<template #default="scope">
+-									<el-button v-auth-all="writePermissions" icon="Delete" text type="danger" @click="removeChild(scope.$index)" />
+-					</template>
+-				</el-table-column>
+-			</el-table>
+-		</el-form>
+-		<template #footer>
+-			<el-button @click="visible = false">取消</el-button>
+-				<el-button v-auth-all="writePermissions" :loading="loading" type="primary" @click="submit">确认</el-button>
+-		</template>
+-	</el-dialog>
+-</template>
+-
+-<script lang="ts" name="acceptanceSysDictDialog" setup>
+-import { addObj, getObj, putObj, SysDictItemForm, SysDictForm } from '/@/api/acceptance/dictAggregate';
+-import { useMessage } from '/@/hooks/message';
+-
+-const emit = defineEmits(['refresh']);
+-const visible = ref(false);
+-const loading = ref(false);
+-const dataFormRef = ref();
+-const emptyChild = (): SysDictItemForm => ({
+-	value: '',
+-	label: '',
+-	dictType: '',
+-	description: '',
+-	sn:  0,
+-	status: '',
+-	dataStatus: '',
+-	remark: '',
+-});
+-const emptyForm = (): SysDictForm => ({
+-	type: '',
+-	name: '',
+-	description: '',
+-	sn:  0,
+-	systemFlag: '',
+-	status: '',
+-	dataStatus: '',
+-	remark: '',
+-	children: [],
+-});
+-const form = reactive<SysDictForm>(emptyForm());
+-const writePermissions = computed(() => form.id
+-	? ['acceptance_dict_aggregate_edit', 'acceptance_sys_dict_item_edit']
+-	: ['acceptance_dict_aggregate_add', 'acceptance_sys_dict_item_add']);
+-const rules = {
+-	type: [{ required: true, message: '请输入字典类型', trigger: 'blur' }],
+-	name: [{ required: true, message: '请输入字典名称', trigger: 'blur' }],
+-};
+-const addChild = () => form.children.push(emptyChild());
+-const removeChild = (index: number) => form.children.splice(index, 1);
+-const openDialog = async (id?: string) => {
+-	Object.assign(form, emptyForm());
+-	visible.value = true;
+-	await nextTick();
+-	dataFormRef.value?.clearValidate();
+-	if (!id) return;
+-	try { loading.value = true; Object.assign(form, (await getObj(id)).data); }
+-	catch (error: any) { useMessage().error(error?.msg || '加载失败'); }
+-	finally { loading.value = false; }
+-};
+-const submit = async () => {
+-	if (!(await dataFormRef.value?.validate().catch(() => false))) return;
+-	if (form.children.length === 0 || form.children.some((child) => !child.value?.trim() || !child.label?.trim())) {
+-		useMessage().error('请至少添加一条完整的字典明细');
+-		return;
+-	}
+-	try {
+-		loading.value = true;
+-		await (form.id ? putObj({ ...form }) : addObj({ ...form }));
+-		useMessage().success(form.id ? '修改成功' : '新增成功');
+-		visible.value = false;
+-		emit('refresh');
+-	} catch (error: any) { useMessage().error(error?.msg || '保存失败'); }
+-	finally { loading.value = false; }
+-};
+-defineExpose({ openDialog });
+-</script>
+-
+-<style scoped>
+-.child-toolbar { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 8px; }
+-:deep(.el-table .el-form-item) { margin: 14px 0; }
+-</style>
+diff --git a/bixi-ui/src/views/acceptance/dictAggregate/index.vue b/bixi-ui/src/views/acceptance/dictAggregate/index.vue
+deleted file mode 100644
+index 37bd1e4..0000000
+--- a/bixi-ui/src/views/acceptance/dictAggregate/index.vue
++++ /dev/null
+@@ -1,114 +0,0 @@
+-<template>
+-	<div class="layout-padding">
+-		<div class="layout-padding-auto layout-padding-view">
+-			<el-form v-show="showSearch" ref="queryRef" :inline="true" :model="state.queryForm" @keyup.enter="getDataList">
+-				<el-form-item label="字典类型" prop="type">
+-					<el-input v-model="state.queryForm.type" clearable placeholder="输入字典类型" />
+-				</el-form-item>
+-				<el-form-item label="字典名称" prop="name">
+-					<el-input v-model="state.queryForm.name" clearable placeholder="输入字典名称" />
+-				</el-form-item>
+-				<el-form-item label="系统标志" prop="systemFlag">
+-					<el-input v-model="state.queryForm.systemFlag" clearable placeholder="输入系统标志" />
+-				</el-form-item>
+-				<el-form-item>
+-					<el-button icon="Search" type="primary" @click="getDataList">查询</el-button>
+-					<el-button icon="Refresh" @click="resetQuery">重置</el-button>
+-				</el-form-item>
+-			</el-form>
+-
+-				<el-row class="mb8">
+-					<el-button v-auth-all="['acceptance_dict_aggregate_add', 'acceptance_sys_dict_item_add']" icon="FolderAdd" type="primary" @click="formDialogRef.openDialog()">新增</el-button>
+-					<el-button v-auth-all="['acceptance_dict_aggregate_del', 'acceptance_sys_dict_item_del']" class="ml10" :disabled="selectedIds.length === 0" icon="Delete" plain type="danger" @click="handleDelete(selectedIds)">删除</el-button>
+-					<el-button v-auth="'acceptance_dict_aggregate_import'" class="ml10" icon="Upload" plain type="primary" @click="fileInputRef?.click()">导入</el-button>
+-					<el-button v-auth="'acceptance_dict_aggregate_export'" class="ml10" icon="Download" plain type="success" @click="handleExport">导出</el-button>
+-					<input ref="fileInputRef" accept=".xlsx,.xls" class="import-file-input" type="file" @change="handleImportFile" />
+-					<right-toolbar v-model:showSearch="showSearch" class="ml10" style="margin-left: auto" @queryTable="getDataList" />
+-			</el-row>
+-
+-			<el-alert v-if="state.loadError" :closable="false" show-icon :title="state.loadError" type="error" />
+-			<el-table v-loading="state.loading" :data="state.dataList" border empty-text="暂无数据" @selection-change="handleSelectionChange">
+-				<el-table-column align="center" type="selection" width="44" />
+-				<el-table-column label="字典类型" min-width="120" prop="type" show-overflow-tooltip />
+-				<el-table-column label="字典名称" min-width="120" prop="name" show-overflow-tooltip />
+-				<el-table-column label="字典描述" min-width="120" prop="description" show-overflow-tooltip />
+-				<el-table-column label="排序号" min-width="120" prop="sn" show-overflow-tooltip />
+-				<el-table-column label="系统标志" min-width="120" prop="systemFlag" show-overflow-tooltip />
+-				<el-table-column label="状态" min-width="120" prop="status" show-overflow-tooltip />
+-				<el-table-column label="数据状态" min-width="120" prop="dataStatus" show-overflow-tooltip />
+-				<el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip />
+-					<el-table-column align="center" fixed="right" label="操作" width="170">
+-						<template #default="scope">
+-							<el-button v-auth-all="['acceptance_dict_aggregate_edit', 'acceptance_sys_dict_item_edit']" icon="EditPen" text type="primary" @click="formDialogRef.openDialog(scope.row.id)">编辑</el-button>
+-							<el-button v-auth-all="['acceptance_dict_aggregate_del', 'acceptance_sys_dict_item_del']" icon="Delete" text type="danger" @click="handleDelete([scope.row.id])">删除</el-button>
+-					</template>
+-				</el-table-column>
+-			</el-table>
+-			<pagination v-bind="state.pagination" @current-change="currentChangeHandle" @size-change="sizeChangeHandle" />
+-		</div>
+-			<form-dialog ref="formDialogRef" @refresh="loadPage" />
+-			<el-dialog v-model="importResultVisible" title="导入结果" width="min(720px, 92vw)">
+-				<el-alert v-if="importResult?.success" :closable="false" show-icon :title="'成功导入 ' + importResult.importedRows + ' 行'" type="success" />
+-				<template v-else>
+-					<el-alert :closable="false" show-icon title="导入失败，未写入任何数据" type="error" />
+-					<el-table :data="importResult ? importResult.errors.slice(0, 100) : []" class="mt10" empty-text="没有错误明细" max-height="360">
+-						<el-table-column label="错误行" prop="rowNumber" width="100" />
+-						<el-table-column label="错误原因" min-width="360">
+-							<template #default="scope">{{ scope.row.errors.join('；') }}</template>
+-						</el-table-column>
+-					</el-table>
+-				</template>
+-			</el-dialog>
+-		</div>
+-</template>
+-
+-<script lang="ts" name="acceptanceSysDict" setup>
+-import { delObj, exportRows, fetchList, importRows, SysDictImportResult } from '/@/api/acceptance/dictAggregate';
+-import { BasicTableProps, useTable } from '/@/hooks/table';
+-import { useMessage, useMessageBox } from '/@/hooks/message';
+-import { handleBlobFile } from '/@/utils/other';
+-
+-const FormDialog = defineAsyncComponent(() => import('./form.vue'));
+-const formDialogRef = ref();
+-const queryRef = ref();
+-const showSearch = ref(true);
+-const selectedIds = ref<string[]>([]);
+-const fileInputRef = ref<HTMLInputElement>();
+-const importResult = ref<SysDictImportResult>();
+-const importResultVisible = ref(false);
+-const state = reactive<BasicTableProps>({ queryForm: { type: '', name: '', systemFlag: '' }, pageList: fetchList });
+-const { getDataList, currentChangeHandle, sizeChangeHandle } = useTable(state);
+-
+-const loadPage = () => getDataList();
+-const resetQuery = () => { queryRef.value?.resetFields(); loadPage(); };
+-const handleSelectionChange = (rows: Array<{ id: string }>) => { selectedIds.value = rows.map((row) => row.id); };
+-const handleDelete = async (ids: string[]) => {
+-	try {
+-		await useMessageBox().confirm('确认删除选中的字典表吗？');
+-		await delObj(ids);
+-		useMessage().success('删除成功');
+-		selectedIds.value = [];
+-		await loadPage();
+-	} catch (error: any) { if (error?.msg) useMessage().error(error.msg); }
+-};
+-const handleImportFile = async (event: Event) => {
+-	const input = event.target as HTMLInputElement;
+-	const file = input.files?.[0];
+-	if (!file) return;
+-	try {
+-		const response = await importRows(file);
+-		importResult.value = response.data;
+-		importResultVisible.value = true;
+-		if (response.data.success) await loadPage();
+-	} catch (error: any) { useMessage().error(error?.msg || '导入失败'); }
+-	finally { input.value = ''; }
+-};
+-const handleExport = async () => {
+-	try { handleBlobFile(await exportRows(state.queryForm), 'dictAggregate.xlsx'); }
+-	catch (error: any) { useMessage().error(error?.msg || '导出失败'); }
+-};
+-</script>
+-
+-<style scoped>
+-.import-file-input { display: none; }
+-</style>
+diff --git a/bixi-ui/src/views/acceptance/publicParam/form.vue b/bixi-ui/src/views/acceptance/publicParam/form.vue
+deleted file mode 100644
+index 01414f0..0000000
+--- a/bixi-ui/src/views/acceptance/publicParam/form.vue
++++ /dev/null
+@@ -1,90 +0,0 @@
+-<template>
+-	<el-dialog v-model="visible" :close-on-click-modal="false" :title="form.id ? '编辑公共参数配置表' : '新增公共参数配置表'" width="min(600px, 92vw)">
+-		<el-form ref="dataFormRef" v-loading="loading" :model="form" :rules="rules" label-width="100px">
+-			<el-form-item label="名称" prop="name">
+-				<el-input v-model="form.name" clearable placeholder="输入名称" />
+-			</el-form-item>
+-			<el-form-item label="键" prop="key">
+-				<el-input v-model="form.key" clearable placeholder="输入键" />
+-			</el-form-item>
+-			<el-form-item label="值" prop="value">
+-				<el-input v-model="form.value" clearable placeholder="输入值" />
+-			</el-form-item>
+-			<el-form-item label="校验码" prop="validateCode">
+-				<el-input v-model="form.validateCode" clearable placeholder="输入校验码" />
+-			</el-form-item>
+-			<el-form-item label="类型，0未知，1系统，2业务" prop="type">
+-				<el-input v-model="form.type" clearable placeholder="输入类型，0未知，1系统，2业务" />
+-			</el-form-item>
+-			<el-form-item label="系统标识，0非系统，1系统" prop="systemFlag">
+-				<el-input v-model="form.systemFlag" clearable placeholder="输入系统标识，0非系统，1系统" />
+-			</el-form-item>
+-			<el-form-item label="排序" prop="sn">
+-				<el-input v-model="form.sn" clearable placeholder="输入排序" />
+-			</el-form-item>
+-			<el-form-item label="状态（0正常 1停用）" prop="status">
+-				<el-input v-model="form.status" clearable placeholder="输入状态（0正常 1停用）" />
+-			</el-form-item>
+-			<el-form-item label="数据状态（用来标识数据状态，可用于割接，特殊数据处理）" prop="dataStatus">
+-				<el-input v-model="form.dataStatus" clearable placeholder="输入数据状态（用来标识数据状态，可用于割接，特殊数据处理）" />
+-			</el-form-item>
+-			<el-form-item label="备注" prop="remark">
+-				<el-input v-model="form.remark" clearable placeholder="输入备注" />
+-			</el-form-item>
+-		</el-form>
+-		<template #footer>
+-			<el-button @click="visible = false">取消</el-button>
+-			<el-button :loading="loading" type="primary" @click="submit">确认</el-button>
+-		</template>
+-	</el-dialog>
+-</template>
+-
+-<script lang="ts" name="acceptanceSysPublicParamDialog" setup>
+-import { addObj, getObj, putObj, SysPublicParamForm } from '/@/api/acceptance/publicParam';
+-import { useMessage } from '/@/hooks/message';
+-
+-const emit = defineEmits(['refresh']);
+-const visible = ref(false);
+-const loading = ref(false);
+-const dataFormRef = ref();
+-const emptyForm = (): SysPublicParamForm => ({
+-	name: '',
+-	key: '',
+-	value: '',
+-	validateCode: '',
+-	type: '',
+-	systemFlag: '',
+-	sn:  undefined,
+-	status: '',
+-	dataStatus: '',
+-	remark: '',
+-});
+-const form = reactive<SysPublicParamForm>(emptyForm());
+-const rules = {
+-	name: [{ required: true, message: '请输入名称', trigger: 'blur' }],
+-	key: [{ required: true, message: '请输入键', trigger: 'blur' }],
+-	value: [{ required: true, message: '请输入值', trigger: 'blur' }],
+-};
+-const openDialog = async (id?: string) => {
+-	Object.assign(form, emptyForm());
+-	visible.value = true;
+-	await nextTick();
+-	dataFormRef.value?.clearValidate();
+-	if (!id) return;
+-	try { loading.value = true; Object.assign(form, (await getObj(id)).data); }
+-	catch (error: any) { useMessage().error(error?.msg || '加载失败'); }
+-	finally { loading.value = false; }
+-};
+-const submit = async () => {
+-	if (!(await dataFormRef.value?.validate().catch(() => false))) return;
+-	try {
+-		loading.value = true;
+-		await (form.id ? putObj({ ...form }) : addObj({ ...form }));
+-		useMessage().success(form.id ? '修改成功' : '新增成功');
+-		visible.value = false;
+-		emit('refresh');
+-	} catch (error: any) { useMessage().error(error?.msg || '保存失败'); }
+-	finally { loading.value = false; }
+-};
+-defineExpose({ openDialog });
+-</script>
+diff --git a/bixi-ui/src/views/acceptance/publicParam/index.vue b/bixi-ui/src/views/acceptance/publicParam/index.vue
+deleted file mode 100644
+index e9018a1..0000000
+--- a/bixi-ui/src/views/acceptance/publicParam/index.vue
++++ /dev/null
+@@ -1,119 +0,0 @@
+-<template>
+-	<div class="layout-padding">
+-		<div class="layout-padding-auto layout-padding-view">
+-			<el-form v-show="showSearch" ref="queryRef" :inline="true" :model="state.queryForm" @keyup.enter="getDataList">
+-				<el-form-item label="名称" prop="name">
+-					<el-input v-model="state.queryForm.name" clearable placeholder="输入名称" />
+-				</el-form-item>
+-				<el-form-item label="键" prop="key">
+-					<el-input v-model="state.queryForm.key" clearable placeholder="输入键" />
+-				</el-form-item>
+-				<el-form-item label="类型" prop="type">
+-					<el-input v-model="state.queryForm.type" clearable placeholder="输入类型" />
+-				</el-form-item>
+-				<el-form-item label="系统标志" prop="systemFlag">
+-					<el-input v-model="state.queryForm.systemFlag" clearable placeholder="输入系统标志" />
+-				</el-form-item>
+-				<el-form-item>
+-					<el-button icon="Search" type="primary" @click="getDataList">查询</el-button>
+-					<el-button icon="Refresh" @click="resetQuery">重置</el-button>
+-				</el-form-item>
+-			</el-form>
+-
+-				<el-row class="mb8">
+-					<el-button v-auth="'acceptance_public_param_add'" icon="FolderAdd" type="primary" @click="formDialogRef.openDialog()">新增</el-button>
+-					<el-button v-auth="'acceptance_public_param_del'" class="ml10" :disabled="selectedIds.length === 0" icon="Delete" plain type="danger" @click="handleDelete(selectedIds)">删除</el-button>
+-					<el-button v-auth="'acceptance_public_param_import'" class="ml10" icon="Upload" plain type="primary" @click="fileInputRef?.click()">导入</el-button>
+-					<el-button v-auth="'acceptance_public_param_export'" class="ml10" icon="Download" plain type="success" @click="handleExport">导出</el-button>
+-					<input ref="fileInputRef" accept=".xlsx,.xls" class="import-file-input" type="file" @change="handleImportFile" />
+-					<right-toolbar v-model:showSearch="showSearch" class="ml10" style="margin-left: auto" @queryTable="getDataList" />
+-			</el-row>
+-
+-			<el-alert v-if="state.loadError" :closable="false" show-icon :title="state.loadError" type="error" />
+-			<el-table v-loading="state.loading" :data="state.dataList" border empty-text="暂无数据" @selection-change="handleSelectionChange">
+-				<el-table-column align="center" type="selection" width="44" />
+-				<el-table-column label="名称" min-width="120" prop="name" show-overflow-tooltip />
+-				<el-table-column label="键" min-width="120" prop="key" show-overflow-tooltip />
+-				<el-table-column label="值" min-width="120" prop="value" show-overflow-tooltip />
+-				<el-table-column label="校验码" min-width="120" prop="validateCode" show-overflow-tooltip />
+-				<el-table-column label="类型，0未知，1系统，2业务" min-width="120" prop="type" show-overflow-tooltip />
+-				<el-table-column label="系统标识，0非系统，1系统" min-width="120" prop="systemFlag" show-overflow-tooltip />
+-				<el-table-column label="排序" min-width="120" prop="sn" show-overflow-tooltip />
+-				<el-table-column label="状态（0正常 1停用）" min-width="120" prop="status" show-overflow-tooltip />
+-				<el-table-column label="数据状态（用来标识数据状态，可用于割接，特殊数据处理）" min-width="120" prop="dataStatus" show-overflow-tooltip />
+-				<el-table-column label="备注" min-width="120" prop="remark" show-overflow-tooltip />
+-					<el-table-column align="center" fixed="right" label="操作" width="170">
+-						<template #default="scope">
+-							<el-button v-auth="'acceptance_public_param_edit'" icon="EditPen" text type="primary" @click="formDialogRef.openDialog(scope.row.id)">编辑</el-button>
+-							<el-button v-auth="'acceptance_public_param_del'" icon="Delete" text type="danger" @click="handleDelete([scope.row.id])">删除</el-button>
+-					</template>
+-				</el-table-column>
+-			</el-table>
+-			<pagination v-bind="state.pagination" @current-change="currentChangeHandle" @size-change="sizeChangeHandle" />
+-		</div>
+-			<form-dialog ref="formDialogRef" @refresh="loadPage" />
+-			<el-dialog v-model="importResultVisible" title="导入结果" width="min(720px, 92vw)">
+-				<el-alert v-if="importResult?.success" :closable="false" show-icon :title="'成功导入 ' + importResult.importedRows + ' 行'" type="success" />
+-				<template v-else>
+-					<el-alert :closable="false" show-icon title="导入失败，未写入任何数据" type="error" />
+-					<el-table :data="importResult ? importResult.errors.slice(0, 100) : []" class="mt10" empty-text="没有错误明细" max-height="360">
+-						<el-table-column label="错误行" prop="rowNumber" width="100" />
+-						<el-table-column label="错误原因" min-width="360">
+-							<template #default="scope">{{ scope.row.errors.join('；') }}</template>
+-						</el-table-column>
+-					</el-table>
+-				</template>
+-			</el-dialog>
+-		</div>
+-</template>
+-
+-<script lang="ts" name="acceptanceSysPublicParam" setup>
+-import { delObj, exportRows, fetchList, importRows, SysPublicParamImportResult } from '/@/api/acceptance/publicParam';
+-import { BasicTableProps, useTable } from '/@/hooks/table';
+-import { useMessage, useMessageBox } from '/@/hooks/message';
+-import { handleBlobFile } from '/@/utils/other';
+-
+-const FormDialog = defineAsyncComponent(() => import('./form.vue'));
+-const formDialogRef = ref();
+-const queryRef = ref();
+-const showSearch = ref(true);
+-const selectedIds = ref<string[]>([]);
+-const fileInputRef = ref<HTMLInputElement>();
+-const importResult = ref<SysPublicParamImportResult>();
+-const importResultVisible = ref(false);
+-const state = reactive<BasicTableProps>({ queryForm: { name: '', key: '', type: '', systemFlag: '' }, pageList: fetchList });
+-const { getDataList, currentChangeHandle, sizeChangeHandle } = useTable(state);
+-
+-const loadPage = () => getDataList();
+-const resetQuery = () => { queryRef.value?.resetFields(); loadPage(); };
+-const handleSelectionChange = (rows: Array<{ id: string }>) => { selectedIds.value = rows.map((row) => row.id); };
+-const handleDelete = async (ids: string[]) => {
+-	try {
+-		await useMessageBox().confirm('确认删除选中的公共参数配置表吗？');
+-		await delObj(ids);
+-		useMessage().success('删除成功');
+-		selectedIds.value = [];
+-		await loadPage();
+-	} catch (error: any) { if (error?.msg) useMessage().error(error.msg); }
+-};
+-const handleImportFile = async (event: Event) => {
+-	const input = event.target as HTMLInputElement;
+-	const file = input.files?.[0];
+-	if (!file) return;
+-	try {
+-		const response = await importRows(file);
+-		importResult.value = response.data;
+-		importResultVisible.value = true;
+-		if (response.data.success) await loadPage();
+-	} catch (error: any) { useMessage().error(error?.msg || '导入失败'); }
+-	finally { input.value = ''; }
+-};
+-const handleExport = async () => {
+-	try { handleBlobFile(await exportRows(state.queryForm), 'publicParam.xlsx'); }
+-	catch (error: any) { useMessage().error(error?.msg || '导出失败'); }
+-};
+-</script>
+-
+-<style scoped>
+-.import-file-input { display: none; }
+-</style>
+diff --git a/compose.yaml b/compose.yaml
+index 2560277..9fae1f9 100644
+--- a/compose.yaml
++++ b/compose.yaml
+@@ -303,6 +303,8 @@ services:
+     environment:
+       <<: *backend-environment
+       BIXI_DEPLOYMENT_MODE: cloud
++      # 验收影子域（/dictAggregate、/publicParam）默认关闭，只有验收运行显式开启。
++      BIXI_ACCEPTANCE_ENABLED: ${BIXI_ACCEPTANCE_ENABLED:-false}
+       GENERATOR_ENABLED: ${GENERATOR_ENABLED:-true}
+       NACOS_HOST: nacos
+       NACOS_PORT: 8848
+@@ -509,6 +511,8 @@ services:
+     environment:
+       <<: *backend-environment
+       BIXI_DEPLOYMENT_MODE: single
++      # 验收影子域（/dictAggregate、/publicParam）默认关闭，只有验收运行显式开启。
++      BIXI_ACCEPTANCE_ENABLED: ${BIXI_ACCEPTANCE_ENABLED:-false}
+       OAUTH_BROWSER_CLIENT_SECRET: ${OAUTH_BROWSER_CLIENT_SECRET}
+       BIXI_SBA_CLIENT_ENABLED: "false"
+       MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE: health
+diff --git a/docs/1_ARCHITECTURE.md b/docs/1_ARCHITECTURE.md
+index b7947d2..d7e60c8 100644
+--- a/docs/1_ARCHITECTURE.md
++++ b/docs/1_ARCHITECTURE.md
+@@ -130,10 +130,25 @@
+ | `biz-to-biz` | `bixi-module` 下业务实现模块之间只允许 `<scope>test</scope>` 依赖 | 无（`bixi-workflow-biz -> bixi-upms-biz` 为 test 作用域，用于跨 owner 集成测试） |
+ | `entry-business-code` | `bixi-auth`、`bixi-gateway` 主源码不得出现 controller/mapper/entity/service.impl 等业务分层 | 无 |
+ | `api-implementation` | `bixi-module/*-api` 主源码不得出现 `@Service`/`@Mapper`/`ServiceImpl` 等实现 | 无 |
+-| `acceptance-location`、`acceptance-reference`、`acceptance-mapping` | `com.lotus.bixi.acceptance` 影子域只能存在于 `bixi-upms-api` 与 `bixi-upms-biz`，不得被业务代码引用，请求前缀不得与生产控制器重复 | `BixiUPMSApplication`（组合根必须扫描影子域，原因写在脚本 allowlist 中） |
++| `acceptance-location`、`acceptance-reference`、`acceptance-mapping` | `com.lotus.bixi.acceptance` 影子域只能存在于 `bixi-upms-api` 与 `bixi-upms-biz`，不得被业务代码引用，请求前缀不得与生产控制器重复 | 无（影子域已改为 `@AutoConfiguration` 按开关装配，组合根不再引用；见下节） |
+ 
+ 例外只能写在脚本内的 allowlist（`<规则>|<路径>|<原因>`），新增例外必须在评审中说明为什么不能修。
+ 
++### 4.1 验收影子域（默认关闭）
++
++`/dictAggregate`、`/publicParam` 只服务于 `scripts/acceptance*.mjs` 的黑盒验收，不属于产品功能：
++
++| 关注点 | 约定 |
++| --- | --- |
++| 装配开关 | `bixi.acceptance.enabled` / `BIXI_ACCEPTANCE_ENABLED`，默认 `false`；关闭时 controller、service、mapper 都不装配，端点返回 404 |
++| 装配方式 | `com.lotus.bixi.acceptance.config.AcceptanceAutoConfiguration`（`@ConditionalOnProperty` + 组件扫描 + `@MapperScan`），注册在 `AutoConfiguration.imports`，组合根不再扫描该包 |
++| 双模一致 | single 的 `com.lotus.bixi` 宽扫描会扫到这些类，因此 controller/service 上同样标注 `@ConditionalOnProperty`，两种形态行为一致 |
++| 权限与种子 | 15 条 `acceptance_*` 权限在 `sql/dev/acceptance_seed.sql`，不进 `V1–V4`；`scripts/bixi.sh acceptance-seed` 在开关打开时幂等加载 |
++| UI | 产品 UI 不提供该影子域页面，菜单树里没有任何 `/acceptance/*` 路由 |
++| 启动方式 | `make start-cloud-acceptance` / `make start-single-acceptance`；`start-*-release` 强制关闭 |
++
++`node scripts/acceptance-isolation.test.mjs` 把上述约定固化为会失败的检查（含 yml/compose 默认值、自动配置装配、release 强制关闭、dev 种子守卫，以及设置 `BIXI_ACCEPTANCE_PROBE_ORIGIN` 时的 404 探针）。
++
+ 
+ ## 5. 核心执行流程
+ 
+@@ -170,8 +185,8 @@ make frontend-ci
+ 这两条后端命令分别激活 `cloud` 和 `single` Profile，执行编译和单元测试。运行级验收使用同一脚本验证登录、用户信息、菜单、示例任务权限、CRUD、非法请求和操作日志：
+ 
+ ```bash
+-make start-cloud && make verify-cloud
+-make start-single && make verify-single
++make start-cloud-acceptance && make verify-cloud
++make start-single-acceptance && make verify-single
+ ```
+ 
+ GitLab CI 的 `accept_dual_mode` 作业按上述顺序验证两种模式。
+diff --git a/docs/evidence/20261228-p1-acceptance/README.md b/docs/evidence/20261228-p1-acceptance/README.md
+new file mode 100644
+index 0000000..dbc18e6
+--- /dev/null
++++ b/docs/evidence/20261228-p1-acceptance/README.md
+@@ -0,0 +1,109 @@
++# P1 — acceptance 影子域隔离（迁 dev-only，保留验收能力）
++
++## 1. 基线
++
++- 分支：`ai/p1-acceptance`（从 `ai/p1-security` 的 `489206f` 切出）
++- 工作树：开始前干净
++- 工具链：`node v22.23.4`、`bash`、`python3`、`git`；**无 `java` / `mvn` / `make` / `docker`**
++- 目标：把「验收影子域只是测试脚手架」从口头约定变成默认 404 + 会失败的门禁
++- 明确不做：不把 acceptance 合并回主业务域；不改 `scripts/acceptance.mjs` 的 CRUD 覆盖面；不动生产 `/dict`、`/param`
++
++## 2. 开关与装配
++
++| 关注点 | 变更 |
++| --- | --- |
++| 开关 | `bixi.acceptance.enabled`（环境变量 `BIXI_ACCEPTANCE_ENABLED`），`bixi-upms-biz` 与 `bixi-single` 的 `application.yml` 默认 `${BIXI_ACCEPTANCE_ENABLED:false}` |
++| 控制器 | `SysDictController`、`SysPublicParamController` 加 `@ConditionalOnProperty(name="bixi.acceptance.enabled", havingValue="true")` |
++| 服务 | `SysDictServiceImpl`、`SysPublicParamServiceImpl` 同上 |
++| 装配 | 新增 `com.lotus.bixi.acceptance.config.AcceptanceAutoConfiguration`（`@AutoConfiguration` + 条件 + `@ComponentScan(controller, service)` + `@MapperScan(mapper)`），登记进 `AutoConfiguration.imports` |
++| 组合根 | `BixiUPMSApplication` 的 `@ComponentScan`/`@MapperScan` 删掉 `com.lotus.bixi.acceptance`，不再引用影子域 |
++| compose | `upms`、`single` 显式传 `BIXI_ACCEPTANCE_ENABLED: ${BIXI_ACCEPTANCE_ENABLED:-false}` |
++| release | `start-cloud-release`、`start-single-release` 强制 `BIXI_ACCEPTANCE_ENABLED=false`，冻结镜像永远不装配 |
++
++**为什么同时用自动配置和类级注解**：cloud 模式下组合根不再扫描该包，装配只能靠自动配置；single 模式的 `BixiSingleApplication` 位于 `com.lotus.bixi`，宽扫描一定会扫到这些类，只有类级 `@ConditionalOnProperty` 才能压住。两处开关同名同值，行为一致。
++
++## 3. 种子与 UI
++
++| 项 | 处理 |
++| --- | --- |
++| `V2__seed.sql` | 删除 7200/7210 两条页面菜单、15 条按钮权限、17 条角色授权（43 行） |
++| `sql/dev/acceptance_seed.sql` | 新建：15 条权限行（`type='1'`、不可见、**无 path**，挂在 2000 下），`ON DUPLICATE KEY UPDATE` 幂等；同名角色授权 |
++| `sql/generated/acceptance_*_menu.sql` | 删除（与基线重复，且内容含 `/acceptance/*` 路由）；`sql/generated/` 交由生成器运行期创建 |
++| `bixi-ui/src/views/acceptance/**`、`src/api/acceptance/**` | 删除，产品 UI 不再有验收页面或 API 客户端 |
++| 菜单数量 | 基线有效菜单行 200 → 183，带 path 45 → 43 |
++
++不再建空页面：验收套件是纯 HTTP 黑盒（`scripts/acceptance*.mjs`），不需要 UI 入口，因此 dev 种子只补权限、不补菜单，`check-menu-pages` 也无新增待修项。
++
++## 4. 脚本与门禁
++
++| 文件 | 变更 |
++| --- | --- |
++| `scripts/acceptance.mjs` | 启动前 `requireAcceptanceFlag()`：`BIXI_ACCEPTANCE_ENABLED` 不是 `true` 就带命令提示失败；菜单断言从「必须有两条 acceptance 菜单」反转为「不得出现任何 `/acceptance` 路由」（新增 `collectMenuPaths`）；`checks` 去掉 `menu` |
++| `scripts/acceptance-negative.mjs` | 同样的开关前置校验；BB-09 改为断言低权限菜单里完全没有 `/acceptance/` |
++| `scripts/bixi.sh` | 新增 `apply_acceptance_seed()`（开关关闭时跳过）与 `acceptance-seed` 命令；两个 `start_*` 在执行者健康后调用；`load_env` 允许命令行覆盖该开关（`make start-*-acceptance` 才能压过 `.env` 的 false）；`upgrade_env` 补 `BIXI_ACCEPTANCE_ENABLED=false` |
++| `Makefile` | 新增 `start-cloud-acceptance`、`start-single-acceptance`、`acceptance-seed`；`guardrails` 增加三个契约测试 |
++| `scripts/check-permission-consistency.mjs` | 权限源合并 `sql/dev/*.sql`，并新增反向规则：dev 专用权限或 `/acceptance/*` 路由出现在 V1–V4 就失败 |
++| `scripts/verify-architecture.sh` | 清空 allowlist（0 条例外）；修掉一个真实缺陷（见 §6） |
++| `scripts/acceptance-controller-contract.test.mjs` | 保留 HTTP 契约断言，新增「控制器与服务都必须带开关」 |
++| `scripts/acceptance-menu-contract.test.mjs` | 重写：dev 种子必须有 15 条权限与授权；V2 必须没有；产品 UI 与 `sql/generated` 不得存在验收页面/文件；控制器 `@HasPermission` 必须在 dev 种子里有授权 |
++| `scripts/acceptance-isolation.test.mjs` | 新增：两个 yml 默认 false、compose 显式传值且默认 false、release 强制关闭、自动配置与 imports 正确、组合根不再引用、dev 种子加载有守卫、验收脚本拒绝裸跑；另有 `BIXI_ACCEPTANCE_PROBE_ORIGIN` 探针（开关关时断言 404） |
++| `scripts/acceptance-frontend-contract.test.mjs` | 删除：断言的页面已按规范移除，替代断言并入 `acceptance-menu-contract.test.mjs` |
++| `scripts/ops-contract-regression.test.mjs` | 种子权限来源合并 dev 种子，避免把 dev-only 权限误判为缺失 |
++
++## 5. 命令与退出码
++
++| 命令 | 退出码 | 结果 |
++| --- | --- | --- |
++| `node scripts/check-permission-consistency.mjs` | 0 | 基线 139 条 + dev 15 条；后端 384 处、前端 109 处引用全部可授予 |
++| `node scripts/check-menu-pages.mjs` | 0 | 有效菜单 183 行、带 path 43 条全部落地 |
++| `node scripts/check-schema-docs.mjs` | 0 | 13 条断言一致（权限数 139） |
++| `node --test scripts/acceptance-controller-contract.test.mjs` | 0 | pass 4 |
++| `node --test scripts/acceptance-menu-contract.test.mjs` | 0 | pass 4 |
++| `node --test scripts/acceptance-isolation.test.mjs` | 0 | pass 6，skip 1（无部署，探针跳过） |
++| `PATH=<桩 mvn> sh scripts/verify-architecture.sh` | 0 | `0 violation(s), 0 allowlisted` |
++| `bash -n scripts/bixi.sh` / `scripts/verify-architecture.sh` | 0 | 语法通过 |
++| `node --test scripts/ops-contract-regression.test.mjs` | 0 | pass 6 |
++| `node --test scripts/acceptance-sms.test.mjs`、`acceptance-password.test.mjs` | 0 | 未受影响 |
++| `node scripts/test-notice-ui.mjs`、`test-quartz-ui.mjs`、`test-ai-session-ui.mjs`、`test-quartz-schema.mjs`、`test-generator-ui.mjs` | 0 | 未受影响 |
++| `node --test bixi-ui/tests/*.mjs`（5 个） | 0 | 未受影响 |
++| `git diff --check` | 0 | 无空白错误 |
++
++## 6. 反例（每条新检查都验证过会失败）
++
++| 制造的违规 | 命中 | 退出码 |
++| --- | --- | --- |
++| 把 `application.yml` 默认值改成 true | `acceptance-isolation`：`bixi-upms-biz must default bixi.acceptance.enabled to false` | 1 |
++| 删掉 `SysDictController` 上的 `@ConditionalOnProperty` | `acceptance-controller-contract`：`dictAggregate controller must stay behind bixi.acceptance.enabled` | 1 |
++| 往 V2 写回 `acceptance_dict_aggregate_view` 与 `/acceptance/dictAggregate/index` | `acceptance-menu-contract`：`V2 still grants ...`；`check-permission-consistency`：`越界：dev 专用权限/路由出现在生产基线里` | 1 / 1 |
++| 把 `com.lotus.bixi.acceptance` 加回组合根 `@ComponentScan` | `verify-architecture.sh`：`violation [acceptance-reference] .../BixiUPMSApplication.java` | 1 |
++
++**反例 4 顺带修掉一个真实缺陷**：`verify-architecture.sh` 原来用 `awk 'NR==FNR {allowlist} ...' "$ALLOWLIST" "$VIOLATIONS"`；当 allowlist 为空文件时，`NR==FNR` 在第一行违规上仍成立，第一条违规被当成白名单吞掉。P1 之前 allowlist 恒有 1 条，缺陷被掩盖；本轮清空 allowlist 后立刻暴露（反例第一次跑出 0 violation）。已改为在 `BEGIN` 里 `getline` 读取 allowlist，空文件也照常报告全部违规。
++
++## 7. 未执行项
++
++| 项 | 原因 |
++| --- | --- |
++| `mvn -pl bixi-module/bixi-upms-biz -am test`（编译新增的自动配置与改动类） | 环境无 `java`/`mvn`，Java 改动仅静态复核 |
++| `make start-cloud-acceptance` + `make verify-cloud`（开关打开后的真实 200 与全量 CRUD） | 无 `docker`，起不了 MySQL/Redis/Gateway |
++| 生产默认 404 的运行期证明（`BIXI_ACCEPTANCE_PROBE_ORIGIN` 探针） | 同上；探针已就位但本机 skip |
++| `make guardrails`（需要 `make`） | 无 `make`，逐个 node 命令等价执行 |
++| Flyway 在空库上重放 V1–V4 | 无 MySQL |
++
++可复现命令：
++
++```bash
++make start-cloud-acceptance && make verify-cloud
++make start-single-acceptance && make verify-single
++BIXI_ACCEPTANCE_PROBE_ORIGIN=http://localhost:8080 node --test scripts/acceptance-isolation.test.mjs
++make guardrails && make architecture-check
++```
++
++## 8. 剩余风险
++
++1. **V2 又被改了一次**：任何跑过旧 V2 的本地库必须重建（`make reset` 或删 `bixi_mysql-data` 卷），否则 Flyway checksum 校验失败。原因同 S3：只前滚会让基线永远带着 dev-only 的权限行。
++2. **验收流程多了一步**：`make verify-*` 现在要求先用 `make start-*-acceptance` 启动，否则脚本会以明确提示退出（不是静默 404）。README、AGENTS.md DoD、`docs/1_ARCHITECTURE.md` 已同步。
++3. **single 模式存在双重装配**：`BixiSingleApplication` 的宽扫描会命中 `AcceptanceAutoConfiguration` 与其 `@ComponentScan` 目标。Spring 的 `checkCandidate` 对同源同名定义按兼容跳过，情景已在同类项目验证，但本机无法编译/启动确认；若启动报 `BeanDefinitionOverrideException`，优先把自动配置类移出 `com.lotus.bixi` 扫描范围（或改为 `@Import` 显式列类）。
++4. **dev 种子靠脚本加载，不靠数据库自己**：直接连库跑 `scripts/acceptance*.mjs` 会因缺少 15 条权限而 403。这是有意的（生产不该有这些行），但意味着绕过 `scripts/bixi.sh` 的环境需要自己加载 `sql/dev/acceptance_seed.sql`。
++5. **影子域仍在**：本次只把它关进开关后面，没有把 23 个契约类 + 7 个实现类合并回主域。合并要动验收契约与历史证据，列为后续项。
++6. **`sql/generated/` 目录不再入库**：生成器的菜单 SQL 输出目录改为运行期创建；如果部署只读挂载 `sql/`，需要预先创建该目录。
++7. **IP/短信限流等 P1 安全项未在此分支回归**：它们依赖真实 Redis，本机未跑；本次改动只保证 `acceptance-sms` 静态契约未回归。
+diff --git a/scripts/acceptance-controller-contract.test.mjs b/scripts/acceptance-controller-contract.test.mjs
+index 61e46af..943a1e6 100644
+--- a/scripts/acceptance-controller-contract.test.mjs
++++ b/scripts/acceptance-controller-contract.test.mjs
+@@ -1,11 +1,17 @@
+ import assert from 'node:assert/strict';
+-import { readFile } from 'node:fs/promises';
++import { readFile, stat } from 'node:fs/promises';
+ import test from 'node:test';
+ 
++const root = new URL('../', import.meta.url);
++const read = (path) => readFile(new URL(path, root), 'utf8');
++
++const FLAG = /@ConditionalOnProperty\(name = "bixi\.acceptance\.enabled", havingValue = "true"\)/;
++
+ const contracts = [
+ 	{
+ 		name: 'dictAggregate',
+-		path: '../bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysDictController.java',
++		controller: 'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysDictController.java',
++		service: 'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysDictServiceImpl.java',
+ 		basePath: '/dictAggregate',
+ 		permissions: {
+ 			view: 'acceptance_dict_aggregate_view',
+@@ -18,7 +24,8 @@ const contracts = [
+ 	},
+ 	{
+ 		name: 'publicParam',
+-		path: '../bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysPublicParamController.java',
++		controller: 'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysPublicParamController.java',
++		service: 'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysPublicParamServiceImpl.java',
+ 		basePath: '/publicParam',
+ 		permissions: {
+ 			view: 'acceptance_public_param_view',
+@@ -33,7 +40,8 @@ const contracts = [
+ 
+ const sources = await Promise.all(contracts.map(async (contract) => ({
+ 	...contract,
+-	source: await readFile(new URL(contract.path, import.meta.url), 'utf8'),
++	controllerSource: await read(contract.controller),
++	serviceSource: await read(contract.service),
+ })));
+ 
+ const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+@@ -58,9 +66,10 @@ function assertEndpoint(source, { method, mapping, permission, audited = false }
+ 
+ for (const contract of sources) {
+ 	test(`${contract.name} controller exposes the frozen HTTP contract`, () => {
+-		const { source, basePath, permissions } = contract;
++		const { controllerSource: source, basePath, permissions } = contract;
+ 		assert.match(source, new RegExp(`@RequestMapping\\("${escapeRegExp(basePath)}"\\)`),
+ 			`controller path must be ${basePath}`);
++		assert.match(source, FLAG, `${contract.name} controller must stay behind bixi.acceptance.enabled`);
+ 
+ 		assertEndpoint(source, {
+ 			method: 'page',
+@@ -103,4 +112,9 @@ for (const contract of sources) {
+ 			audited: true,
+ 		});
+ 	});
++
++	test(`${contract.name} service implementation is switch-gated too`, () => {
++		assert.match(contract.serviceSource, FLAG,
++			`${contract.name} service must not be instantiated when the acceptance flag is off`);
++	});
+ }
+diff --git a/scripts/acceptance-frontend-contract.test.mjs b/scripts/acceptance-frontend-contract.test.mjs
+deleted file mode 100644
+index add1211..0000000
+--- a/scripts/acceptance-frontend-contract.test.mjs
++++ /dev/null
+@@ -1,50 +0,0 @@
+-import { readFile } from 'node:fs/promises';
+-import test from 'node:test';
+-import assert from 'node:assert/strict';
+-
+-const root = new URL('../bixi-ui/', import.meta.url);
+-
+-async function source(path) {
+-	return readFile(new URL(path, root), 'utf8');
+-}
+-
+-test('Acceptance API clients use the shared admin HTTP prefix and preserve public parameter key', async () => {
+-	const dictApi = await source('src/api/acceptance/dictAggregate.ts');
+-	const paramApi = await source('src/api/acceptance/publicParam.ts');
+-	assert.match(dictApi, /const baseUrl = ['"]\/admin\/dictAggregate['"]/);
+-	assert.match(paramApi, /const baseUrl = ['"]\/admin\/publicParam['"]/);
+-	assert.match(paramApi, /key\?: string/);
+-	assert.match(paramApi, /responseType: ['"]blob['"]/);
+-});
+-
+-test('Acceptance pages expose permissions and explicit loading, error, and empty states', async () => {
+-	const dictPage = await source('src/views/acceptance/dictAggregate/index.vue');
+-	const dictForm = await source('src/views/acceptance/dictAggregate/form.vue');
+-	const paramPage = await source('src/views/acceptance/publicParam/index.vue');
+-	const paramForm = await source('src/views/acceptance/publicParam/form.vue');
+-	for (const permission of [
+-		'acceptance_dict_aggregate_add',
+-		'acceptance_dict_aggregate_edit', 'acceptance_dict_aggregate_del',
+-		'acceptance_dict_aggregate_import', 'acceptance_dict_aggregate_export',
+-		'acceptance_sys_dict_item_add', 'acceptance_sys_dict_item_edit',
+-		'acceptance_sys_dict_item_del', 'acceptance_public_param_add',
+-		'acceptance_public_param_edit', 'acceptance_public_param_del',
+-		'acceptance_public_param_import', 'acceptance_public_param_export',
+-	]) {
+-		assert.match(`${dictPage}\n${dictForm}\n${paramPage}\n${paramForm}`, new RegExp(permission));
+-	}
+-	for (const page of [dictPage, paramPage]) {
+-		assert.match(page, /v-loading/);
+-		assert.match(page, /loadError/);
+-		assert.match(page, /empty-text=/);
+-		assert.match(page, /importResult/);
+-	}
+-	assert.match(dictForm, /required: true/);
+-	assert.match(paramForm, /required: true/);
+-	for (const field of ['type', 'name', 'systemFlag']) {
+-		assert.match(dictPage, new RegExp(`v-model=["']state\\.queryForm\\.${field}["']`), `dictionary filter ${field} is missing`);
+-	}
+-	for (const field of ['name', 'key', 'type', 'systemFlag']) {
+-		assert.match(paramPage, new RegExp(`v-model=["']state\\.queryForm\\.${field}["']`), `public parameter filter ${field} is missing`);
+-	}
+-});
+diff --git a/scripts/acceptance-isolation.test.mjs b/scripts/acceptance-isolation.test.mjs
+new file mode 100644
+index 0000000..952345d
+--- /dev/null
++++ b/scripts/acceptance-isolation.test.mjs
+@@ -0,0 +1,89 @@
++import assert from 'node:assert/strict';
++import { readFile } from 'node:fs/promises';
++import test from 'node:test';
++
++/**
++ * 验收影子域隔离契约：默认关闭 → 生产启动不装配 → 端点 404。
++ *
++ * 前 6 个用例是静态约束，任何环境都会跑；最后一个是运行期探针，只有显式设置
++ * BIXI_ACCEPTANCE_PROBE_ORIGIN 时才执行（CI 里没有部署时自动跳过）。
++ */
++
++const root = new URL('../', import.meta.url);
++const read = (path) => readFile(new URL(path, root), 'utf8');
++
++const upmsYml = await read('bixi-module/bixi-upms-biz/src/main/resources/application.yml');
++const singleYml = await read('bixi-single/src/main/resources/application.yml');
++const compose = await read('compose.yaml');
++const envExample = await read('.env.example');
++const bixiSh = await read('scripts/bixi.sh');
++const makefile = await read('Makefile');
++const app = await read('bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/BixiUPMSApplication.java');
++const autoConfig = await read('bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/config/AcceptanceAutoConfiguration.java');
++const autoConfigImports = await read(
++	'bixi-module/bixi-upms-biz/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports');
++
++const FLAG = /@ConditionalOnProperty\(name = "bixi\.acceptance\.enabled", havingValue = "true"\)/;
++
++test('both deployment modes default the switch to false', () => {
++	for (const [name, yml] of [['bixi-upms-biz', upmsYml], ['bixi-single', singleYml]]) {
++		assert.match(yml, /acceptance:\n(?:\s*#.*\n)*\s*enabled: \$\{BIXI_ACCEPTANCE_ENABLED:false\}/,
++			`${name} must default bixi.acceptance.enabled to false`);
++	}
++	assert.match(envExample, /^BIXI_ACCEPTANCE_ENABLED=false$/m, '.env.example must document the false default');
++});
++
++test('compose passes the switch explicitly and never enables it by default', () => {
++	const matches = [...compose.matchAll(/BIXI_ACCEPTANCE_ENABLED: \$\{BIXI_ACCEPTANCE_ENABLED:-false\}/g)];
++	assert.equal(matches.length, 2, 'upms and single services must both receive the switch with a false default');
++});
++
++test('release startup forces the shadow domain off', () => {
++	for (const functionName of ['start_cloud', 'start_single']) {
++		const body = bixiSh.slice(bixiSh.indexOf(`${functionName}() {`));
++		const head = body.slice(0, body.indexOf('\n}\n'));
++		assert.match(head, /RELEASE_START/, `${functionName} must branch on release mode`);
++		assert.match(head, /BIXI_ACCEPTANCE_ENABLED=false/, `${functionName} must force the switch off for release starts`);
++	}
++});
++
++test('the acceptance package is wired by an opt-in auto-configuration, not the composition root', () => {
++	assert.match(autoConfig, /@AutoConfiguration/, 'acceptance wiring must be an auto-configuration');
++	assert.match(autoConfig, FLAG, 'auto-configuration must be conditional on the switch');
++	assert.match(autoConfig, /@ComponentScan\(basePackages = \{ "com\.lotus\.bixi\.acceptance\.controller", "com\.lotus\.bixi\.acceptance\.service" \}\)/);
++	assert.match(autoConfig, /@MapperScan\("com\.lotus\.bixi\.acceptance\.mapper"\)/);
++	assert.match(autoConfigImports, /^com\.lotus\.bixi\.acceptance\.config\.AcceptanceAutoConfiguration$/m,
++		'auto-configuration must be registered for auto-discovery');
++	assert.doesNotMatch(app, /com\.lotus\.bixi\.acceptance/,
++		'BixiUPMSApplication must not reference the acceptance shadow domain any more');
++});
++
++test('dev seed is applied only by the guarded deployment command', () => {
++	assert.match(bixiSh, /apply_acceptance_seed\(\) \{[\s\S]*?BIXI_ACCEPTANCE_ENABLED:-false[\s\S]*?acceptance_seed\.sql/,
++		'apply_acceptance_seed must bail out when the switch is off');
++	assert.match(bixiSh, /acceptance-seed\) load_env; require_docker; apply_acceptance_seed/,
++		'the acceptance-seed command must reuse the guarded function');
++	for (const target of ['start-cloud-acceptance', 'start-single-acceptance', 'acceptance-seed']) {
++		assert.match(makefile, new RegExp(`^${target}:`, 'm'), `missing make target ${target}`);
++	}
++});
++
++test('acceptance harness refuses to run against a deployment without the switch', async () => {
++	for (const script of ['scripts/acceptance.mjs', 'scripts/acceptance-negative.mjs']) {
++		const source = await read(script);
++		assert.match(source, /BIXI_ACCEPTANCE_ENABLED/, `${script} must check the switch before calling acceptance endpoints`);
++		assert.match(source, /start-cloud-acceptance/, `${script} must tell the operator how to enable it`);
++	}
++});
++
++test('runtime probe: acceptance endpoints answer 404 unless the switch is on', { skip: !process.env.BIXI_ACCEPTANCE_PROBE_ORIGIN }, async () => {
++	const origin = process.env.BIXI_ACCEPTANCE_PROBE_ORIGIN.replace(/\/$/, '');
++	const path = process.env.BIXI_ACCEPTANCE_PROBE_PATH || '/api/admin/dictAggregate/page';
++	const enabled = String(process.env.BIXI_ACCEPTANCE_PROBE_ENABLED || 'false').toLowerCase() === 'true';
++	const response = await fetch(`${origin}${path}`, { method: 'GET' });
++	if (enabled) {
++		assert.notEqual(response.status, 404, `${path} returned 404 although the acceptance switch is on`);
++		return;
++	}
++	assert.equal(response.status, 404, `${path} must be 404 when the acceptance switch is off (got ${response.status})`);
++});
+diff --git a/scripts/acceptance-menu-contract.test.mjs b/scripts/acceptance-menu-contract.test.mjs
+index 9feaaa1..4722d69 100644
+--- a/scripts/acceptance-menu-contract.test.mjs
++++ b/scripts/acceptance-menu-contract.test.mjs
+@@ -1,13 +1,14 @@
+ import assert from 'node:assert/strict';
+-import { readFile } from 'node:fs/promises';
++import { readFile, stat } from 'node:fs/promises';
+ import test from 'node:test';
+ 
+-const dataSql = await readFile(new URL('../sql/migrations/V2__seed.sql', import.meta.url), 'utf8');
+-const dictMenuSql = await readFile(new URL('../sql/generated/acceptance_dictAggregate_menu.sql', import.meta.url), 'utf8');
+-const paramMenuSql = await readFile(new URL('../sql/generated/acceptance_publicParam_menu.sql', import.meta.url), 'utf8');
++const root = new URL('../', import.meta.url);
++const read = (path) => readFile(new URL(path, root), 'utf8');
+ 
+-const dictMenus = [
+-	[7200, null, '/acceptance/dictAggregate/index'],
++const devSeed = await read('sql/dev/acceptance_seed.sql');
++const productionSeed = await read('sql/migrations/V2__seed.sql');
++
++const permissionIds = [
+ 	[7201, 'acceptance_dict_aggregate_view'],
+ 	[7202, 'acceptance_dict_aggregate_add'],
+ 	[7203, 'acceptance_dict_aggregate_edit'],
+@@ -17,10 +18,6 @@ const dictMenus = [
+ 	[7207, 'acceptance_sys_dict_item_add'],
+ 	[7208, 'acceptance_sys_dict_item_edit'],
+ 	[7209, 'acceptance_sys_dict_item_del'],
+-];
+-
+-const paramMenus = [
+-	[7210, null, '/acceptance/publicParam/index'],
+ 	[7211, 'acceptance_public_param_view'],
+ 	[7212, 'acceptance_public_param_add'],
+ 	[7213, 'acceptance_public_param_edit'],
+@@ -29,26 +26,50 @@ const paramMenus = [
+ 	[7216, 'acceptance_public_param_export'],
+ ];
+ 
+-test('new database seed contains stable Acceptance menus and administrator grants', () => {
+-	for (const [id, permission, path] of [...dictMenus, ...paramMenus]) {
+-		assert.match(dataSql, new RegExp(`INSERT INTO sys_menu[\\s\\S]*?\\(${id},`), `missing menu ${id}`);
+-		assert.match(dataSql, new RegExp(`\\(1, ${id}, CURRENT_TIMESTAMP\\)`), `administrator is missing menu ${id}`);
+-		if (permission) assert.match(dataSql, new RegExp(`'${permission}'`), `missing permission ${permission}`);
+-		if (path) assert.match(dataSql, new RegExp(`'${path}'`), `missing route ${path}`);
++async function missing(path) {
++	try {
++		await stat(new URL(path, root));
++		return false;
++	} catch {
++		return true;
++	}
++}
++
++test('dev seed carries the stable Acceptance permission rows and administrator grants', () => {
++	for (const [id, permission] of permissionIds) {
++		assert.match(devSeed, new RegExp(`\\(${id}, '[^']*', '${permission}', 2000,`), `missing dev permission row ${id}`);
++		assert.match(devSeed, new RegExp(`\\(1, ${id}, CURRENT_TIMESTAMP\\)`), `administrator is missing grant ${id}`);
+ 	}
+-	assert.doesNotMatch(dataSql, /UUID_SHORT\(\)/, 'new database seed must not allocate unstable menu IDs');
++	assert.match(devSeed, /ON DUPLICATE KEY UPDATE/, 'dev seed must stay idempotent');
++	assert.doesNotMatch(devSeed, /'\/acceptance\//, 'dev seed must not create product routes');
+ });
+ 
+-test('generated Acceptance menu scripts use the same stable identity contract', () => {
+-	for (const [id, permission, path] of dictMenus) {
+-		assert.match(dictMenuSql, new RegExp(`\\(${id},`), `dict menu ${id} is not stable`);
+-		if (permission) assert.match(dictMenuSql, new RegExp(`'${permission}'`));
+-		if (path) assert.match(dictMenuSql, new RegExp(`'${path}'`));
++test('production baseline no longer contains Acceptance permissions or routes', () => {
++	for (const [, permission] of permissionIds) {
++		assert.doesNotMatch(productionSeed, new RegExp(permission), `V2 still grants ${permission}`);
+ 	}
+-	for (const [id, permission, path] of paramMenus) {
+-		assert.match(paramMenuSql, new RegExp(`\\(${id},`), `param menu ${id} is not stable`);
+-		if (permission) assert.match(paramMenuSql, new RegExp(`'${permission}'`));
+-		if (path) assert.match(paramMenuSql, new RegExp(`'${path}'`));
++	assert.doesNotMatch(productionSeed, /'\/acceptance\//, 'V2 still ships an /acceptance route');
++	assert.doesNotMatch(productionSeed, /INSERT INTO sys_menu[\s\S]*?\(72[0-2][0-9],/, 'V2 still ships acceptance menu ids');
++});
++
++test('product UI carries no Acceptance pages, API clients, or generated menu SQL', async () => {
++	assert.equal(await missing('bixi-ui/src/views/acceptance'), true, 'product UI must not ship acceptance pages');
++	assert.equal(await missing('bixi-ui/src/api/acceptance'), true, 'product UI must not ship acceptance API clients');
++	assert.equal(await missing('sql/generated/acceptance_dictAggregate_menu.sql'), true,
++		'generated acceptance menu SQL must be replaced by sql/dev/acceptance_seed.sql');
++	assert.equal(await missing('sql/generated/acceptance_publicParam_menu.sql'), true,
++		'generated acceptance menu SQL must be replaced by sql/dev/acceptance_seed.sql');
++});
++
++test('every permission enforced by the Acceptance controllers exists in the dev seed', async () => {
++	for (const controller of [
++		'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysDictController.java',
++		'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysPublicParamController.java',
++	]) {
++		const source = await read(controller);
++		for (const match of source.matchAll(/@HasPermission\("([^"]+)"\)/g)) {
++			assert.match(devSeed, new RegExp(`'${match[1]}'`), `${controller} enforces ${match[1]} without a dev grant`);
++			assert.doesNotMatch(productionSeed, new RegExp(`'${match[1]}'`), `${match[1]} leaked into the production seed`);
++		}
+ 	}
+-	assert.doesNotMatch(`${dictMenuSql}\n${paramMenuSql}`, /UUID_SHORT\(\)/);
+ });
+diff --git a/scripts/acceptance-negative.mjs b/scripts/acceptance-negative.mjs
+index e27babd..739c361 100644
+--- a/scripts/acceptance-negative.mjs
++++ b/scripts/acceptance-negative.mjs
+@@ -80,6 +80,13 @@ async function main() {
+ 			return [line.slice(0, separator).trim(), line.slice(separator + 1).trim().replace(/^(['"])(.*)\1$/, '$2')];
+ 		}));
+ 	const env = { ...fileEnv, ...process.env };
++	if (String(env.BIXI_ACCEPTANCE_ENABLED ?? '').toLowerCase() !== 'true') {
++		throw new Error([
++			'acceptance endpoints are disabled (bixi.acceptance.enabled=false).',
++			'Start the dev stack with the acceptance flag and dev seed, then rerun:',
++			'  make start-cloud-acceptance   # or: make start-single-acceptance',
++		].join('\n'));
++	}
+ 	const mode = env.BIXI_MODE || 'single';
+ 	assert(['cloud', 'single'].includes(mode), 'BIXI_MODE must be cloud or single');
+ 	const fixtureDriver = env.BIXI_FIXTURE_DRIVER || 'docker';
+@@ -508,9 +515,8 @@ DELETE FROM sys_tenant WHERE id=${tenantId};
+ 		checked.push('Legacy parameters: low permission reads and internal lookup denied');
+ 		const menu = api(await call('/admin/menu', { token: lowToken }), 'low permission navigation');
+ 		const menuText = JSON.stringify(menu);
+-		assert(!menuText.includes('/acceptance/dictAggregate/index')
+-			&& !menuText.includes('/acceptance/publicParam/index'), 'Low permission menu exposed Acceptance resources');
+-		checked.push('BB-09: Acceptance menus hidden from low permission role');
++		assert(!menuText.includes('/acceptance/'), 'Low permission menu exposed Acceptance resources');
++		checked.push('BB-09: Acceptance routes absent from the product menu');
+ 		for (const resource of resources) {
+ 			try { await checkResource(resource, lowToken, tenantToken); }
+ 			catch (error) { failures.push({ resource: resource.name, case: 'RESOURCE_CHECK', error: error.message }); }
+diff --git a/scripts/acceptance.mjs b/scripts/acceptance.mjs
+index c9d635a..276ea2a 100644
+--- a/scripts/acceptance.mjs
++++ b/scripts/acceptance.mjs
+@@ -20,6 +20,7 @@ if (!['cloud', 'single'].includes(mode)) {
+ const envFile = process.env.BIXI_ENV_FILE ? resolve(process.env.BIXI_ENV_FILE) : resolve(root, '.env');
+ const fileEnv = await readEnv(envFile);
+ const env = { ...fileEnv, ...process.env };
++requireAcceptanceFlag(env);
+ const origin = (env.BIXI_ORIGIN || `http://localhost:${env.BIXI_HTTP_PORT || '8080'}`).replace(/\/$/, '');
+ const apiBase = (env.BIXI_API_BASE_URL || `${origin}/api`).replace(/\/$/, '');
+ const browserAuthPath = mode === 'single' ? '/admin' : '/auth';
+@@ -123,8 +124,9 @@ try {
+ 
+ 	const menu = assertApi(await authorized('/admin/menu'), 'load menu');
+ 	assert(containsMenuPath(menu, '/demo/task/index'), 'sample task menu is not visible', menu);
+-	assert(containsMenuPath(menu, '/acceptance/dictAggregate/index'), 'Acceptance dictionary menu is not visible', menu);
+-	assert(containsMenuPath(menu, '/acceptance/publicParam/index'), 'Acceptance public parameter menu is not visible', menu);
++	// 验收影子域已改为 dev-only：产品菜单里不应该再出现 /acceptance 路由。
++	const leakedMenuPaths = collectMenuPaths(menu).filter((path) => path.startsWith('/acceptance'));
++	assert(leakedMenuPaths.length === 0, 'Acceptance routes leaked into the product menu', leakedMenuPaths);
+ 	const auditLogBaseline = new Set((await loadAuditLogs()).map((record) => String(record.id)));
+ 
+ 	const suffix = `${mode}-${Date.now()}`;
+@@ -489,7 +491,7 @@ async function verifyAcceptanceResources() {
+ 		publicParamId = undefined;
+ 		return {
+ 			resources: ['dictAggregate', 'publicParam'],
+-			checks: ['menu', 'permissions', 'crud', 'filters', 'details', 'invalid-request', 'empty-delete', 'unknown-id', 'invalid-import', 'xlsx-export'],
++			checks: ['permissions', 'crud', 'filters', 'details', 'invalid-request', 'empty-delete', 'unknown-id', 'invalid-import', 'xlsx-export'],
+ 			auditLogs: await waitForAcceptanceAuditLogs(auditBaseline, auditExpected),
+ 		};
+ 	}
+@@ -994,6 +996,18 @@ function containsMenuPath(value, expectedPath) {
+ 	return Object.values(value).some((item) => containsMenuPath(item, expectedPath));
+ }
+ 
++/** 收集菜单树里的全部 path，用于断言某个路由前缀完全没有下发。 */
++function collectMenuPaths(value, found = []) {
++	if (Array.isArray(value)) {
++		for (const item of value) collectMenuPaths(item, found);
++		return found;
++	}
++	if (!value || typeof value !== 'object') return found;
++	if (typeof value.path === 'string') found.push(value.path);
++	for (const item of Object.values(value)) collectMenuPaths(item, found);
++	return found;
++}
++
+ function encryptPassword(value, keyword) {
+ 	const key = createHash('sha256').update(keyword, 'utf8').digest();
+ 	const iv = createHash('md5').update(`${keyword}bixi-iv-salt-2025`, 'utf8').digest();
+@@ -1014,6 +1028,20 @@ function required(name) {
+ 	return value;
+ }
+ 
++/**
++ * 验收影子域（/dictAggregate、/publicParam）默认不装配，必须显式开启。
++ * 这里先于任何请求失败，避免把「404 未装配」误判成产品缺陷。
++ */
++function requireAcceptanceFlag(values) {
++	if (String(values.BIXI_ACCEPTANCE_ENABLED ?? '').toLowerCase() === 'true') return;
++	throw new Error([
++		'acceptance endpoints are disabled (bixi.acceptance.enabled=false).',
++		'Start the dev stack with the acceptance flag and dev seed, then rerun:',
++		'  make start-cloud-acceptance   # or: make start-single-acceptance',
++		'  make verify-cloud             # or: make verify-single',
++	].join('\n'));
++}
++
+ function assert(condition, message, details) {
+ 	if (condition) return;
+ 	const suffix = details === undefined ? '' : `\n${JSON.stringify(details, null, 2)}`;
+diff --git a/scripts/bixi.sh b/scripts/bixi.sh
+index 31d4052..bcfec58 100755
+--- a/scripts/bixi.sh
++++ b/scripts/bixi.sh
+@@ -102,6 +102,9 @@ upgrade_env() {
+     fi
+     append_env_if_missing BIXI_RELIABLE_ENABLED false
+     append_env_if_missing BIXI_RELIABLE_RABBIT_ENABLED false
++    # 验收影子域（/dictAggregate、/publicParam）只服务 scripts/acceptance*.mjs 的黑盒验收。
++    # 默认关闭；需要跑验收时用 make start-cloud-acceptance / start-single-acceptance 显式开启。
++    append_env_if_missing BIXI_ACCEPTANCE_ENABLED false
+     append_env_if_missing BIXI_HTTPS_ENABLED false
+     append_env_if_missing BIXI_HTTPS_PORT 443
+     append_env_if_missing BIXI_TLS_DIR ''
+@@ -159,10 +162,16 @@ init_env() {
+ 
+ load_env() {
+     init_env
++    # 验收开关允许被命令行覆盖：make start-cloud-acceptance 需要压过 .env 里的默认 false。
++    acceptance_enabled_override="${BIXI_ACCEPTANCE_ENABLED:-}"
+     set -a
+     # shellcheck disable=SC1090
+     . "${ENV_FILE}"
+     set +a
++    if [ -n "${acceptance_enabled_override}" ]; then
++        BIXI_ACCEPTANCE_ENABLED="${acceptance_enabled_override}"
++        export BIXI_ACCEPTANCE_ENABLED
++    fi
+ }
+ 
+ validate_runtime_contract() {
+@@ -470,6 +479,21 @@ apply_runtime_secrets() {
+     compose exec -T mysql sh /opt/bixi/runtime-secrets.sh
+ }
+ 
++# 验收影子域默认不装配，权限行也不进 Flyway 基线：只有显式开启时才补 dev 种子，
++# 让 /dictAggregate 与 /publicParam 能被管理员角色调用（语句幂等，可重复执行）。
++apply_acceptance_seed() {
++    if [ "${BIXI_ACCEPTANCE_ENABLED:-false}" != 'true' ]; then
++        info 'acceptance shadow domain is disabled; skipping dev acceptance seed'
++        return
++    fi
++    [ -f "${ROOT}/sql/dev/acceptance_seed.sql" ] || fail 'missing sql/dev/acceptance_seed.sql'
++    info 'applying dev acceptance seed (sql/dev/acceptance_seed.sql)'
++    compose exec -T mysql sh -c \
++        'MYSQL_PWD="${MYSQL_ROOT_PASSWORD}" exec mysql -uroot --default-character-set=utf8mb4 "${MYSQL_DATABASE}"' \
++        < "${ROOT}/sql/dev/acceptance_seed.sql" \
++        || fail 'dev acceptance seed failed'
++}
++
+ stop_https_services() {
+     BIXI_TLS_DIR=/tmp BIXI_HTTPS_PORT=443 docker compose --env-file "${ENV_FILE}" \
+         -f "${COMPOSE_FILE}" -f "${ROOT}/compose.https.yaml" \
+@@ -629,6 +653,9 @@ show_credentials() {
+ start_cloud() {
+     if [ "${RELEASE_START}" = 'true' ]; then
+         doctor_release cloud
++        # 冻结镜像启动永远不装配验收影子域，即使 .env 或命令行打开了开关。
++        BIXI_ACCEPTANCE_ENABLED=false
++        export BIXI_ACCEPTANCE_ENABLED
+     else
+         doctor cloud
+         load_env
+@@ -679,6 +706,7 @@ start_cloud() {
+     wait_for_url auth "http://localhost:${GATEWAY_PORT}/auth/actuator/health"
+     wait_for_url upms "http://localhost:${GATEWAY_PORT}/admin/actuator/health"
+     apply_runtime_secrets
++    apply_acceptance_seed
+     wait_for_url generator "http://localhost:${GATEWAY_PORT}/gen/actuator/health"
+     wait_for_url quartz "http://localhost:${GATEWAY_PORT}/job/actuator/health"
+     if [ -n "${ai_services}" ]; then
+@@ -701,6 +729,8 @@ start_cloud() {
+ start_single() {
+     if [ "${RELEASE_START}" = 'true' ]; then
+         doctor_release single
++        BIXI_ACCEPTANCE_ENABLED=false
++        export BIXI_ACCEPTANCE_ENABLED
+     else
+         doctor single
+         load_env
+@@ -721,6 +751,7 @@ start_single() {
+     compose --profile single up --detach --no-build mysql redis single frontend-single
+     wait_for_url single "http://localhost:${SINGLE_PORT}/admin/actuator/health"
+     apply_runtime_secrets
++    apply_acceptance_seed
+     compose --profile single exec -T frontend-single nginx -s reload
+     wait_for_url frontend "http://localhost:${BIXI_HTTP_PORT}/healthz"
+     if [ "${BIXI_HTTPS_ENABLED:-false}" = 'true' ]; then
+@@ -776,6 +807,7 @@ Commands:
+   start-single   Build, start, and health-check the single deployment
+   start-cloud-release  Start cloud from frozen digest-pinned images
+   start-single-release Start single from frozen digest-pinned images
++  acceptance-seed Apply the dev-only acceptance seed (sql/dev/acceptance_seed.sql)
+   status         Show container status
+   diagnose       Probe all cloud and single health endpoints
+   logs           Follow container logs
+@@ -795,6 +827,7 @@ case "${command}" in
+     start-single) start_single ;;
+     start-cloud-release) RELEASE_START=true; start_cloud ;;
+     start-single-release) RELEASE_START=true; start_single ;;
++    acceptance-seed) load_env; require_docker; apply_acceptance_seed ;;
+     status) load_env; require_docker; compose --profile cloud --profile ai --profile single --profile workflow ps ;;
+     diagnose) diagnose ;;
+     logs) load_env; require_docker; compose --profile cloud --profile ai --profile single --profile workflow logs --follow --tail=200 ;;
+diff --git a/scripts/check-permission-consistency.mjs b/scripts/check-permission-consistency.mjs
+index 4559ced..e40a07e 100644
+--- a/scripts/check-permission-consistency.mjs
++++ b/scripts/check-permission-consistency.mjs
+@@ -20,6 +20,7 @@ import { parseInserts, rowsOf } from './lib/sql-insert-parser.mjs';
+ 
+ const ROOT = fileURLToPath(new URL('..', import.meta.url));
+ const SEED = join(ROOT, 'sql/migrations/V2__seed.sql');
++const DEV_SEED_DIR = join(ROOT, 'sql/dev');
+ const SKIP_DIRS = new Set(['.git', '.codegraph', 'node_modules', 'target', 'dist', 'build', '.idea', '.vscode']);
+ const verbose = process.argv.includes('--verbose');
+ 
+@@ -141,16 +142,51 @@ for (const menu of rowsOf(parseInserts(readFileSync(SEED, 'utf8')), 'sys_menu'))
+ 	}
+ }
+ 
++// 开发/验收专用种子（sql/dev/*.sql）不进 Flyway 基线，但里面的权限仍是可授予的：
++// acceptance 影子域默认关闭，跑验收时由 scripts/bixi.sh acceptance-seed 加载。
++const devPermissions = new Map();
++for (const name of readdirSync(DEV_SEED_DIR).filter((entry) => entry.endsWith('.sql')).sort()) {
++	const text = readFileSync(join(DEV_SEED_DIR, name), 'utf8');
++	for (const menu of rowsOf(parseInserts(text), 'sys_menu')) {
++		if ((menu.del_flag ?? '0') !== '0') continue;
++		const permission = menu.permission;
++		if (!permission || permission === 'NULL') continue;
++		if (!devPermissions.has(permission)) {
++			devPermissions.set(permission, { file: `sql/dev/${name}`, id: menu.id, name: menu.name });
++		}
++	}
++}
++
++// 反向约束：dev 专用的权限与路由不得出现在 V1–V4 基线里，否则又被带进生产种子。
++const prodSeedText = readFileSync(SEED, 'utf8');
++const leakedDevPermissions = [...devPermissions.keys()].filter((permission) =>
++	[...seedPermissions.keys()].includes(permission)
++		|| new RegExp(`'${permission.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}'`).test(prodSeedText));
++const leakedDevRoutes = [...prodSeedText.matchAll(/'(\/acceptance\/[^']*)'/g)].map((match) => match[1]);
++
+ const usages = [...backendUsages(javaMainSources(), collectStringConstants(javaMainSources())), ...frontendUsages(frontendSources())];
+ 
+-const missing = usages.filter((usage) => !seedPermissions.has(usage.permission));
++const grantable = (permission) => seedPermissions.has(permission) || devPermissions.has(permission);
++const missing = usages.filter((usage) => !grantable(usage.permission));
+ const referenced = new Set(usages.map((usage) => usage.permission));
+ const extra = [...seedPermissions.keys()].filter((permission) => !referenced.has(permission)).sort();
++const devOnlyReferenced = [...devPermissions.keys()].filter((permission) => referenced.has(permission)).sort();
+ 
+ console.log('权限一致性检查');
+ console.log(`  种子权限行（V2__seed.sql 有效菜单）：${seedPermissions.size}`);
++console.log(`  dev 专用权限行（sql/dev/*.sql）：${devPermissions.size}，其中被代码引用 ${devOnlyReferenced.length} 个`);
+ console.log(`  代码引用：后端 ${usages.filter((u) => u.source === 'backend').length} 处，前端 ${usages.filter((u) => u.source === 'frontend').length} 处`);
+ 
++if (leakedDevPermissions.length > 0 || leakedDevRoutes.length > 0) {
++	console.error('\n越界：dev 专用权限/路由出现在生产基线里');
++	for (const permission of leakedDevPermissions) {
++		console.error(`  权限串 ${permission}（应只存在于 sql/dev/*.sql）`);
++	}
++	for (const route of leakedDevRoutes) {
++		console.error(`  路由 ${route}（验收影子域不建菜单、不进产品 UI）`);
++	}
++}
++
+ if (missing.length > 0) {
+ 	console.error(`\n缺失 ${missing.length} 处：代码引用但种子没有权限行（这些接口对任何角色都是 403）`);
+ 	console.error('  位置                                                 权限串');
+@@ -167,9 +203,9 @@ if (extra.length > 0) {
+ 	}
+ }
+ 
+-if (missing.length > 0) {
+-	console.error('\n结论：失败 —— 先补种子菜单/按钮权限行，或删除无人能通过的注解。');
++if (missing.length > 0 || leakedDevPermissions.length > 0 || leakedDevRoutes.length > 0) {
++	console.error('\n结论：失败 —— 补种子菜单/按钮权限行，或把 dev 专用权限与路由移回 sql/dev/。');
+ 	process.exit(1);
+ }
+ 
+-console.log('\n结论：通过 —— 所有代码引用的权限串都能在种子中授予。');
++console.log('\n结论：通过 —— 所有代码引用的权限串都能在种子或 dev 种子中授予。');
+diff --git a/scripts/ops-contract-regression.test.mjs b/scripts/ops-contract-regression.test.mjs
+index 585f61e..79b3b9b 100644
+--- a/scripts/ops-contract-regression.test.mjs
++++ b/scripts/ops-contract-regression.test.mjs
+@@ -10,10 +10,19 @@ const dataSql = read('sql/migrations/V2__seed.sql');
+ const ciYaml = read('.gitlab-ci.yml');
+ const dockerfile = read('deploy/docker/frontend.Dockerfile');
+ 
+-const menuSql = [...dataSql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_menu\b[\s\S]*?;/g)]
+-	.map((match) => match[0]).join('\n');
+-const roleMenuSql = [...dataSql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_role_menu\b[\s\S]*?;/g)]
+-	.map((match) => match[0]).join('\n');
++// 验收影子域的权限行不在生产基线里，由 sql/dev/acceptance_seed.sql 在开关打开时加载；
++// 这里把两者合并检查，避免把 dev-only 权限误判成「种子缺权限」。
++const devSeedSql = readdirSync(join(root, 'sql/dev'))
++	.filter((name) => name.endsWith('.sql'))
++	.map((name) => read(`sql/dev/${name}`))
++	.join('\n');
++
++const menuSql = [dataSql, devSeedSql]
++	.map((sql) => [...sql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_menu\b[\s\S]*?;/g)].map((match) => match[0]).join('\n'))
++	.join('\n');
++const roleMenuSql = [dataSql, devSeedSql]
++	.map((sql) => [...sql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_role_menu\b[\s\S]*?;/g)].map((match) => match[0]).join('\n'))
++	.join('\n');
+ 
+ const addedMenus = [
+ 	[2220, 'sensitive_word_view', 2000], [2221, 'sensitive_word_add', 2000],
+diff --git a/scripts/verify-architecture.sh b/scripts/verify-architecture.sh
+index 07a5454..03caa1d 100755
+--- a/scripts/verify-architecture.sh
++++ b/scripts/verify-architecture.sh
+@@ -57,8 +57,8 @@ ALLOWLIST="$TMP_DIR/allowlist"
+ : >"$VIOLATIONS"
+ 
+ # 每条：<规则>|<相对路径>|<原因>。只允许这里列出，新增必须写清为什么不能修。
++# 当前为空：acceptance 影子域已改为 @AutoConfiguration 按开关装配，组合根不再引用它。
+ cat >"$ALLOWLIST" <<'EOF'
+-acceptance-reference|bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/BixiUPMSApplication.java|UPMS 组合根必须扫描 acceptance 影子域的 controller 与 mapper，否则验收契约应用无法装配；收敛方案见 docs/evidence/20261228-p1-security/README.md §7
+ EOF
+ 
+ business_modules() {
+@@ -165,11 +165,18 @@ if [ -n "$acceptance_mappings" ]; then
+     done
+ fi
+ 
+-# 过滤 allowlist 并输出报告
+-awk -F'|' '
+-    NR == FNR { allowed[$1 "|" $2] = $3; next }
++# 过滤 allowlist 并输出报告。allowlist 为空时 `NR == FNR` 会把第一条违规当成白名单吞掉，
++# 因此改为在 BEGIN 里显式读取 allowlist（空文件也不会漏报第一条违规）。
++awk -F'|' -v allowfile="$ALLOWLIST" '
++    BEGIN {
++        while ((getline line < allowfile) > 0) {
++            if (line == "") continue;
++            split(line, parts, "|");
++            allowed[parts[1] "|" parts[2]] = parts[3];
++        }
++    }
+     { key = $1 "|" $2; if (key in allowed) { printf "ALLOWED|%s|%s|%s\n", $1, $2, allowed[key] } else { printf "FAILED|%s|%s|%s\n", $1, $2, $3 } }
+-' "$ALLOWLIST" "$VIOLATIONS" | sort >"$TMP_DIR/report"
++' "$VIOLATIONS" | sort >"$TMP_DIR/report"
+ 
+ allowed_count=$(grep -c '^ALLOWED|' "$TMP_DIR/report" || true)
+ failed_count=$(grep -c '^FAILED|' "$TMP_DIR/report" || true)
+diff --git a/sql/DATABASE.md b/sql/DATABASE.md
+index cb78860..29bd612 100644
+--- a/sql/DATABASE.md
++++ b/sql/DATABASE.md
+@@ -33,7 +33,9 @@
+ | V1 表内索引 | 80 |
+ | V3 唯一约束 | 27 |
+ | V4 性能索引 | 85 |
+-| 有效菜单权限 | 154 |
++| 有效菜单权限 | 139 |
++
++验收影子域（`/dictAggregate`、`/publicParam`）的按钮权限不进基线，放在 `sql/dev/acceptance_seed.sql`，由 `scripts/bixi.sh acceptance-seed` 在开关打开时加载，因此不计入上表。
+ 
+ ---
+ 
+diff --git a/sql/README.md b/sql/README.md
+index 01fb41b..d7a8c37 100644
+--- a/sql/README.md
++++ b/sql/README.md
+@@ -43,6 +43,8 @@ sql/
+ ├── README.md                      # 本文件（数据库概览与 Flyway 说明）
+ ├── DATABASE.md                    # 数据库设计文档
+ ├── DATA_DICTIONARY.md             # 数据字典
++├── dev/                           # 开发/验收专用种子（不进 Flyway，生产不加载）
++│   └── acceptance_seed.sql        # 验收影子域的按钮权限
+ ├── generated/                     # 生成器输出的菜单 SQL
+ └── migrations/                    # Flyway 唯一手写目录
+     ├── README.md                  # 迁移规则与执行者约定
+@@ -52,6 +54,8 @@ sql/
+     └── V4__indexes.sql            # 性能索引
+ ```
+ 
++`sql/dev/` 是唯一允许存在「非生产种子」的目录：里面的内容由部署脚本按开关显式加载，不参与 Flyway 版本管理，也不得出现 `sys_menu.path` 形式的产品路由。目前只有 `acceptance_seed.sql`，由 `scripts/bixi.sh acceptance-seed` 在 `BIXI_ACCEPTANCE_ENABLED=true` 时执行。
++
+ Compose 的运行时密钥由 `scripts/bixi.sh` 在迁移执行者（`bixi-upms` 或 `bixi-single`）健康后调用 `deploy/mysql/05_runtime_secrets.sh` 写入；Ubuntu 原生部署在应用首次启动完成迁移后运行发行包内的 `ops/init-db.sh` 注入。
+ 
+ ---
+diff --git a/sql/dev/acceptance_seed.sql b/sql/dev/acceptance_seed.sql
+new file mode 100644
+index 0000000..2296781
+--- /dev/null
++++ b/sql/dev/acceptance_seed.sql
+@@ -0,0 +1,46 @@
++-- 开发/验收专用种子：acceptance 影子域的按钮权限。
++--
++-- 只在黑盒验收环境加载，不进入 Flyway 迁移（V1–V4 是生产基线，必须保持干净）：
++--   make start-cloud / start-single 在 BIXI_ACCEPTANCE_ENABLED=true 时自动执行
++--   ./scripts/bixi.sh acceptance-seed
++-- 手工重放同样安全：语句幂等，重复执行只刷新名称与排序。
++--
++-- 这里只放权限行（sys_menu.type='1'、不可见、无 path），不建菜单、不建页面：
++-- 验收套件是纯 HTTP 黑盒（scripts/acceptance*.mjs），不需要产品 UI 入口，
++-- 也就不该在菜单树里留下点进去白屏的节点。
++-- 权限行挂在「系统管理」(2000) 下，仅用于给管理员角色授权调用
++-- /dictAggregate 与 /publicParam。
++INSERT INTO sys_menu
++    (id, name, permission, parent_id, visible, sn, keep_alive, embedded, type,
++     create_time, del_flag, status, data_status, tenant_id)
++VALUES
++    (7201, '验收-查看字典聚合', 'acceptance_dict_aggregate_view', 2000, '0', 1, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7202, '验收-新增字典聚合', 'acceptance_dict_aggregate_add', 2000, '0', 2, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7203, '验收-修改字典聚合', 'acceptance_dict_aggregate_edit', 2000, '0', 3, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7204, '验收-删除字典聚合', 'acceptance_dict_aggregate_del', 2000, '0', 4, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7205, '验收-导入字典聚合', 'acceptance_dict_aggregate_import', 2000, '0', 5, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7206, '验收-导出字典聚合', 'acceptance_dict_aggregate_export', 2000, '0', 6, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7207, '验收-新增字典项', 'acceptance_sys_dict_item_add', 2000, '0', 7, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7208, '验收-修改字典项', 'acceptance_sys_dict_item_edit', 2000, '0', 8, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7209, '验收-删除字典项', 'acceptance_sys_dict_item_del', 2000, '0', 9, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7211, '验收-查看公共参数', 'acceptance_public_param_view', 2000, '0', 10, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7212, '验收-新增公共参数', 'acceptance_public_param_add', 2000, '0', 11, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7213, '验收-修改公共参数', 'acceptance_public_param_edit', 2000, '0', 12, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7214, '验收-删除公共参数', 'acceptance_public_param_del', 2000, '0', 13, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7215, '验收-导入公共参数', 'acceptance_public_param_import', 2000, '0', 14, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
++    (7216, '验收-导出公共参数', 'acceptance_public_param_export', 2000, '0', 15, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1)
++ON DUPLICATE KEY UPDATE
++    name = VALUES(name), permission = VALUES(permission), parent_id = VALUES(parent_id),
++    visible = VALUES(visible), sn = VALUES(sn), type = VALUES(type),
++    del_flag = '0', status = '0', data_status = '0', tenant_id = VALUES(tenant_id);
++
++INSERT IGNORE INTO sys_role_menu (role_id, menu_id, create_time)
++VALUES
++    (1, 7201, CURRENT_TIMESTAMP), (1, 7202, CURRENT_TIMESTAMP),
++    (1, 7203, CURRENT_TIMESTAMP), (1, 7204, CURRENT_TIMESTAMP),
++    (1, 7205, CURRENT_TIMESTAMP), (1, 7206, CURRENT_TIMESTAMP),
++    (1, 7207, CURRENT_TIMESTAMP), (1, 7208, CURRENT_TIMESTAMP),
++    (1, 7209, CURRENT_TIMESTAMP), (1, 7211, CURRENT_TIMESTAMP),
++    (1, 7212, CURRENT_TIMESTAMP), (1, 7213, CURRENT_TIMESTAMP),
++    (1, 7214, CURRENT_TIMESTAMP), (1, 7215, CURRENT_TIMESTAMP),
++    (1, 7216, CURRENT_TIMESTAMP);
+diff --git a/sql/generated/acceptance_dictAggregate_menu.sql b/sql/generated/acceptance_dictAggregate_menu.sql
+deleted file mode 100644
+index 9c06b4d..0000000
+--- a/sql/generated/acceptance_dictAggregate_menu.sql
++++ /dev/null
+@@ -1,34 +0,0 @@
+--- Generated permissions for 字典表; stable IDs are reserved for the Acceptance slice.
+-INSERT INTO sys_menu
+-    (id, name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type,
+-     create_time, del_flag, status, data_status, tenant_id)
+-VALUES
+-    (7200, '字典表', NULL, '/acceptance/dictAggregate/index', 2000,
+-     'ele-List', '1', 90, '0', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1);
+-
+-INSERT INTO sys_menu
+-    (id, name, permission, parent_id, visible, sn, keep_alive, embedded, type,
+-     create_time, del_flag, status, data_status, tenant_id)
+-VALUES
+-    (7201, '查看', 'acceptance_dict_aggregate_view', 7200, '0', 1, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7202, '新增', 'acceptance_dict_aggregate_add', 7200, '0', 2, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7203, '修改', 'acceptance_dict_aggregate_edit', 7200, '0', 3, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7204, '删除', 'acceptance_dict_aggregate_del', 7200, '0', 4, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7205, '导入', 'acceptance_dict_aggregate_import', 7200, '0', 5, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7206, '导出', 'acceptance_dict_aggregate_export', 7200, '0', 6, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7207, '明细新增', 'acceptance_sys_dict_item_add', 7200, '0', 7, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7208, '明细修改', 'acceptance_sys_dict_item_edit', 7200, '0', 8, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7209, '明细删除', 'acceptance_sys_dict_item_del', 7200, '0', 9, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1);
+-
+-INSERT IGNORE INTO sys_role_menu (role_id, menu_id, create_time)
+-VALUES
+-    (1, 7200, CURRENT_TIMESTAMP),
+-    (1, 7201, CURRENT_TIMESTAMP),
+-    (1, 7202, CURRENT_TIMESTAMP),
+-    (1, 7203, CURRENT_TIMESTAMP),
+-    (1, 7204, CURRENT_TIMESTAMP),
+-    (1, 7205, CURRENT_TIMESTAMP),
+-    (1, 7206, CURRENT_TIMESTAMP),
+-    (1, 7207, CURRENT_TIMESTAMP),
+-    (1, 7208, CURRENT_TIMESTAMP),
+-    (1, 7209, CURRENT_TIMESTAMP);
+diff --git a/sql/generated/acceptance_publicParam_menu.sql b/sql/generated/acceptance_publicParam_menu.sql
+deleted file mode 100644
+index 5aaf5cb..0000000
+--- a/sql/generated/acceptance_publicParam_menu.sql
++++ /dev/null
+@@ -1,28 +0,0 @@
+--- Generated permissions for 公共参数配置表; stable IDs are reserved for the Acceptance slice.
+-INSERT INTO sys_menu
+-    (id, name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type,
+-     create_time, del_flag, status, data_status, tenant_id)
+-VALUES
+-    (7210, '公共参数配置表', NULL, '/acceptance/publicParam/index', 2000,
+-     'ele-List', '1', 91, '0', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1);
+-
+-INSERT INTO sys_menu
+-    (id, name, permission, parent_id, visible, sn, keep_alive, embedded, type,
+-     create_time, del_flag, status, data_status, tenant_id)
+-VALUES
+-    (7211, '查看', 'acceptance_public_param_view', 7210, '0', 1, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7212, '新增', 'acceptance_public_param_add', 7210, '0', 2, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7213, '修改', 'acceptance_public_param_edit', 7210, '0', 3, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7214, '删除', 'acceptance_public_param_del', 7210, '0', 4, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7215, '导入', 'acceptance_public_param_import', 7210, '0', 5, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7216, '导出', 'acceptance_public_param_export', 7210, '0', 6, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1);
+-
+-INSERT IGNORE INTO sys_role_menu (role_id, menu_id, create_time)
+-VALUES
+-    (1, 7210, CURRENT_TIMESTAMP),
+-    (1, 7211, CURRENT_TIMESTAMP),
+-    (1, 7212, CURRENT_TIMESTAMP),
+-    (1, 7213, CURRENT_TIMESTAMP),
+-    (1, 7214, CURRENT_TIMESTAMP),
+-    (1, 7215, CURRENT_TIMESTAMP),
+-    (1, 7216, CURRENT_TIMESTAMP);
+diff --git a/sql/migrations/V2__seed.sql b/sql/migrations/V2__seed.sql
+index 70171fb..b2ad73c 100644
+--- a/sql/migrations/V2__seed.sql
++++ b/sql/migrations/V2__seed.sql
+@@ -654,49 +654,6 @@ VALUES
+     (9074, '模板分组删除', 'codegen_template_group_del', 9059, '0', 4, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+     (9075, '模板分组导出', 'codegen_template_group_export', 9059, '0', 5, '1', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1);
+ 
+--- Acceptance CRUD menus. IDs are stable so the same permissions work after a clean
+--- install and after the idempotent 20261005 acceptance menu migration.
+-INSERT INTO sys_menu
+-    (id, name, permission, path, parent_id, icon, visible, sn, keep_alive, embedded, type,
+-     create_time, del_flag, status, data_status, tenant_id)
+-VALUES
+-    (7200, '字典表', NULL, '/acceptance/dictAggregate/index', 2000,
+-     'ele-List', '1', 90, '0', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7210, '公共参数配置表', NULL, '/acceptance/publicParam/index', 2000,
+-     'ele-List', '1', 91, '0', '0', '0', CURRENT_TIMESTAMP, '0', '0', '0', 1);
+-
+-INSERT INTO sys_menu
+-    (id, name, permission, parent_id, visible, sn, keep_alive, embedded, type,
+-     create_time, del_flag, status, data_status, tenant_id)
+-VALUES
+-    (7201, '查看', 'acceptance_dict_aggregate_view', 7200, '0', 1, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7202, '新增', 'acceptance_dict_aggregate_add', 7200, '0', 2, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7203, '修改', 'acceptance_dict_aggregate_edit', 7200, '0', 3, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7204, '删除', 'acceptance_dict_aggregate_del', 7200, '0', 4, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7205, '导入', 'acceptance_dict_aggregate_import', 7200, '0', 5, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7206, '导出', 'acceptance_dict_aggregate_export', 7200, '0', 6, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7207, '明细新增', 'acceptance_sys_dict_item_add', 7200, '0', 7, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7208, '明细修改', 'acceptance_sys_dict_item_edit', 7200, '0', 8, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7209, '明细删除', 'acceptance_sys_dict_item_del', 7200, '0', 9, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7211, '查看', 'acceptance_public_param_view', 7210, '0', 1, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7212, '新增', 'acceptance_public_param_add', 7210, '0', 2, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7213, '修改', 'acceptance_public_param_edit', 7210, '0', 3, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7214, '删除', 'acceptance_public_param_del', 7210, '0', 4, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7215, '导入', 'acceptance_public_param_import', 7210, '0', 5, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1),
+-    (7216, '导出', 'acceptance_public_param_export', 7210, '0', 6, '0', '0', '1', CURRENT_TIMESTAMP, '0', '0', '0', 1);
+-
+-INSERT IGNORE INTO sys_role_menu (role_id, menu_id, create_time)
+-VALUES
+-    (1, 7200, CURRENT_TIMESTAMP), (1, 7201, CURRENT_TIMESTAMP),
+-    (1, 7202, CURRENT_TIMESTAMP), (1, 7203, CURRENT_TIMESTAMP),
+-    (1, 7204, CURRENT_TIMESTAMP), (1, 7205, CURRENT_TIMESTAMP),
+-    (1, 7206, CURRENT_TIMESTAMP), (1, 7207, CURRENT_TIMESTAMP),
+-    (1, 7208, CURRENT_TIMESTAMP), (1, 7209, CURRENT_TIMESTAMP),
+-    (1, 7210, CURRENT_TIMESTAMP), (1, 7211, CURRENT_TIMESTAMP),
+-    (1, 7212, CURRENT_TIMESTAMP), (1, 7213, CURRENT_TIMESTAMP),
+-    (1, 7214, CURRENT_TIMESTAMP), (1, 7215, CURRENT_TIMESTAMP),
+-    (1, 7216, CURRENT_TIMESTAMP);
+-
+ -- Administrator grants for the generator and UPMS permissions above.
+ INSERT IGNORE INTO sys_role_menu (role_id, menu_id, create_time)
+ VALUES
+-- 
+2.47.3
+

@@ -102,7 +102,7 @@ public class BixiGeneratorDefaultProperties implements InitializingBean {
 	/**
 	 * 允许写入的项目内一级目录
 	 */
-	private List<String> allowedOutputRoots = List.of("bixi-module", "bixi-ui", "bixi-project-documents/sql");
+	private List<String> allowedOutputRoots = List.of("bixi-module", "bixi-ui", "sql");
 
 	/**
 	 * 生成代码的作者

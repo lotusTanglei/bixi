@@ -23,9 +23,12 @@ checksums and commit are recorded in `BUILD_INFO` and `SHA256SUMS`.
   traffic. For a remote MySQL host, set `MYSQL_JDBC_URL` to the same configured
   host, port and database with `sslMode=VERIFY_IDENTITY`, trust its CA in Java,
   and set `MYSQL_SSL_CA` to a readable CA certificate for SQL initialization.
-- Create a new empty database. `01_schema.sql` contains `DROP TABLE`; never
-  apply it to an existing database. Back up MySQL and `/var/lib/bixi/files`
-  together after real use begins.
+- Create a new empty database. Schema and seed come from the Flyway baseline
+  `V1`–`V4` under `sql/migrations`, which the migration owner applies at
+  startup (`bixi-upms` for cloud, `bixi-single` for single). `baseline-on-migrate`
+  is `false`, so a nonempty database without `flyway_schema_history` fails at
+  startup instead of replaying the baseline. Back up MySQL and
+  `/var/lib/bixi/files` together after real use begins.
 
 ## Build immutable packages
 
@@ -42,9 +45,9 @@ sh deploy/native/package.sh cloud /tmp/bixi-v1.0.0-cloud
 sh deploy/native/package.sh single /tmp/bixi-v1.0.0-single
 ```
 
-The output contains JARs, the matching frontend build, the four base SQL files,
-four pinned Flowable 7.1.0 SQL files under `sql/migrations`, native operating
-files, commit/mode metadata and SHA-256 checksums. Transfer each directory
+The output contains JARs, the matching frontend build, the Flyway baseline
+(`sql/migrations/V1__schema.sql`–`V4__indexes.sql` and its README), native
+operating files, commit/mode metadata and SHA-256 checksums. Transfer each directory
 unchanged. On Ubuntu, verify before staging:
 
 ```sh
@@ -136,20 +139,23 @@ before disabling the default site.
 ## Fresh database only
 
 Create the empty database with `utf8mb4` first and grant the application user
-access. Run `init-db.sh` before any service is started. It verifies the
-database exists and has zero tables **before** reading any initialization
-SQL. A failed partial import leaves a nonempty database and will be rejected
-on retry; only a disposable new database may be dropped and recreated.
+access. Schema and seed creation belongs to Flyway: `V1`–`V4` are applied by the
+migration owner when the mode starts (`bixi-upms` for cloud, `bixi-single` for
+single), so a fresh install starts the mode once and then injects runtime
+secrets. `init-db.sh` never imports schema — on an empty database it prints that
+instruction and exits without touching it, and on a nonempty database without
+`sys_user` it refuses. A failed first start leaves a partially migrated
+database that `flyway_schema_history` reports; only a disposable new database
+may be dropped and recreated.
 
 In a root shell, source the protected runtime environment and supply the
 one-time database administrator credentials and seed values. The bcrypt hash
 command prompts for the administrator password without putting it in process
 arguments. Keep the chosen password in your secret store. Generate and store
 a unique 64-hex `OAUTH_PASSWORD_CLIENT_SECRET` there before initialization;
-the native HTTP acceptance scripts need the same value later. Import the four
-Flowable 7.1.0 scripts after the base SQL and before starting any service,
-even if Workflow will initially be disabled; `WORKFLOW_SCHEMA_UPDATE` remains
-`false` in both modes.
+the native HTTP acceptance scripts need the same value later. No `V*.sql` file
+contains runtime secrets, and `WORKFLOW_SCHEMA_UPDATE` remains `false` in both
+modes because `V1__schema.sql` already creates the Flowable 7.1.0 engine tables.
 
 ```sh
 sudo -i
@@ -164,34 +170,21 @@ export OAUTH_INTERNAL_SEED="$(openssl rand -hex 32)"
 read -r -s -p 'Password-client secret from secret store: ' OAUTH_PASSWORD_CLIENT_SECRET; echo
 export OAUTH_PASSWORD_CLIENT_SECRET
 export OAUTH_MOBILE_CLIENT_SECRET="$(openssl rand -hex 32)"
-bash "$REL/ops/init-db.sh"
-mysql_tls=(--protocol=TCP)
-case "$MYSQL_HOST" in
-  localhost|127.0.0.1) ;;
-  *) mysql_tls+=(--ssl-mode=VERIFY_IDENTITY "--ssl-ca=$MYSQL_SSL_CA") ;;
-esac
-for migration in \
-  20260922_flowable_common_7_1_0.sql \
-  20260922_flowable_engine_7_1_0.sql \
-  20260922_flowable_history_7_1_0.sql \
-  20260922_flowable_runtime_properties.sql; do
-  MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql --default-character-set=utf8mb4 \
-    "${mysql_tls[@]}" --host="$MYSQL_HOST" --port="$MYSQL_PORT" \
-    --user="$MYSQL_ROOT_USERNAME" "$MYSQL_DATABASE" < "$REL/sql/migrations/$migration"
-done
+bash "$REL/ops/init-db.sh"    # empty database: reports that Flyway owns the schema
+# start the mode as described below and wait for /actuator/health so Flyway applies V1–V4
+bash "$REL/ops/init-db.sh"    # injects the runtime secrets into the seeded rows
 unset MYSQL_ROOT_PASSWORD ADMIN_PASSWORD_BCRYPT_B64 OAUTH_INTERNAL_SEED \
   OAUTH_PASSWORD_CLIENT_SECRET OAUTH_MOBILE_CLIENT_SECRET
 exit
 ```
 
-The base SQL, secret seeding and Flowable schema run in order. Any import error
-stops the root shell before service startup. These scripts are one-time empty
-database initialization: after a partial failure, inspect the database and
-restore a pre-install backup or recreate only the disposable new database;
-never rerun `init-db.sh` or replay the non-idempotent Flowable schema on a
-nonempty database. Check the initialization log and first login before
-accepting the installation. This path is not an upgrade path for an existing
-database.
+`init-db.sh` only rewrites the seeded administrator hash and OAuth client
+secrets, so it is idempotent and can be re-run. Migration failure is different:
+inspect `flyway_schema_history` and the unit journal, then restore a pre-install
+backup or recreate only the disposable new database; never replay the baseline
+on a nonempty database. Check the first login and the resulting roles and menus
+before accepting the installation. This path is not an upgrade path for an
+existing database.
 
 ## Cloud config and start
 
@@ -239,8 +232,9 @@ main environment file. When Workflow is enabled, enable the reliable Rabbit
 adapter, provision distinct UPMS/Workflow RabbitMQ users and virtual host,
 and put their `BIXI_RELIABLE_RABBIT_USERNAME`, `_PASSWORD` and
 `_VIRTUAL_HOST` values in `/etc/bixi/upms.env` and
-`/etc/bixi/workflow.env`. Leave `WORKFLOW_SCHEMA_UPDATE=false`; verify the
-Flowable import above and complete recovery checks before enabling Workflow.
+`/etc/bixi/workflow.env`. Leave `WORKFLOW_SCHEMA_UPDATE=false`; the engine tables
+are part of `V1__schema.sql`, so only verify workflow health and complete
+recovery checks before enabling Workflow.
 
 Activate the staged release only after database and Nacos prerequisites pass.
 Record the current release path with `readlink -e /opt/bixi/current` before

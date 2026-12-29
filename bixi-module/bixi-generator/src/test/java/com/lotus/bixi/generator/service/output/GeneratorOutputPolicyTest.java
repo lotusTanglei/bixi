@@ -84,7 +84,7 @@ class GeneratorOutputPolicyTest {
 		return new GeneratorOutputPolicy(projectRoot, List.of(
 			Path.of("bixi-module"),
 			Path.of("bixi-ui"),
-			Path.of("bixi-project-documents/sql")
+			Path.of("sql")
 		));
 	}
 }

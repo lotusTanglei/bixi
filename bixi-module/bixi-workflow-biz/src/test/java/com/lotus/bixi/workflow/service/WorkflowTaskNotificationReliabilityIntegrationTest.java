@@ -84,8 +84,7 @@ class WorkflowTaskNotificationReliabilityIntegrationTest {
     void setup() throws Exception {
         jdbc = new JdbcTemplate(source);
         WorkflowTestSchema.create(jdbc, "sys_notice", "sys_user_notice", "sys_user_role");
-        installReliableTable("20260921_reliable_outbox.sql");
-        installReliableTable("20260921_reliable_inbox.sql");
+        installReliableSchema();
         jdbc.execute("TRUNCATE TABLE reliable_outbox");
         jdbc.execute("TRUNCATE TABLE reliable_inbox");
         reset(sse);
@@ -182,10 +181,10 @@ class WorkflowTaskNotificationReliabilityIntegrationTest {
         return jdbc.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class);
     }
 
-    private void installReliableTable(String migration) {
-        Path migrations = Path.of(System.getProperty("reliable.test.migrations",
-                "../../bixi-project-documents/sql/migrations"));
-        new ResourceDatabasePopulator(new FileSystemResource(migrations.resolve(migration))).execute(source);
+    private void installReliableSchema() {
+        Path schema = Path.of(System.getProperty("reliable.test.migrations",
+                "../../sql/migrations/V1__schema.sql"));
+        new ResourceDatabasePopulator(new FileSystemResource(schema)).execute(source);
     }
 
     @Configuration(proxyBeanMethods = false)

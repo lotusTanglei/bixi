@@ -1,11 +1,17 @@
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import test from 'node:test';
+
+const root = new URL('../', import.meta.url);
+const read = (path) => readFile(new URL(path, root), 'utf8');
+
+const FLAG = /@ConditionalOnProperty\(name = "bixi\.acceptance\.enabled", havingValue = "true"\)/;
 
 const contracts = [
 	{
 		name: 'dictAggregate',
-		path: '../bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysDictController.java',
+		controller: 'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysDictController.java',
+		service: 'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysDictServiceImpl.java',
 		basePath: '/dictAggregate',
 		permissions: {
 			view: 'acceptance_dict_aggregate_view',
@@ -18,7 +24,8 @@ const contracts = [
 	},
 	{
 		name: 'publicParam',
-		path: '../bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysPublicParamController.java',
+		controller: 'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller/SysPublicParamController.java',
+		service: 'bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/service/impl/SysPublicParamServiceImpl.java',
 		basePath: '/publicParam',
 		permissions: {
 			view: 'acceptance_public_param_view',
@@ -33,7 +40,8 @@ const contracts = [
 
 const sources = await Promise.all(contracts.map(async (contract) => ({
 	...contract,
-	source: await readFile(new URL(contract.path, import.meta.url), 'utf8'),
+	controllerSource: await read(contract.controller),
+	serviceSource: await read(contract.service),
 })));
 
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -58,9 +66,10 @@ function assertEndpoint(source, { method, mapping, permission, audited = false }
 
 for (const contract of sources) {
 	test(`${contract.name} controller exposes the frozen HTTP contract`, () => {
-		const { source, basePath, permissions } = contract;
+		const { controllerSource: source, basePath, permissions } = contract;
 		assert.match(source, new RegExp(`@RequestMapping\\("${escapeRegExp(basePath)}"\\)`),
 			`controller path must be ${basePath}`);
+		assert.match(source, FLAG, `${contract.name} controller must stay behind bixi.acceptance.enabled`);
 
 		assertEndpoint(source, {
 			method: 'page',
@@ -102,5 +111,10 @@ for (const contract of sources) {
 			permission: permissions.export,
 			audited: true,
 		});
+	});
+
+	test(`${contract.name} service implementation is switch-gated too`, () => {
+		assert.match(contract.serviceSource, FLAG,
+			`${contract.name} service must not be instantiated when the acceptance flag is off`);
 	});
 }

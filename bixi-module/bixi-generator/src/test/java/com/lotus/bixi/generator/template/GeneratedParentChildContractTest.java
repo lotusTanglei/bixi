@@ -893,7 +893,7 @@ class GeneratedParentChildContractTest {
 		properties.setApiPath("api");
 		properties.setBackendPath("biz");
 		properties.setFrontendPath("ui");
-		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "bixi-project-documents/sql"));
+		properties.setAllowedOutputRoots(List.of("api", "biz", "ui", "sql"));
 
 		GenTableColumnService columns = mock(GenTableColumnService.class);
 		@SuppressWarnings("unchecked")
