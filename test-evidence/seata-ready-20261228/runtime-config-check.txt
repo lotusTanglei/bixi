@@ -1,0 +1,406 @@
+Bixi runtime configuration contract tests passed.
+Bixi release entry contract tests passed.
+Nacos publisher ACL tests passed.
+Bixi HTTPS lifecycle checks passed.
+Generator cloud runtime configuration contract tests passed.
+AI cloud runtime configuration checks passed.
+[bixi] starting two Workflow replicas with distinct lock owners
+Bixi Workflow lifecycle contract tests passed.
+TAP version 13
+# Subtest: process restart script fails fast when Docker is unavailable
+ok 1 - process restart script fails fast when Docker is unavailable
+  ---
+  duration_ms: 0.632798
+  type: 'test'
+  ...
+# Subtest: invalid Docker host exits before creating a disposable container
+ok 2 - invalid Docker host exits before creating a disposable container
+  ---
+  duration_ms: 118.80598
+  type: 'test'
+  ...
+# Subtest: process restart script bounds the preflight and records an observed recovery interval
+ok 3 - process restart script bounds the preflight and records an observed recovery interval
+  ---
+  duration_ms: 0.195944
+  type: 'test'
+  ...
+# Subtest: restart worker and recovery tests resolve the common MQ reactor dependencies
+ok 4 - restart worker and recovery tests resolve the common MQ reactor dependencies
+  ---
+  duration_ms: 0.409553
+  type: 'test'
+  ...
+# Subtest: cleanup is limited to the temporary database created by this invocation
+ok 5 - cleanup is limited to the temporary database created by this invocation
+  ---
+  duration_ms: 0.207401
+  type: 'test'
+  ...
+# Subtest: evidence names every remaining 2G runtime dimension and keeps partial status explicit
+ok 6 - evidence names every remaining 2G runtime dimension and keeps partial status explicit
+  ---
+  duration_ms: 0.227551
+  type: 'test'
+  ...
+# Subtest: static gate runs this audit before the runtime process-restart test
+ok 7 - static gate runs this audit before the runtime process-restart test
+  ---
+  duration_ms: 0.167261
+  type: 'test'
+  ...
+1..7
+# tests 7
+# suites 0
+# pass 7
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 234.264768
+TAP version 13
+# Subtest: local process restart script uses bounded disposable resources and both JVM phases
+ok 1 - local process restart script uses bounded disposable resources and both JVM phases
+  ---
+  duration_ms: 0.78097
+  type: 'test'
+  ...
+# Subtest: local restart integration test proves outbox and inbox recovery in one local transport path
+ok 2 - local restart integration test proves outbox and inbox recovery in one local transport path
+  ---
+  duration_ms: 0.282814
+  type: 'test'
+  ...
+# Subtest: invalid Docker host exits before creating local restart resources
+ok 3 - invalid Docker host exits before creating local restart resources
+  ---
+  duration_ms: 105.287315
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 217.352377
+TAP version 13
+# Subtest: reliable Rabbit script fails fast when Docker is unavailable
+ok 1 - reliable Rabbit script fails fast when Docker is unavailable
+  ---
+  duration_ms: 0.750765
+  type: 'test'
+  ...
+# Subtest: invalid Docker host exits before creating disposable containers
+ok 2 - invalid Docker host exits before creating disposable containers
+  ---
+  duration_ms: 131.984698
+  type: 'test'
+  ...
+# Subtest: Docker command timeout and cleanup scope are explicit
+ok 3 - Docker command timeout and cleanup scope are explicit
+  ---
+  duration_ms: 0.443676
+  type: 'test'
+  ...
+# Subtest: bounded wrapper is used for every runtime Docker operation
+ok 4 - bounded wrapper is used for every runtime Docker operation
+  ---
+  duration_ms: 0.445448
+  type: 'test'
+  ...
+# Subtest: every common MQ Maven test resolves the reactor dependencies
+ok 5 - every common MQ Maven test resolves the reactor dependencies
+  ---
+  duration_ms: 0.31405
+  type: 'test'
+  ...
+# Subtest: Rabbit bootstrap does not demote an admin reused as the app user
+ok 6 - Rabbit bootstrap does not demote an admin reused as the app user
+  ---
+  duration_ms: 0.414441
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 244.648956
+TAP version 13
+# Subtest: cloud OpenAPI paths match gateway routes and AI documentation follows AI_ENABLED
+ok 1 - cloud OpenAPI paths match gateway routes and AI documentation follows AI_ENABLED
+  ---
+  duration_ms: 6.936032
+  type: 'test'
+  ...
+# Subtest: SBA exposes protected log endpoints backed by the application logfile
+ok 2 - SBA exposes protected log endpoints backed by the application logfile
+  ---
+  duration_ms: 3.35023
+  type: 'test'
+  ...
+# Subtest: SBA status changes use built-in logging alerts with DOWN and OFFLINE reminders
+ok 3 - SBA status changes use built-in logging alerts with DOWN and OFFLINE reminders
+  ---
+  duration_ms: 2.020086
+  type: 'test'
+  ...
+# Subtest: phase2 migration preview includes every ordered additive migration
+ok 4 - phase2 migration preview includes every ordered additive migration
+  ---
+  duration_ms: 72.757945
+  type: 'test'
+  ...
+# Subtest: workflow scope remains backward compatible and does not silently select unrelated modules
+ok 5 - workflow scope remains backward compatible and does not silently select unrelated modules
+  ---
+  duration_ms: 48.432428
+  type: 'test'
+  ...
+# Subtest: migration runner keeps maintenance guards and ledger semantics
+ok 6 - migration runner keeps maintenance guards and ledger semantics
+  ---
+  duration_ms: 1.59521
+  type: 'test'
+  ...
+# Subtest: phase2 scope rejects workflow-only maintenance confirmation
+ok 7 - phase2 scope rejects workflow-only maintenance confirmation
+  ---
+  duration_ms: 74.679496
+  type: 'test'
+  ...
+# Subtest: phase2 scope rejects every related running application including workflow replicas
+ok 8 - phase2 scope rejects every related running application including workflow replicas
+  ---
+  duration_ms: 91.776131
+  type: 'test'
+  ...
+1..8
+# tests 8
+# suites 0
+# pass 8
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 421.01328
+TAP version 13
+# Subtest: Quartz JDBC failover harness is opt-in and bounded
+ok 1 - Quartz JDBC failover harness is opt-in and bounded
+  ---
+  duration_ms: 0.744035
+  type: 'test'
+  ...
+# Subtest: Java harness proves kill-owner recovery and persisted failure history
+ok 2 - Java harness proves kill-owner recovery and persisted failure history
+  ---
+  duration_ms: 0.191347
+  type: 'test'
+  ...
+# Subtest: static gate exposes the runtime harness without making normal CI depend on Docker
+ok 3 - static gate exposes the runtime harness without making normal CI depend on Docker
+  ---
+  duration_ms: 0.11304
+  type: 'test'
+  ...
+# Subtest: harness uses the project Quartz schema and does not claim application-level HA
+ok 4 - harness uses the project Quartz schema and does not claim application-level HA
+  ---
+  duration_ms: 4.690088
+  type: 'test'
+  ...
+1..4
+# tests 4
+# suites 0
+# pass 4
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 129.897982
+TAP version 13
+# Subtest: selects distinct healthy instances for one service
+ok 1 - selects distinct healthy instances for one service
+  ---
+  duration_ms: 1.483002
+  type: 'test'
+  ...
+# Subtest: rejects insufficient healthy instances and records a reviewable evidence shape
+ok 2 - rejects insufficient healthy instances and records a reviewable evidence shape
+  ---
+  duration_ms: 4.052352
+  type: 'test'
+  ...
+# Subtest: shared business-service Actuator endpoints are exposed behind Basic auth
+ok 3 - shared business-service Actuator endpoints are exposed behind Basic auth
+  ---
+  duration_ms: 2.382279
+  type: 'test'
+  ...
+1..3
+# tests 3
+# suites 0
+# pass 3
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 130.349888
+TAP version 13
+# Subtest: artifact helper verifies exact build output and fails closed
+ok 1 - artifact helper verifies exact build output and fails closed
+  ---
+  duration_ms: 4200.592067
+  type: 'test'
+  ...
+# Subtest: artifact helper rejects builds with no distributable jar
+ok 2 - artifact helper rejects builds with no distributable jar
+  ---
+  duration_ms: 135.196829
+  type: 'test'
+  ...
+# Subtest: artifact helper resolves version before the root BOM is installed
+ok 3 - artifact helper resolves version before the root BOM is installed
+  ---
+  duration_ms: 177.816929
+  type: 'test'
+  ...
+# Subtest: single mode records only the verified single-process jar
+ok 4 - single mode records only the verified single-process jar
+  ---
+  duration_ms: 360.616293
+  type: 'test'
+  ...
+# Subtest: GitLab promotes the artifacts created by the verified backend jobs
+ok 5 - GitLab promotes the artifacts created by the verified backend jobs
+  ---
+  duration_ms: 0.984966
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 4980.04677
+TAP version 13
+# Subtest: active public parameter keys are unique per tenant without blocking soft-delete reuse
+ok 1 - active public parameter keys are unique per tenant without blocking soft-delete reuse
+  ---
+  duration_ms: 2.663881
+  type: 'test'
+  ...
+# Subtest: administrator public parameter view permission belongs to tenant 1
+ok 2 - administrator public parameter view permission belongs to tenant 1
+  ---
+  duration_ms: 1.18772
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 114.52031
+TAP version 13
+# Subtest: cloud SMS fixture login works with unconfigured sender without sending to fixture phone
+ok 1 - cloud SMS fixture login works with unconfigured sender without sending to fixture phone
+  ---
+  duration_ms: 3.644791
+  type: 'test'
+  ...
+# Subtest: cloud SMS fixture login works with configured sender without sending to fixture phone
+ok 2 - cloud SMS fixture login works with configured sender without sending to fixture phone
+  ---
+  duration_ms: 1.062532
+  type: 'test'
+  ...
+# Subtest: single SMS fixture login works with unconfigured sender without sending to fixture phone
+ok 3 - single SMS fixture login works with unconfigured sender without sending to fixture phone
+  ---
+  duration_ms: 1.764905
+  type: 'test'
+  ...
+# Subtest: single SMS fixture login works with configured sender without sending to fixture phone
+ok 4 - single SMS fixture login works with configured sender without sending to fixture phone
+  ---
+  duration_ms: 0.822943
+  type: 'test'
+  ...
+# Subtest: occupied fixture phones are rejected before an SMS challenge
+ok 5 - occupied fixture phones are rejected before an SMS challenge
+  ---
+  duration_ms: 1.700157
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 136.358842
+TAP version 13
+# Subtest: seed contains every statically annotated @HasPermission and grants the added rows to role 1
+ok 1 - seed contains every statically annotated @HasPermission and grants the added rows to role 1
+  ---
+  duration_ms: 262.181406
+  type: 'test'
+  ...
+# Subtest: dual-mode CI installs redis-cli and backend CI installs Node for runtime-config-check
+ok 2 - dual-mode CI installs redis-cli and backend CI installs Node for runtime-config-check
+  ---
+  duration_ms: 0.423434
+  type: 'test'
+  ...
+# Subtest: generator CI job runs the documented generator gate and the frontend Docker build keeps its micro-mode ARG in scope
+ok 3 - generator CI job runs the documented generator gate and the frontend Docker build keeps its micro-mode ARG in scope
+  ---
+  duration_ms: 0.21289
+  type: 'test'
+  ...
+# Subtest: UPMS-DATA-02 department closure is seeded for new databases and rebuildable for existing ones
+ok 4 - UPMS-DATA-02 department closure is seeded for new databases and rebuildable for existing ones
+  ---
+  duration_ms: 0.583103
+  type: 'test'
+  ...
+# Subtest: NOTICE-03 sys_notice carries a tenant-scoped source event key in schema and migration
+ok 5 - NOTICE-03 sys_notice carries a tenant-scoped source event key in schema and migration
+  ---
+  duration_ms: 1.003624
+  type: 'test'
+  ...
+# Subtest: FRONTEND-02 the retired form-design entry is neither seeded nor left behind for existing databases
+ok 6 - FRONTEND-02 the retired form-design entry is neither seeded nor left behind for existing databases
+  ---
+  duration_ms: 0.444906
+  type: 'test'
+  ...
+1..6
+# tests 6
+# suites 0
+# pass 6
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 375.943871
+stage3 compatibility and extension decision contract passed (L0 scope gate)
+Quartz cloud runtime configuration contract tests passed.
+Runtime configuration checks passed.
+EXIT=0

@@ -267,7 +267,7 @@ if [ -n "${REAL_DOCKER}" ] && "${REAL_DOCKER}" compose version >/dev/null 2>&1; 
             const fs = require("node:fs");
             const config = JSON.parse(fs.readFileSync(0, "utf8"));
             const services = config.services;
-            assert.equal(services.mysql.healthcheck.test[1], "test -f /var/lib/mysql/.bixi-init-complete && MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysqladmin ping -h 127.0.0.1 -uroot --silent");
+            assert.equal(services.mysql.healthcheck.test[1], "MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysqladmin ping -h 127.0.0.1 -uroot --silent");
             assert.equal(config.volumes["mysql-data"].labels["com.bixi.release.commit"], "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
             const mounts = services["nacos-config"].volumes;
             assert(mounts.some(volume => volume.target === "/config" && volume.source.endsWith("/deploy/nacos")));

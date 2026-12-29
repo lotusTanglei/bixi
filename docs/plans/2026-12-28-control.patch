@@ -1,0 +1,1226 @@
+From 627c9aee459296c4cfa4d41346929f7824bde5e8 Mon Sep 17 00:00:00 2001
+From: traeagent <traeagent@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 18:52:23 +0800
+Subject: [PATCH] feat(control): add feature ledger, evidence index and change
+ policy
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The project has plenty of AI-generated features and no single place that
+says which ones actually work, on what evidence, and who approved the
+change. This adds that place:
+
+- docs/control/FEATURE-INVENTORY.md: 7 domains, 35 features with a page,
+  each tagged 可用 / 待验收 / 半成品 / 缺失. The two tables are generated
+  from V2 menus, controllers, views, tests and evidence.
+- scripts/generate-feature-inventory.mjs: zero-dependency generator; the
+  --check mode fails when the ledger drifts from the repo and is wired
+  into `make guardrails` and the GitLab guardrails job.
+- docs/control/EVIDENCE-INDEX.md: evidence grouped by domain, with what
+  each record can and cannot prove, plus the current evidence gaps.
+- docs/control/CHANGE-POLICY.md: branch/trailer rules, four-part change
+  package, approvers, eight stop-and-ask conditions, how to mark
+  unverified work, review checklist and rollback.
+- docs/control/README.md: current state, seven known risks, next steps,
+  and how to use the mechanism.
+
+The generator matches backend controllers through the page -> api module
+-> request path chain, supports `url: `${base}/page`` templates, and only
+counts real evidence directories (audits and plans are explicitly not
+evidence), so 待验收 is not inflated by documents that merely mention a
+path. Current result: 10 可用, 25 待验收, 0 半成品, 0 缺失 — no dead menu,
+but 25 features without acceptance evidence.
+
+Also reverses the earlier seata recommendation per the user's decision:
+bixi-common-seata stays as a capability-ready module, off by default,
+with four readiness conditions recorded in the consolidation proposal
+section 2.2, the architecture doc and the ledger section 3.
+
+AI-Assisted: true
+Reviewed-By: pending
+Evidence: docs/evidence/20261228-control/README.md
+---
+ .gitlab-ci.yml                                |   1 +
+ AGENTS.md                                     |   3 +-
+ Makefile                                      |   1 +
+ docs/1_ARCHITECTURE.md                        |   4 +-
+ docs/README.md                                |   1 +
+ docs/audits/2026-12-28-s4-demo-extraction.md  |   2 +-
+ docs/control/CHANGE-POLICY.md                 | 116 +++++
+ docs/control/EVIDENCE-INDEX.md                |  74 +++
+ docs/control/FEATURE-INVENTORY.md             | 103 +++++
+ docs/control/README.md                        |  87 ++++
+ docs/evidence/20261228-control/README.md      | 109 +++++
+ docs/evidence/20261228-s4-structure/README.md |   8 +-
+ .../2026-12-28-common-module-consolidation.md |  51 ++-
+ scripts/generate-feature-inventory.mjs        | 428 ++++++++++++++++++
+ 14 files changed, 958 insertions(+), 30 deletions(-)
+ create mode 100644 docs/control/CHANGE-POLICY.md
+ create mode 100644 docs/control/EVIDENCE-INDEX.md
+ create mode 100644 docs/control/FEATURE-INVENTORY.md
+ create mode 100644 docs/control/README.md
+ create mode 100644 docs/evidence/20261228-control/README.md
+ create mode 100644 scripts/generate-feature-inventory.mjs
+
+diff --git a/.gitlab-ci.yml b/.gitlab-ci.yml
+index 5282948..616d102 100644
+--- a/.gitlab-ci.yml
++++ b/.gitlab-ci.yml
+@@ -33,6 +33,7 @@ guardrails:
+     - node scripts/check-permission-consistency.mjs
+     - node scripts/check-menu-pages.mjs
+     - node scripts/check-schema-docs.mjs
++    - node scripts/generate-feature-inventory.mjs --check
+ 
+ test_backend_cloud:
+   stage: test
+diff --git a/AGENTS.md b/AGENTS.md
+index ec93ae1..349271e 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -5,7 +5,8 @@
+ 1. If `.codegraph/` exists, run `codegraph explore "<question or symbols>"` before text search or broad file reads.
+ 2. Read `docs/1_ARCHITECTURE.md` before changing module boundaries.
+ 3. Read `docs/5_AI_DEVELOPMENT.md` for task templates and the definition of done.
+-4. Do not edit `docs/.chiwen.state.json`; it is user-maintained generated state.
++4. Read `docs/control/CHANGE-POLICY.md` before changing anything: it defines branch naming, commit trailers, the four-part change package, when to stop and ask, and how to mark unverified work. The feature ledger and evidence index live next to it.
++5. Do not edit `docs/.chiwen.state.json`; it is user-maintained generated state.
+ 
+ ## Project Shape
+ 
+diff --git a/Makefile b/Makefile
+index b5961f7..1e3fa59 100644
+--- a/Makefile
++++ b/Makefile
+@@ -106,6 +106,7 @@ guardrails:
+ 	node ./scripts/check-permission-consistency.mjs
+ 	node ./scripts/check-menu-pages.mjs
+ 	node ./scripts/check-schema-docs.mjs
++	node ./scripts/generate-feature-inventory.mjs --check
+ 	node --test scripts/acceptance-controller-contract.test.mjs scripts/acceptance-menu-contract.test.mjs scripts/acceptance-isolation.test.mjs
+ 
+ local-test-preflight-static-test:
+diff --git a/docs/1_ARCHITECTURE.md b/docs/1_ARCHITECTURE.md
+index c1c838b..3b83c6b 100644
+--- a/docs/1_ARCHITECTURE.md
++++ b/docs/1_ARCHITECTURE.md
+@@ -58,7 +58,7 @@
+ │  ├─ bixi-common-oss        (对象存储)                 │
+ │  ├─ bixi-common-mq         (消息队列)                 │
+ │  ├─ bixi-common-xss        (XSS 防护)                │
+-│  ├─ bixi-common-seata      (分布式事务)               │
++│  ├─ bixi-common-seata      (分布式事务·能力就绪)       │
+ │  ├─ bixi-common-ai         (AI 公共配置)              │
+ │  ├─ bixi-common-workflow   (工作流公共配置)            │
+ │  └─ bixi-common-bom        (依赖版本管理)             │
+@@ -96,7 +96,7 @@
+ | 基础设施层 | `bixi-common/bixi-common-oss/` | 对象存储（兼容 AWS S3 协议）封装 |
+ | 基础设施层 | `bixi-common/bixi-common-mq/` | 消息队列公共配置 |
+ | 基础设施层 | `bixi-common/bixi-common-xss/` | XSS 防护过滤器和 JSON 反序列化清洗 |
+-| 基础设施层 | `bixi-common/bixi-common-seata/` | Seata 分布式事务配置 |
++| 基础设施层 | `bixi-common/bixi-common-seata/` | Seata 分布式事务配置；**能力就绪模块，默认不接入**（无消费者，接入前须满足 `docs/control/FEATURE-INVENTORY.md` §3 的就绪条件） |
+ | 基础设施层 | `bixi-common/bixi-common-ai/` | Spring AI Alibaba 公共配置 |
+ | 基础设施层 | `bixi-common/bixi-common-workflow/` | Flowable 工作流公共配置和工具类 |
+ | 基础设施层 | `bixi-common/bixi-common-bom/` | Maven BOM，统一管理所有第三方依赖版本 |
+diff --git a/docs/README.md b/docs/README.md
+index f8e39af..efcf90a 100644
+--- a/docs/README.md
++++ b/docs/README.md
+@@ -10,6 +10,7 @@
+ | `plans/` | 计划、设计、规范草案；`plans/archive/` 存历史 spec 与实施计划 | 人工 |
+ | `audits/` | 审计报告，含文件行号与证据 | 人工 |
+ | `evidence/` | 验收证据，`<YYYYMMDD>-<scope>/README.md` | 执行者 |
++| `control/` | 掌控机制：功能台账（生成）、证据索引、变更政策 | 台账由 `scripts/generate-feature-inventory.mjs` 生成；其余人工 |
+ | `modules/`、`workflow/`、`security/`、`generator/`、`quartz/`、`notification/` | 各领域设计、进度与运维文档 | 人工 |
+ | `0_INDEX.md`、`1_ARCHITECTURE.md`、`2_CAPABILITIES.md`、`5_CHANGELOG.md`、`.chiwen.state.json` | 工具生成的索引与架构快照 | 生成物，不手改；后续按规范清理 |
+ | `users/` | 个人空间 | 个人维护，不入库内容见 `.gitignore` |
+diff --git a/docs/audits/2026-12-28-s4-demo-extraction.md b/docs/audits/2026-12-28-s4-demo-extraction.md
+index 56f635e..4f4f96d 100644
+--- a/docs/audits/2026-12-28-s4-demo-extraction.md
++++ b/docs/audits/2026-12-28-s4-demo-extraction.md
+@@ -133,7 +133,7 @@ exit=1
+ | 优先级 | 动作 | 收益 | 风险 |
+ | --- | --- | --- | --- |
+ | P0 | 在 `docs/1_ARCHITECTURE.md` 记录「demo 暂不拆」及其原因（本轮已做） | 防止后续 AI/人重复提议、重复踩门禁 | 无 |
+-| P1 | 清理 `bixi-common-seata`（0 消费者、不在 BOM，见 common 模块提案） | 真正减少一个"看着有、实际不可用"的模块 | 低，纯删除 + 文档同步 |
++| P1 | 补齐 `bixi-common-seata` 的"能力就绪"条件（BOM 登记 + 默认关闭 + 条件装配），**不删除**（2026-12-28 用户决策，见 common 模块提案 §2.2） | 消除"看着有、其实是死代码"的误解，同时保住能力资产 | 低，纯 pom/注解 + 文档同步 |
+ | P2 | 把 `demo/leave` 从 `demo` 语义里分离（改名为 UPMS owner 工作流样例，如 `com.lotus.bixi.upms.workflow.sample`），`demo` 只保留 `task` | 让"参考实现"只剩一个干净样例，为方案 B 扫清一半障碍 | 中，纯机械改名但影响 workflow-biz 两个测试、`@MapperScan` 串与文档，需一次编译验证 |
+ | P3 | 评估给示例域加 `bixi.demo.enabled` 开关（默认 `true`，生产可关） | 不改模块图就能让示例不出现在生产运行态 | 中，需与 acceptance 联动，且用户已要求"不改变 demo 行为"，默认值必须为 `true` |
+ 
+diff --git a/docs/control/CHANGE-POLICY.md b/docs/control/CHANGE-POLICY.md
+new file mode 100644
+index 0000000..b31cf98
+--- /dev/null
++++ b/docs/control/CHANGE-POLICY.md
+@@ -0,0 +1,116 @@
++# 变更政策（Change Policy）
++
++> 这份文件把"AI 改代码"从口头约定变成可检查的流程。目标不是增加流程，而是让**谁改了什么、验证到什么程度、谁批准**在仓库里留痕。
++> 与 `AGENTS.md`（Definition Of Done）、`CONTRIBUTING.md`（提交规范）配套：本文只管"流程与审批"，不管"怎么写代码"。
++
++## 1. 适用对象
++
++- 所有 AI 产出（Claude / Codex / Trae 等）的代码、配置、SQL、文档改动；
++- 所有人工改动同样适用（流程一致，审批人可以更少）；
++- 不适用：本地临时实验（不入库）、`docs/users/<你>/` 个人空间。
++
++## 2. 分支与提交
++
++| 项 | 要求 |
++| --- | --- |
++| 分支名 | `ai/<scope>` 或 `trae/<scope>`，`<scope>` 用短横线（如 `ai/control`、`trae/p2-quartz`）；禁止直接在 `main` 上改 |
++| 起点 | 从当前确认过的主线切出，并在改动包"基线"一段写明父提交 |
++| 提交粒度 | 一个逻辑改动一个 commit；补丁归档另起一个 commit |
++| commit trailer | 三行必填：`AI-Assisted: true`、`Reviewed-By: pending`（review 后改为审批人）、`Evidence: docs/evidence/<scope>/README.md`（无证据也必须写，并在改动包里说明为什么没有） |
++| 推送 | **默认不推远端**；只有用户明确要求才 push，且不 force-push 到 `main`/`master` |
++
++## 3. 四段改动包（每次交付必须给）
++
++1. **说明**：改了什么、为什么改、边界（明确"不做什么"）。
++2. **关键 diff**：按文件给出路径与关键行；不贴整文件。
++3. **验证证据**：命令、退出码、环境（有/无 JDK、Docker、MySQL），以及**未执行项与原因**。
++4. **未完成项与风险**：剩余风险、下一手要做什么、哪些结论是"待验证"。
++
++缺第 3 段或第 4 段的交付，按 `Reviewed-By: pending` 处理，不能合并。
++
++## 4. 审批
++
++| 角色 | 职责 | 何时必须介入 |
++| --- | --- | --- |
++| 仓库 owner（用户） | 终审、拍板取舍、批准推送 | 所有合并前；任何"必须停下"的情形 |
++| 架构审计师 | 判断是否破坏 `cloud`/`single` 共用一套实现、模块边界、SQL 分层 | 涉及模块/API/Feign/依赖/SQL 结构/新增进程 |
++| 测试验收工程师 | 给出可复现的验收证据 | 涉及行为变更、权限、认证、迁移 |
++
++`Reviewed-By` 的取值只有三种：`pending`（未审）、具体人名/角色、`user-approved`（用户明确批准）。**不允许**把 `pending` 当作通过。
++
++## 5. 必须停下、先给方案的情形
++
++命中任意一条时，**不要直接改**，先输出方案对比（影响面 / 风险 / 回滚方式）等用户拍板：
++
++1. 改动会让 `make architecture-check` 失败，或需要给它开新的 allowlist 例外；
++2. 模块边界变化：新增 `*-biz`、新增部署入口/微服务、调整 `bixi-common` 依赖方向；
++3. 要改已经执行过的 Flyway 迁移文件（只能新增 `V<n+1>` 前滚）；
++4. 触碰 `.env`、密钥、构建产物、本地数据卷、`docs/.chiwen.state.json`、`bixi-project-documents/sql/01_schema.sql`；
++5. 认证/授权模型、权限串语义、Token 生命周期变化；
++6. 删表、删列、批量改数据、重放 `DROP TABLE` 脚本；
++7. **无法在本地验证但会影响运行时行为**（模块图、扫描、路由、装配、迁移顺序），且当前环境缺依赖（无 JDK/Docker/DB）；
++8. 需求本身与既有架构约束冲突（例：把示例域拆成业务模块 → 触发 `biz-to-biz`）。
++
++第 7 条是硬约束：**"改完必须起容器才知道对不对"的改动，不允许在没有容器的环境里直接交付为已完成。**
++
++## 6. 如何标记"未验证"
++
++- 任何没跑过的验证，必须在改动包第 3 段与 `docs/evidence/.../README.md` 的「未执行项」里逐条列出，写明原因（环境缺什么）。
++- 允许写"静态核对：`bash -n` / `node --check` / `grep` 结果"，但**不能**替代编译或运行结论。
++- 反例：直接写"已通过测试"但没给命令与退出码 → 视为未验证。
++- 环境补齐后必须补跑，并在证据文档追加一段"补验"记录，而不是改写历史结论。
++
++## 7. 验证门槛（合并前）
++
++| 门槛 | 命令 | 说明 |
++| --- | --- | --- |
++| 防漂移 | `make guardrails` | 权限串 / 菜单页面 / 文档数字 / 功能台账 / acceptance 契约测试 |
++| 架构 | `make architecture-check` | 依赖方向、`biz-to-biz`、入口业务代码、API 实现、影子域位置 |
++| 编译与单测 | `make backend-cloud-ci`、`make backend-single-ci` | 无 JDK 环境时标记未执行 |
++| 前端 | `make frontend-ci` | 无 `node_modules` 时标记未执行 |
++| 运行级 | `make start-cloud-acceptance && make verify-cloud`、`make start-single-acceptance && make verify-single` | 行为变更的最终依据 |
++| 台账 | `node scripts/generate-feature-inventory.mjs --check` | 功能状态变化必须同步 |
++
++## 8. Review 清单（逐条勾）
++
++- [ ] 分支名符合 `ai/*` / `trae/*`，未直接改 `main`，未推送。
++- [ ] 三行 trailer 齐全，`Reviewed-By` 不是伪造的通过。
++- [ ] 四段改动包齐全，边界（不做什么）写清楚。
++- [ ] 新增/修改的权限串在 `V2__seed.sql` 或 `sql/dev/` 中存在，且 `@HasPermission` 与 `v-auth` 一致。
++- [ ] 写操作有 `@SysLog`，读/写都有 `@HasPermission`。
++- [ ] SQL 只新增 `V<n+1>`，未改已执行文件；表/索引/权限数字已同步到 `sql/README.md`、`sql/DATABASE.md`。
++- [ ] `cloud` 与 `single` 用的是同一套业务实现，没有在入口模块复制业务代码，没有 localhost Feign 回环。
++- [ ] 证据文档已写入 `docs/evidence/<scope>/README.md`，并在 `docs/control/EVIDENCE-INDEX.md` 补行。
++- [ ] 功能状态变化已反映到 `docs/control/FEATURE-INVENTORY.md`（跑生成器，不手改表格）。
++- [ ] 未执行项与剩余风险已写明，结论中没有"应该没问题"这类表述。
++
++## 9. 回滚
++
++| 情形 | 做法 |
++| --- | --- |
++| 单个 commit 有问题 | `git revert <sha>`，保留历史；不要 `reset --hard` 抹掉 |
++| 迁移已执行 | 不回滚迁移文件，新增 `V<n+1>` 修正；数据修复写成可重复执行的脚本 |
++| 配置/环境改坏 | 用备份快照恢复，并在证据文档记录恢复命令与验证结果 |
++| 门禁被绕过 | 回滚该 commit，并在本文件记录绕过原因，避免重复发生 |
++
++回滚本身也走同一套 trailer 与证据要求，`Evidence:` 指向记录回滚验证的那份 README。
++
++## 10. 紧急修复（P0）
++
++允许先修后补证据，但必须同时满足：
++
++1. 用户明确同意走紧急通道；
++2. diff 最小化，且不触碰 §5 的任何一条；
++3. 24 小时内补齐证据文档与索引行，`Reviewed-By` 才能从 `pending` 改为具体人；
++4. 在 `docs/control/README.md` 的风险表里留一行，直到补完证据再删。
++
++## 11. 与其它文档的关系
++
++| 文档 | 关系 |
++| --- | --- |
++| `AGENTS.md` | 定义"什么算做完"（DoD）与各模式命令；本文定义"谁批准、怎么留痕" |
++| `CONTRIBUTING.md` | 提交信息格式与代码规范；trailer 要求以本文为准 |
++| `docs/5_AI_DEVELOPMENT.md` | AI 任务模板；四段改动包与其中的模板一致 |
++| `docs/control/FEATURE-INVENTORY.md` | 改动影响功能状态时的事实来源 |
++| `docs/control/EVIDENCE-INDEX.md` | 证据归档位置与结论索引 |
++| `scripts/verify-architecture.sh`、`make guardrails` | 会被执行的约束；本文只引用，不重复定义规则 |
+diff --git a/docs/control/EVIDENCE-INDEX.md b/docs/control/EVIDENCE-INDEX.md
+new file mode 100644
+index 0000000..0c11ef1
+--- /dev/null
++++ b/docs/control/EVIDENCE-INDEX.md
+@@ -0,0 +1,74 @@
++# 证据索引（Evidence Index）
++
++> 用途：**任何"这个功能验证过吗"的问题，都应该能在这里找到唯一答案。**
++> 找不到，就是没有证据 —— 不要用"我印象里测过"回答。
++> 本索引人工维护（证据本身就是人工产物），新增证据时必须同时补这里的一行。
++
++## 1. 三类证据源
++
++| 目录 | 谁写的 | 格式要求 | 覆盖范围 |
++| --- | --- | --- | --- |
++| `docs/evidence/<YYYYMMDD>-<scope>/README.md` | S0–S4 / P1 这类工程切片 | 基线、命令与退出码、通过项、未执行项、已知限制（见 `docs/evidence/README.md`） | 结构、SQL、门禁、安全、示例域 |
++| `test-evidence/<YYYYMMDD>-<scope>/` | 历史维护与一次性清洗 | 同上，允许附带 `*.txt`/`*.json` 原始摘录 | 环境清理、本机预验证、历史维护 |
++| `docs/workflow/EVIDENCE-*.md`、`docs/security/*.md` | 工作流 / 安全连续性开发 | 自带"结论""未完成/限制"段 | 流程引擎、可靠投递、认证授权 |
++
++审计与提案不是证据：`docs/audits/**`、`docs/plans/**` 只说明"问题是什么、打算怎么做"，结论不能替代验证。
++
++## 2. 按功能域索引
++
++| 功能域 | 证据 | 日期 | 结论 | 未完成 / 不能证明什么 |
++| --- | --- | --- | --- | --- |
++| 工程结构 / 文档 | [S1 文档迁根](../evidence/20261228-s1-docs/README.md)、[S1b SQL 迁根](../evidence/20261228-s1b-sql-root/README.md)、[S0 清洗](../../test-evidence/s0-cleanup-20261228/README.md) | 2026-12-28 | 文档与 SQL 统一到根 `docs/`、`sql/`，旧树移除 | 未做运行级验证；S0 只做删除与路径修复 |
++| 掌控机制 | [control](../evidence/20261228-control/README.md) | 2026-12-28 | 功能台账、证据索引、变更政策落地；台账 `--check` 接入 `make guardrails` | 未跑 `make`/`mvn`/`docker`；25 个功能仍待验收；证据索引仍靠人工维护 |
++| 数据库演进 | [S2 Flyway](../evidence/20261228-s2-flyway/README.md) | 2026-12-28 | Flyway 接管 `V1–V4`，cloud 由 upms 执行、single 由 single 执行 | 未在真实 MySQL 重放；已执行过旧基线的库需重建 |
++| 防漂移门禁 | [S3 guardrails](../evidence/20261228-s3-guardrails/README.md) | 2026-12-28 | 权限 / 菜单页面 / 文档数字三条脚本化检查，修掉 6 条无页面菜单与 2 个无法授权的权限串 | 目录行自身 `path` 不校验；多余权限只提示不失败 |
++| 安全（认证 / 审计 / 限流） | [P1 security](../evidence/20261228-p1-security/README.md)、[security/PROGRESS](../security/PROGRESS.md)、[浏览器密钥边界](../security/BROWSER_AUTH_SECRET_2026-10-14.md) | 2026-09-21 ~ 2026-12-28 | 登录/令牌/权限双模黑盒收口；删除日志、改密、锁定、解锁补 `@SysLog`；匿名短信增加 IP 与全局维度限流 | 未跑 Java 与容器；短信供应商侧送达未验证；Seata 未接入 |
++| 验收机制 | [P1 acceptance](../evidence/20261228-p1-acceptance/README.md) | 2026-12-28 | 影子域改为 `@ConditionalOnProperty` 默认关闭，种子移 `sql/dev/`，生产 404 | 未在真实容器验证 404；acceptance 套件需显式开 flag |
++| 示例业务 / 结构 | [S4 结构](../evidence/20261228-s4-structure/README.md)（审计 [S4 demo 迁出](../audits/2026-12-28-s4-demo-extraction.md) 仅作背景，非证据） | 2026-12-28 | demo 迁出被 `biz-to-biz` 与 cloud 装配约束否决；common 模块保留/合并结论成型 | demo 未迁出；seata 仍为"能力就绪"未接入 |
++| 工作流 | [阶段一](../workflow/EVIDENCE-STAGE1.md)、[1A](../workflow/EVIDENCE-1A.md)/[1B](../workflow/EVIDENCE-1B.md)/[1C](../workflow/EVIDENCE-1C.md)、[2A](../workflow/EVIDENCE-2A.md)–[2G](../workflow/EVIDENCE-2G.md)、[3A](../workflow/EVIDENCE-3A.md)/[3B](../workflow/EVIDENCE-3B.md)、[4F](../workflow/EVIDENCE-4F.md)、[Phase2 迁移](../workflow/EVIDENCE-PHASE2-MIGRATION-20260927.md) | 2026-09-21 ~ 2026-09-28 | 基础审批闭环、幂等、Outbox/Inbox、双 owner 恢复、双副本锁定与接管均有过实测 | 阶段二可靠协作、生产级恢复、数据库高可用、跨地域容灾均**未**完成；各文档均声明不代表整体完成 |
++| 通知投递 | [通知投递闭环](../workflow/EVIDENCE-NOTICE-DELIVERY.md) | 2026-09-26 | 收件人级投递状态、管理重试、provider-neutral HTTP 通道 | 第三方送达回执、SBA 监控、完整运行态未验证 |
++| Quartz / AI / 租户 | [C 黑盒](../workflow/EVIDENCE-C-BLACKBOX.md)、[云租户隔离 JSON](../workflow/EVIDENCE-CLOUD-TENANT-ISOLATION-20260927.json) | 2026-09-27 | single 与 cloud 栈的 HTTP 黑盒；云 AI 用本地确定性 provider | 真实 DashScope 未验证；AI/RAG 关闭态另有单独限制 |
++| 环境维护 | [维护记录](../../test-evidence/maintenance-20261111/README.md)（含 `runtime-path-followup`）、[历史预验证](../../test-evidence/verify-20261111/README.md) | 2026-11-11 | `.idea` 与 Nginx 个人路径修复；本机预验证 | `verify-20261111` 明确不能作为当前维护提交或发行的 PASS |
++
++## 3. 全量清单（按时间倒序）
++
++| 日期 | 路径 | 来源 | 结论一句话 |
++| --- | --- | --- | --- |
++| 2026-12-28 | `docs/evidence/20261228-control/` | `ai/control` | 掌控机制落地：台账 + 索引 + 变更政策 + 过期拦截 |
++| 2026-12-28 | `docs/evidence/20261228-s4-structure/` | `ai/s4-structure` | demo 不迁出，给方案与 common 提案 |
++| 2026-12-28 | `docs/evidence/20261228-p1-acceptance/` | `ai/p1-acceptance` | 影子域默认关闭，验收能力保留 |
++| 2026-12-28 | `docs/evidence/20261228-p1-security/` | `ai/p1-security` | 审计日志补口 + 短信双维度限流 + 架构门禁扩展 |
++| 2026-12-28 | `docs/evidence/20261228-s3-guardrails/` | `ai/s3-guardrails` | 三条防漂移脚本落地并修掉现有违规 |
++| 2026-12-28 | `docs/evidence/20261228-s2-flyway/` | `ai/s2-flyway` | Flyway 成为唯一迁移入口 |
++| 2026-12-28 | `docs/evidence/20261228-s1b-sql-root/` | `ai/s1b-sql-root` | SQL 上提到根 `sql/` |
++| 2026-12-28 | `docs/evidence/20261228-s1-docs/` | `ai/s1-docs` | 文档统一到根 `docs/` |
++| 2026-12-28 | `test-evidence/s0-cleanup-20261228/` | `ai/s0-cleanup` | 清理死文件与路径 |
++| 2026-10-14 | `docs/security/BROWSER_AUTH_SECRET_2026-10-14.md` | `codex/browser-auth-secret` | 浏览器密钥边界冻结 |
++| 2026-09-28 | `docs/workflow/EVIDENCE-2G.md` | workflow | owner 进程重启与隔离运行矩阵 |
++| 2026-09-27 | `docs/workflow/EVIDENCE-C-BLACKBOX.md`、`EVIDENCE-PHASE2-MIGRATION-20260927.md` | workflow | Quartz/通知/AI 黑盒、Phase 2 迁移实测 |
++| 2026-09-26 | `docs/workflow/EVIDENCE-NOTICE-DELIVERY.md` | workflow | 通知收件人投递闭环 |
++| 2026-09-25 | `docs/workflow/EVIDENCE-4F.md` | workflow | 表单、BPMN 与双模复核 |
++| 2026-09-24 | `docs/workflow/EVIDENCE-2F.md` | workflow | 双 owner 恢复与审计入口 |
++| 2026-09-22 | `docs/workflow/EVIDENCE-2E.md`、`EVIDENCE-3A.md`、`EVIDENCE-3B.md`、`EVIDENCE-2C.md` | workflow | 补偿切片、锁 owner、双副本接管 |
++| 2026-09-22 | `docs/security/PROGRESS.md` | security | 第一阶段安全双模黑盒收口 |
++| 2026-09-21 | `docs/workflow/EVIDENCE-STAGE1.md`、`EVIDENCE-1A/1B/1C.md`、`EVIDENCE-2A/2B.md` | workflow | 阶段一审批闭环、幂等与投递原语 |
++| 2026-11-11 | `test-evidence/maintenance-20261111/`、`test-evidence/verify-20261111/` | 维护 | 环境修复；后者不可作为当前 PASS |
++| — | `docs/audits/completion-report.md`、`docs/audits/database-contract-audit.md` | 审计 | 历史完成度与数据库契约问题（**非证据**） |
++
++## 4. 证据缺口（来自台账的 `待验收`）
++
++`docs/control/FEATURE-INVENTORY.md` §2 里状态为 `待验收` 的功能，含义是"有页面、有后端、有测试引用，但没有证据文档提到它"。当前缺口集中在：
++
++- 权限管理域的菜单 / 部门 / 岗位 / 文件管理；
++- 开发平台域全部 6 个功能（代码生成、数据源、模板、模板分组、字段、生成页面）；
++- 工作流域的表单管理与表单设计器/版本。
++
++补证据的方式固定：跑一次真实链路（`make start-cloud-acceptance && make verify-cloud`，或针对单功能的 HTTP 用例），把命令、退出码、结论写进新的 `docs/evidence/<YYYYMMDD>-<scope>/README.md`，然后回到本文件补一行。
++
++## 5. 维护规则
++
++1. **先有证据文档，再有索引行**：不允许只写索引不写文档。
++2. **结论必须可证伪**："已通过"不算结论，要写清跑的是什么、退出码是什么、哪些没跑。
++3. **日期用文档自身的冻结日期**，不用提交日期。
++4. **历史证据不重写**：`test-evidence/verify-20261111` 这类已声明"不能作为当前 PASS"的文档保持原样，只在索引里标注限制。
++5. **与台账联动**：功能状态从 `待验收` 提升到 `可用` 时，必须同时更新 `FEATURE-INVENTORY.md`（跑生成器）与本文件。
+diff --git a/docs/control/FEATURE-INVENTORY.md b/docs/control/FEATURE-INVENTORY.md
+new file mode 100644
+index 0000000..154ab7d
+--- /dev/null
++++ b/docs/control/FEATURE-INVENTORY.md
+@@ -0,0 +1,103 @@
++# 功能台账（Feature Inventory）
++
++> 这份台账回答一个问题：**项目里"有菜单、有页面、有接口"的功能，各自到底做到了哪一步。**
++> 表 2.1 / 2.2 由 `scripts/generate-feature-inventory.mjs` 从代码与种子生成；`make guardrails` 用 `--check` 拦截过期台账。
++
++## 1. 口径
++
++| 项 | 规则 |
++| --- | --- |
++| 功能来源 | `sql/migrations/V2__seed.sql` 的有效菜单行（`del_flag='0'`）。顶层菜单 = 功能域，带 `path` 且没有带 path 的有效子行 = 一个功能 |
++| 前端页面 | 菜单 `path` 落到 `bixi-ui/src/views/<path>.vue`（或 `.tsx`），或命中 `bixi-ui/src/router/**` 的静态路由 |
++| 后端接口 | ① 页面 import 的 `bixi-ui/src/api/**` 里的 `url:` 路径（剥掉 `/admin`、`/gen`、`/job` 网关前缀）→ 匹配 `*Controller` 的类级/方法级映射；② 兜底：菜单路径前缀匹配 Controller 类级 `@RequestMapping`。两者都失败时显示 `—` |
++| 测试 | 后端 `src/test/java`、`scripts/*test*`/`acceptance*`/`*contract*`、`bixi-ui/tests/*`。命中方式：Controller 名（词边界）、接口端点、页面请求路径、菜单入口 |
++| 证据 | `docs/evidence/**`、`test-evidence/**`、`docs/workflow/EVIDENCE-*.md`、`docs/security/**`；命中方式：页面请求路径或菜单入口（不用内部类名，避免"同一个模块里提过"就算证据）。**审计与提案不算证据**：`docs/audits/**`、`docs/plans/**` 说明问题与打算，不构成验证记录 |
++| 不计入 | `com.lotus.bixi.acceptance` 影子域（dev-only）、无菜单入口的内部端点（如 `/internal/**`）、纯后台能力 |
++
++**状态判定**（严格按顺序，第一个命中即定级）：
++
++| 状态 | 条件 | 含义 |
++| --- | --- | --- |
++| `缺失` | 没有页面，或没有匹配到后端接口 | 菜单点了没有闭环 |
++| `半成品` | 页面与后端齐，但没有任何测试引用 | 代码写了，没人验证过 |
++| `待验收` | 有测试，但没有证据文档提到这条入口 | 有自动化或被人工测过，但缺"跑过什么、结论是什么"的记录 |
++| `可用` | 页面、后端、测试、证据四者齐 | 有闭环且有可追溯证据 |
++
++「测试」「证据」两列是**引用面**，不是覆盖率证明：命中即列出，最多 2 条 + 计数。真正的覆盖结论只能从对应测试与证据文档里读。
++
++## 2. 功能台账（自动生成）
++
++<!-- BEGIN GENERATED: feature-inventory -->
++<!-- 由 scripts/generate-feature-inventory.mjs 生成，勿手改；口径见本文 §1。 -->
++
++**汇总**：35 个带页面功能、7 个功能域；可用 10、待验收 25、半成品 0、缺失 0。
++
++### 2.1 功能域汇总
++
++| 功能域 | 带页面功能 | 按钮权限 | 可用 | 待验收 | 半成品 | 缺失 |
++| --- | --- | --- | --- | --- | --- | --- |
++| 权限管理（`/admin`） | 5 | 28 | 1 | 4 | 0 | 0 |
++| 系统管理（`/system`） | 8 | 36 | 1 | 7 | 0 | 0 |
++| 系统监控（`/daemon`） | 1 | 1 | 0 | 1 | 0 | 0 |
++| 示例业务（`/demo`） | 2 | 10 | 2 | 0 | 0 | 0 |
++| 开发平台（`/gen`） | 6 | 29 | 0 | 6 | 0 | 0 |
++| 工作流（`/workflow`） | 9 | 13 | 2 | 7 | 0 | 0 |
++| AI服务（`/ai`） | 4 | 14 | 4 | 0 | 0 | 0 |
++
++### 2.2 功能明细
++
++| 功能 | 菜单 ID | 入口 | 后端 Controller | 前端页面 | 测试 | 证据 | 状态 |
++| --- | --- | --- | --- | --- | --- | --- | --- |
++| 用户管理 | 1100 | `/admin/user/index` | SysUserController<br>SysDeptController +1 | `src/views/admin/user/index.vue` | SysLogAuditAnnotationTest.java<br>UpmsImportAuditTest.java +12 | workflow/EVIDENCE-C-BLACKBOX.md | 可用 |
++| 菜单管理 | 1200 | `/admin/menu/index` | SysMenuController | `src/views/admin/menu/index.vue` | UpmsManagementPermissionTest.java<br>acceptance-negative.mjs +3 | — | 待验收 |
++| 角色管理 | 1300 | `/admin/role/index` | SysRoleController<br>SysMenuController | `src/views/admin/role/index.vue` | UpmsImportAuditTest.java<br>UpmsManagementPermissionTest.java +2 | — | 待验收 |
++| 部门管理 | 1400 | `/admin/dept/index` | SysDeptController | `src/views/admin/dept/index.vue` | UpmsImportAuditTest.java<br>UpmsManagementPermissionTest.java +1 | — | 待验收 |
++| 岗位管理 | 1600 | `/admin/post/index` | SysPostController | `src/views/admin/post/index.vue` | UpmsRequestValidationContractTest.java | — | 待验收 |
++| 操作日志 | 2100 | `/admin/log/index` | SysLogController | `src/views/admin/log/index.vue` | SysLogAuditAnnotationTest.java<br>UpmsManagementPermissionTest.java +4 | — | 待验收 |
++| 字典管理 | 2200 | `/admin/dict/index` | SysDictController | `src/views/admin/dict/index.vue` | AcceptanceServiceBehaviorTest.java<br>LegacyDictPermissionTest.java +7 | — | 待验收 |
++| 参数管理 | 2210 | `/admin/param/index` | SysPublicParamController | `src/views/admin/param/index.vue` | AcceptanceServiceBehaviorTest.java<br>LegacyPublicParamControllerTest.java +3 | — | 待验收 |
++| 代码生成 | 2300 | `/gen/table/index` | GenDatasourceConfigController<br>GenTableController +2 | `src/views/gen/table/index.vue` | GeneratorEnabledAssemblyTest.java<br>GeneratorControllerSecurityTest.java +19 | — | 待验收 |
++| 终端管理 | 2400 | `/admin/client/index` | SysClientController | `src/views/admin/client/index.vue` | SysClientManagedBrowserTest.java<br>SysClientSecretResponseTest.java +5 | — | 待验收 |
++| 令牌管理 | 2600 | `/admin/token/index` | SysTokenController | `src/views/admin/token/index.vue` | UpmsManagementPermissionTest.java<br>browser-auth.test.mjs +16 | — | 待验收 |
++| 任务管理 | 2800 | `/job/job-manage/index` | SysJobController | `src/views/job/job-manage/index.vue` | SysJobControllerFilterTest.java<br>SysJobControllerMutationTest.java +5 | — | 待验收 |
++| 文件管理 | 2906 | `/admin/file/index` | SysFileController | `src/views/admin/file/index.vue` | SysFileControllerSecurityTest.java<br>frontend-fixes.test.mjs | — | 待验收 |
++| 缓存监控 | 4002 | `/ext/cache` | SysSystemInfoController | `src/views/ext/cache.vue` | UpmsManagementPermissionTest.java<br>security-acceptance.mjs | — | 待验收 |
++| 示例任务 | 5001 | `/demo/task/index` | DemoTaskController | `src/views/demo/task/index.vue` | DemoTaskControllerTest.java<br>AiMenuVisibilityTest.java +6 | evidence/20261228-control/README.md | 可用 |
++| 请假申请 | 5010 | `/demo/leave/index` | LeaveRequestController | `src/views/demo/leave/index.vue` | LeaveRequestIntegrationTest.java<br>LeaveRecoveryControllerTest.java +4 | evidence/20261228-control/README.md<br>evidence/20261228-s3-guardrails/README.md +1 | 可用 |
++| 我的待办 | 6001 | `/workflow/task/todo` | TaskController | `src/views/workflow/task/todo.vue` | WorkflowMenuVisibilityTest.java<br>WorkflowRemoteContractTest.java +5 | — | 待验收 |
++| 我的已办 | 6002 | `/workflow/task/done` | TaskController | `src/views/workflow/task/done.vue` | WorkflowMenuVisibilityTest.java<br>WorkflowRemoteContractTest.java +5 | — | 待验收 |
++| 我发起的流程 | 6003 | `/workflow/process/instance` | ProcessInstanceController<br>WorkflowCommandController | `src/views/workflow/process/instance.vue` | ProcessInstanceControllerTest.java<br>WorkflowRemoteContractTest.java +4 | — | 待验收 |
++| 流程定义 | 6004 | `/workflow/definition/index` | ProcessDefinitionController | `src/views/workflow/definition/index.vue` | WorkflowApprovalIntegrationTest.java<br>acceptance.mjs +2 | workflow/EVIDENCE-3B.md | 可用 |
++| 可靠投递 | 6005 | `/workflow/recovery/index` | WorkflowRecoveryController | `src/views/workflow/recovery/index.vue` | WorkflowRecoveryControllerTest.java<br>test-workflow-ui.mjs | workflow/EVIDENCE-3A.md | 可用 |
++| 表单管理 | 6006 | `/workflow/form/index` | FormController<br>FormVersionController +1 | `src/views/workflow/form/index.vue` | WorkflowApprovalIntegrationTest.java<br>acceptance.mjs +1 | — | 待验收 |
++| 表单设计器 | 6007 | `/workflow/form/designer` | FormController<br>FormVersionController +1 | `src/views/workflow/form/designer.vue` | WorkflowApprovalIntegrationTest.java<br>acceptance.mjs +1 | — | 待验收 |
++| 表单版本 | 6008 | `/workflow/form/version` | FormController<br>FormVersionController +1 | `src/views/workflow/form/version.vue` | WorkflowApprovalIntegrationTest.java<br>acceptance.mjs +1 | — | 待验收 |
++| 字段权限 | 6009 | `/workflow/form/permission` | FormController<br>SysRoleController +4 | `src/views/workflow/form/permission.vue` | UpmsImportAuditTest.java<br>UpmsManagementPermissionTest.java +5 | — | 待验收 |
++| AI对话 | 7001 | `/ai/chat/index` | AiSessionController<br>AiController | `src/views/ai/chat/index.vue` | AiConditionalConfigurationTest.java<br>AiControllerSecurityContractTest.java +4 | evidence/20261228-s3-guardrails/README.md<br>workflow/EVIDENCE-C-BLACKBOX.md | 可用 |
++| AI知识库 | 7002 | `/ai/knowledge/index` | AiController<br>AiSessionController | `src/views/ai/knowledge/index.vue` | AiConditionalConfigurationTest.java<br>AiControllerSecurityContractTest.java +4 | evidence/20261228-s3-guardrails/README.md<br>workflow/EVIDENCE-C-BLACKBOX.md | 可用 |
++| AI文档 | 7003 | `/ai/document/index` | AiController<br>AiSessionController | `src/views/ai/document/index.vue` | AiConditionalConfigurationTest.java<br>AiControllerSecurityContractTest.java +4 | evidence/20261228-s3-guardrails/README.md<br>workflow/EVIDENCE-C-BLACKBOX.md | 可用 |
++| AI配置 | 7004 | `/ai/config/index` | AiSessionController<br>AiController | `src/views/ai/config/index.vue` | AiConditionalConfigurationTest.java<br>AiControllerSecurityContractTest.java +4 | evidence/20261228-s3-guardrails/README.md<br>workflow/EVIDENCE-C-BLACKBOX.md | 可用 |
++| 数据源管理 | 9005 | `/gen/datasource/index` | GenDatasourceConfigController | `src/views/gen/datasource/index.vue` | GeneratorEnabledAssemblyTest.java<br>GeneratorManagementSecurityTest.java | — | 待验收 |
++| 生成页面 | 9007 | `/gen/gener/index` | GeneratorController<br>GenTableController +1 | `src/views/gen/gener/index.vue` | GeneratorEnabledAssemblyTest.java<br>GeneratorControllerSecurityTest.java +18 | — | 待验收 |
++| 模板管理 | 9051 | `/gen/template/index` | GenTemplateController | `src/views/gen/template/index.vue` | GenTemplateControllerSecurityTest.java<br>GenTemplateServiceImplTest.java +8 | — | 待验收 |
++| 模板分组 | 9059 | `/gen/group/index` | GenGroupController | `src/views/gen/group/index.vue` | GeneratorEnabledAssemblyTest.java<br>GeneratorManagementSecurityTest.java | — | 待验收 |
++| 字段管理 | 9065 | `/gen/field-type/index` | GenFieldTypeController | `src/views/gen/field-type/index.vue` | GeneratorEnabledAssemblyTest.java<br>GeneratorManagementSecurityTest.java | — | 待验收 |
++| 通知管理 | 2003471392852377602 | `/admin/notice/index` | SysNoticeController | `src/views/admin/notice/index.vue` | NoticeDeliveryReconciliationControllerTest.java<br>SysFileControllerSecurityTest.java +10 | evidence/20261228-s3-guardrails/README.md<br>workflow/EVIDENCE-C-BLACKBOX.md | 可用 |
++
++<!-- END GENERATED: feature-inventory -->
++
++## 3. 能力就绪模块（不在台账内）
++
++有些模块是"能力已就绪、默认不接入产品"，它们没有菜单入口，因此不进入 §2 的台账，但必须在这里登记，否则会被误认为遗漏或死代码。
++
++| 模块 | 当前状态 | 默认行为 | 就绪标准（满足才可接入产品） | 维护文档 |
++| --- | --- | --- | --- | --- |
++| `bixi-common-seata` | 能力就绪，未接入 | 没有任何应用依赖该 jar（等价于默认关闭）；`seata-config.yml` 只在模块进入类路径时生效 | ① 在 `bixi-common-bom` 登记版本；② 接入前把 `seata.enabled` 改为 `false` 并给 `SeataAutoConfiguration` 加 `@ConditionalOnProperty` 开关；③ 用当前 Spring Boot 3.4 / Spring Cloud 2024 验证 Seata 客户端可用；④ 至少一个跨服务事务用例在 cloud 双服务 + TC 环境下通过并留证据 | [common 模块合并提案 §2](../plans/2026-12-28-common-module-consolidation.md) |
++
++## 4. 怎么用
++
++1. **接手一个功能域**：先看 §2.1 找域，再看 §2.2 该域下的功能状态。`缺失`/`半成品` 是需要立刻处理的风险；`待验收` 是"能跑但没人留下证据"，优先补证据而不是重写。
++2. **改完功能**：运行 `node scripts/generate-feature-inventory.mjs`，`git diff` 里必须能看到该功能的列变化或状态变化。忘记更新时 `make guardrails` 会失败并给出首个差异行。
++3. **提状态**：`待验收 → 可用` 的唯一路径是补一份 `docs/evidence/<YYYYMMDD>-<scope>/README.md`，并在里面写清命令、退出码与结论（模板见 `docs/evidence/README.md`）。
++4. **登记新模块**：能力就绪但未接入的模块，按 §3 的格式补一行；不要在 §2 里手工造行（会被生成器覆盖）。
++5. **与变更流程的关系**：任何把功能从 `缺失/半成品` 推到 `可用` 的改动，按 [CHANGE-POLICY](CHANGE-POLICY.md) 提交，并在改动包的"验证证据"一段引用更新后的台账行。
+diff --git a/docs/control/README.md b/docs/control/README.md
+new file mode 100644
+index 0000000..fbaf9ef
+--- /dev/null
++++ b/docs/control/README.md
+@@ -0,0 +1,87 @@
++# 掌控机制（Control）
++
++> 这套东西解决一个具体问题：**项目里 AI 生成的功能太多，没人能说清"哪些能用、凭什么说能用、谁批准改的"。**
++> 三个文档 + 一个生成器 + 一条门禁，把这个问题变成可以每天用 30 秒检查的状态。
++
++## 1. 组成
++
++| 文件 | 回答什么问题 | 谁维护 |
++| --- | --- | --- |
++| [FEATURE-INVENTORY.md](FEATURE-INVENTORY.md) | 有哪些功能？每个功能做到哪一步（可用/待验收/半成品/缺失）？ | 表格由 `scripts/generate-feature-inventory.mjs` 生成，其余人工 |
++| [EVIDENCE-INDEX.md](EVIDENCE-INDEX.md) | 这个功能验证过吗？证据在哪？没验证的部分是什么？ | 人工，新增证据必须补行 |
++| [CHANGE-POLICY.md](CHANGE-POLICY.md) | 改动怎么走？谁批准？什么情况必须先停？没验证怎么标？ | 人工，规则变更需用户确认 |
++| `scripts/generate-feature-inventory.mjs` | 从 V2 菜单、Controller、views、tests、evidence 生成台账；`--check` 供门禁使用 | 代码 |
++| `make guardrails` | 台账过期直接失败（连同权限/菜单/文档数字/acceptance 契约） | Makefile |
++
++设计原则：**能用脚本算的绝不手写**。台账里每一行都来自仓库现状，所以"文档说做了、代码里没有"这种漂移会在 `make guardrails` 时暴露。
++
++## 2. 当前状态（2026-12-28）
++
++| 指标 | 数值 | 来源 |
++| --- | --- | --- |
++| 有菜单入口的功能 | 35 个，分布在 7 个功能域 | `FEATURE-INVENTORY.md` §2.1 |
++| 状态：可用 | 10 个 | 同上 |
++| 状态：待验收 | 25 个 | 同上 |
++| 状态：半成品 / 缺失 | 0 / 0 | 同上 |
++| 证据文档 | 8 个工程切片 + 3 个历史目录 + 3 份审计（非证据）+ 14 份工作流证据 + 3 份安全文档 | `EVIDENCE-INDEX.md` §3 |
++| 能力就绪但未接入的模块 | 1 个（`bixi-common-seata`） | `FEATURE-INVENTORY.md` §3 |
++
++**一句话结论**：没有"点了没反应"的菜单，但有 **25 个功能拿不出验收证据**——它们有页面、有接口、有测试引用，缺的是"跑过、结论是什么"的记录。这是当前最大的掌控缺口，不是功能缺口。
++
++## 3. 已知风险（按严重度）
++
++| # | 风险 | 证据 | 影响 |
++| --- | --- | --- | --- |
++| 1 | 25/35 功能处于 `待验收`，没有可追溯的验收记录 | `FEATURE-INVENTORY.md` §2.2 | 出问题时无法判断"是回归还是本来就没通" |
++| 2 | 当前环境无 JDK / Maven / Docker / MySQL，所有 Java、SQL、装配类改动只能静态核对 | 各 `docs/evidence/*/README.md` 的「未执行项」 | `make verify-cloud`/`verify-single` 长期未跑，双模结论停留在 S0–S3 之前 |
++| 3 | `bixi-ui/node_modules` 缺失，4 个前端测试在基线即失败 | `docs/evidence/20261228-s3-guardrails/README.md` §5 | 前端回归无自动化兜底 |
++| 4 | 工作流阶段二（可靠协作、生产级恢复、DB 高可用、容灾）未完成 | `docs/workflow/EVIDENCE-2C/2E/2F/2G` 的「未完成」段 | 不能对外宣称"工作流可用于生产" |
++| 5 | `bixi-common-seata` 是能力就绪模块，但 `seata.enabled: true` 且自动配置无条件 | `FEATURE-INVENTORY.md` §3 | 一旦有人直接引入该 jar，会在无 TC 环境下失败 |
++| 6 | `demo/leave` 与 UPMS owner 强耦合，示例域无法拆出 | `docs/audits/2026-12-28-s4-demo-extraction.md` | 示例代码随产品模块发布；未来拆分需先解耦 |
++| 7 | 历史证据 `test-evidence/verify-20261111` 不能作为当前 PASS | 该文档自述 | 引用历史结论会得出错误判断 |
++
++## 4. 下一步（建议顺序）
++
++| 优先级 | 动作 | 完成标准 |
++| --- | --- | --- |
++| P0 | 补 `待验收` 功能证据，先从能脚本化的开始：开发平台 6 个（代码生成/数据源/模板/模板分组/字段/生成页面）、工作流表单 3 个（表单管理/设计器/版本）、权限管理 4 个（菜单/部门/岗位/文件） | 每条有 `docs/evidence/<scope>/README.md` + 索引行，台账状态变为 `可用` |
++| P0 | 恢复运行环境（JDK 17 + Docker + MySQL/Redis），把 S1–S4、P1 的「未执行项」一次性补验 | `make verify-cloud` 与 `make verify-single` 各有一份新证据 |
++| P1 | 按 `FEATURE-INVENTORY.md` §3 的就绪清单处理 Seata（用户已决定保留，不删除） | 开关默认关闭 + BOM 登记 + 一份"何时可接入"的结论 |
++| P2 | 前端依赖恢复，修掉 4 个基线失败测试，接进 `make frontend-ci` | `make frontend-ci` 全绿 |
++| P3 | `demo/leave` 与 `demo` 语义分离，为将来拆分铺路 | 拆分评估文档里的前置条件全部满足 |
++
++## 5. 怎么用
++
++**接手一个功能域**（新人 / 新任务）：
++
++1. 打开 `FEATURE-INVENTORY.md` §2.1，找到对应域；
++2. 看 §2.2 里该域功能的状态列：`待验收` 表示能跑但没证据，`半成品`/`缺失` 表示有断点；
++3. 打开 `EVIDENCE-INDEX.md` §2 找该域的既有证据与"不能证明什么"。
++
++**改完一个功能**：
++
++```bash
++node scripts/generate-feature-inventory.mjs      # 更新台账
++node scripts/generate-feature-inventory.mjs --check  # 确认没有遗漏
++make guardrails                                  # 一条命令跑完所有静态门禁
++```
++
++`git diff` 里如果看到台账行变化，说明改动被正确识别；如果改了功能但台账没变，通常意味着新增的接口没被页面引用、或新页面没有菜单入口——都值得复核。
++
++**评审一次改动**：直接对照 `CHANGE-POLICY.md` §8 的清单，10 条里任何一条打不上勾就不能合并。
++
++## 6. 维护责任与频率
++
++| 频率 | 动作 | 负责人 |
++| --- | --- | --- |
++| 每次改动 | 跑生成器 + `make guardrails`；台账/索引有变化就一起提交 | 改动发起人 |
++| 每次验收 | 写 `docs/evidence/<scope>/README.md` 并补索引行 | 测试验收工程师 |
++| 每周 | 扫一遍 `待验收` 列表，挑 1–2 个补证据 | 仓库 owner |
++| 每月 | 复核 §3 风险表：已消除的删掉，新出现的加上 | 架构审计师 |
++
++## 7. 边界（这套机制不做什么）
++
++- 不替代 `AGENTS.md` 的 DoD 与命令，只做汇总与索引；
++- 不保证"台账里 `可用` 就真的没问题"——`可用` 只说明有页面、有接口、有测试引用、有证据文档；结论强度取决于证据文档本身；
++- 不做运行时监控、不做覆盖率统计、不做性能基线；
++- 不自动修改业务代码：生成器只写 `docs/control/FEATURE-INVENTORY.md` 的两个标记之间。
+diff --git a/docs/evidence/20261228-control/README.md b/docs/evidence/20261228-control/README.md
+new file mode 100644
+index 0000000..e504ee3
+--- /dev/null
++++ b/docs/evidence/20261228-control/README.md
+@@ -0,0 +1,109 @@
++# 掌控机制 — 功能台账 / 证据索引 / 变更政策
++
++## 1. 基线
++
++- 分支：`ai/control`（从 `ai/s4-structure` 的 `89c7750` 切出）
++- 工作树：开始前干净
++- 范围：新增 `docs/control/` 三个机制文档 + `scripts/generate-feature-inventory.mjs`（含 `--check` 门禁）；修正 `bixi-common-seata` 的处置结论（保留为能力就绪模块，不删）
++- 明确不做：不改业务代码、不改 SQL、不改前端；不删除任何模块；不合并 common 模块
++
++## 2. 交付物
++
++| 文件 | 内容 |
++| --- | --- |
++| `docs/control/FEATURE-INVENTORY.md` | 功能台账：§1 口径、§2 自动生成的两张表（7 域 + 35 功能）、§3 能力就绪模块（seata 登记）、§4 使用方式 |
++| `docs/control/EVIDENCE-INDEX.md` | 证据索引：三类证据源、按 10 个功能域的索引、全量清单（时间倒序）、证据缺口、维护规则 |
++| `docs/control/CHANGE-POLICY.md` | 变更政策：分支/trailer、四段改动包、审批角色、8 条"必须停下"、未验证标记、7 项合并门槛、10 条 review 清单、回滚、P0 通道 |
++| `docs/control/README.md` | 机制总览：组成、当前状态、7 条已知风险、下一步优先级、三种使用场景、维护频率、边界 |
++| `scripts/generate-feature-inventory.mjs` | 零依赖生成器：`node ...` 重写台账，`--check` 比对磁盘内容（过期退出 1） |
++| `Makefile`、`.gitlab-ci.yml` | 把 `--check` 接进 `make guardrails` 与 CI 的 `guardrails` job |
++| `docs/plans/2026-12-28-common-module-consolidation.md` | §2 改写为「保留为能力就绪模块，默认关闭」+ 4 条就绪条件；§5 执行顺序同步 |
++| `docs/1_ARCHITECTURE.md` | 分层图与职责表标注 seata「能力就绪」并指向台账 §3 |
++| `AGENTS.md` | Start Here 增加一条：改代码前读变更政策 |
++| `docs/README.md` | 目录表增加 `control/` |
++| `docs/audits/2026-12-28-s4-demo-extraction.md`、`docs/evidence/20261228-s4-structure/README.md` | seata 结论同步，避免与本轮决策矛盾 |
++
++## 3. 生成器口径（决定台账可信度的地方）
++
++| 环节 | 规则 | 为什么这样定 |
++| --- | --- | --- |
++| 功能来源 | `V2__seed.sql` 有效菜单，顶层菜单=功能域，带 `path` 的叶子=功能 | 菜单是产品视角唯一权威入口，且已有 `check-menu-pages` 兜底 |
++| 后端匹配 | 页面 → import 的 `api/**` → `url:` 路径（剥 `/admin`、`/gen`、`/job`）→ Controller 端点；失败再用菜单路径前缀匹配类级 `@RequestMapping` | 纯路径猜测会把 `/demo/task` 与 `/workflow/task` 搞混；走前端真实请求最可靠 |
++| 模板字符串 | 支持 `url: \`${base}/page\``（`base` 为文件内字符串常量） | `api/demo/leave.ts` 这类写法否则完全匹配不到 |
++| 测试命中 | Controller 名按**词边界**匹配 + 端点 + 页面请求路径 + 菜单入口 | 早期版本 `TaskController` 会命中 `DemoTaskControllerTest`，造成假阳性 |
++| 证据命中 | 只用对外请求路径与菜单入口，**不用内部类名** | 否则"同一个模块里提过"就算证据，`可用` 会虚高 |
++| 状态 | 缺失 / 半成品 / 待验收 / 可用 四档，见文档 §1 | 把"能跑但没记录"与"没做完"分开 |
++
++## 4. 本轮实测值
++
++| 指标 | 数值 |
++| --- | --- |
++| 带页面功能 / 功能域 | 35 / 7 |
++| 可用 | 10 |
++| 待验收 | 25 |
++| 半成品 | 0 |
++| 缺失 | 0 |
++| 域分布（可用/待验收） | 权限管理 1/4、系统管理 1/7、系统监控 0/1、示例业务 2/0、开发平台 0/6、工作流 2/7、AI 4/0 |
++
++结论：**没有点不开的菜单，但有 25 个功能拿不出验收证据**。这是"掌控"的真正缺口，已写入 `docs/control/README.md` §2/§3。
++
++## 5. 命令与退出码
++
++工具链：`node v22.23.4`、`bash`、`git`、`python3`；**无 `make` / `java` / `mvn` / `docker`**，无 `bixi-ui/node_modules`。
++
++| 命令 | 退出码 | 结果 |
++| --- | --- | --- |
++| `node --check scripts/generate-feature-inventory.mjs` | 0 | 语法通过 |
++| `node scripts/generate-feature-inventory.mjs` | 0 | 写入台账：35 功能 / 7 域 / 可用 10 / 待验收 25 / 半成品 0 / 缺失 0 |
++| `node scripts/generate-feature-inventory.mjs --check` | 0 | 与磁盘一致 |
++| `node scripts/check-permission-consistency.mjs` | 0 | 权限串全部可授予 |
++| `node scripts/check-menu-pages.mjs` | 0 | 43 条带路径菜单全部落地 |
++| `node scripts/check-schema-docs.mjs` | 0 | 13 条文档数字断言一致 |
++| `node scripts/acceptance-controller-contract.test.mjs` | 0 | pass 4 / fail 0 |
++| `node scripts/acceptance-menu-contract.test.mjs` | 0 | pass 4 / fail 0 |
++| `node scripts/acceptance-isolation.test.mjs` | 0 | pass 6 / fail 0 / skipped 1 |
++| `git diff --check` | 0 | 无空白错误 |
++
++### 5.1 反例：台账过期会被拦住
++
++把台账中「岗位管理」的状态由 `待验收` 手改为 `可用`，执行 `--check`：
++
++```
++功能台账已过期：菜单 / Controller / 页面 / 测试 / 证据与文档不一致。
++修复：node scripts/generate-feature-inventory.mjs，然后复核 git diff。
++首个差异在第 26 行：
++  文档：| 岗位管理 | ... | 可用 |
++  实测：| 岗位管理 | ... | 待验收 |
++exit=1
++```
++
++还原后重新 `--check` 回到 0。
++
++## 6. seata 措辞修正
++
++| 位置 | 改动 |
++| --- | --- |
++| `docs/plans/2026-12-28-common-module-consolidation.md` | §1 表格与 §2 由"删除候选（P0）"改为"保留（能力就绪，默认关闭）"；新增 §2.2 四条就绪条件（BOM 登记、默认 `seata.enabled=false` + 条件装配、客户端兼容性实测、跨服务事务用例）与 §2.3 保留理由；§5 执行顺序改为"保留 + 补就绪条件，不做删除" |
++| `docs/1_ARCHITECTURE.md` | 分层图 `(分布式事务·能力就绪)`；职责表补"默认不接入，接入前须满足台账 §3 就绪条件" |
++| `docs/control/FEATURE-INVENTORY.md` §3 | 新增"能力就绪模块"登记表：当前状态、默认行为、就绪标准、维护文档 |
++| S4 证据与审计 | 原"确认的文档失真/应删除"表述改为"保留 + 默认不接入"，并注明 `docs/modules/bixi-common/**` 的旧描述仍待同步 |
++
++## 7. 未执行项
++
++| 项 | 原因 |
++| --- | --- |
++| `make guardrails` | 环境无 `make`；已逐条执行其 4 个 node 命令 + 3 个契约测试，并按 Tab 缩进核对 Makefile |
++| GitLab CI `guardrails` job | 无 Runner；只做 YAML 缩进核对（本机无 PyYAML 可解析校验） |
++| `mvn` / `make backend-*-ci` / `make architecture-check` 的 reactor 段 | 环境无 `java` / `mvn` |
++| `make verify-cloud` / `verify-single`、docker 全栈 | 环境无 `docker` / `mysql` / `redis` |
++| 前端测试（含 `bixi-ui/tests/*`） | 无 `node_modules`，4 个既有测试在基线即失败 |
++| 给 25 个 `待验收` 功能补证据 | 需要运行环境，属于下一阶段工作（已进 `docs/control/README.md` §4 的 P0） |
++
++## 8. 已知限制与剩余风险
++
++1. **台账是"引用面"不是"覆盖率"**：`可用` 只说明有页面、有接口、有测试引用、有证据文档提到该入口；结论强度取决于证据文档本身。这一点写在 `FEATURE-INVENTORY.md` §1，不要当成质量证明。
++2. **只覆盖有菜单入口的 35 个功能**：`/internal/**`、可靠投递内部端点、纯后台能力不在台账内；新增功能如果没配菜单，台账不会出现（但 `check-menu-pages` 也不会提醒你"漏了菜单"）。
++3. **匹配是启发式**：模板字符串里含函数调用（如 `recoveryBase(owner)`）的 API 无法解析，会退化为菜单路径匹配；极少数功能可能因此少列一个 Controller。
++4. **`seata` 仍未真正"默认关闭"**：当前靠"没有消费者"达成等价效果；`seata.enabled: true` 与无条件自动配置是隐患，就绪条件 ② 未完成前不允许接入。
++5. **`docs/modules/bixi-common/**` 仍把 seata 描述为可用能力**：本轮只同步了 `1_ARCHITECTURE.md` 与台账，模块文档未改（未完成项）。
++6. **证据索引是人工维护**：新增证据如果忘记补索引行，`--check` 不会报错（生成器只校验台账）。下一轮可考虑把"证据目录是否被索引引用"也做成脚本检查。
+diff --git a/docs/evidence/20261228-s4-structure/README.md b/docs/evidence/20261228-s4-structure/README.md
+index 311929a..5f76883 100644
+--- a/docs/evidence/20261228-s4-structure/README.md
++++ b/docs/evidence/20261228-s4-structure/README.md
+@@ -12,7 +12,7 @@
+ | 任务项 | 结论 |
+ | --- | --- |
+ | demo 迁出为 `bixi-module/bixi-demo-biz` | **本轮不迁**。`demo/leave` 编译期依赖 `bixi-upms-biz` 主源码 6 个类 + 5 组 `upms*` owner bean，拆出即 `biz→biz`；cloud 下没有除 `bixi-upms-biz` 之外的合法装配入口，只能新建微服务 `bixi-demo` |
+-| 低频 common 模块合并 | 提案已出：`bixi-common-seata` 删（0 消费者、不在 BOM）；`bixi-common-ai` / `bixi-common-workflow` 保留并设观察期；其余保持 |
++| 低频 common 模块合并 | 提案已出：`bixi-common-seata` **保留为能力就绪模块、默认不接入**（2026-12-28 用户决策，替换了初稿的"删除候选"）；`bixi-common-ai` / `bixi-common-workflow` 保留并设观察期；其余保持 |
+ | 分支 / trailer / patch | 已按约定提交，未推远端 |
+ 
+ 依据用户 S4 第 4 条："如果 demo 迁出导致循环依赖或构建不可验证，停下来给方案，不要硬迁"。两条都成立：`biz-to-biz` 门禁会拒绝（§3.2 反例），且本环境无 `java`/`mvn`/`docker`，模块图与扫描变更无法验证。
+@@ -66,7 +66,7 @@ exit=1
+ | 文件 | 内容 |
+ | --- | --- |
+ | `docs/audits/2026-12-28-s4-demo-extraction.md` | demo 迁出可行性审计：盘点、依赖实测、A/B/C 三方案对比、方案 B 的 12 步执行清单与风险、替代动作优先级 |
+-| `docs/plans/2026-12-28-common-module-consolidation.md` | common 模块一页提案：14 个模块（含 bom）的规模/消费者/BOM 归属实测表、seata 删除依据、两个单消费者模块的观察期结论、明确"不要合并"的组合 |
++| `docs/plans/2026-12-28-common-module-consolidation.md` | common 模块一页提案：14 个模块（含 bom）的规模/消费者/BOM 归属实测表、seata 的"保留 + 就绪条件"结论、两个单消费者模块的观察期结论、明确"不要合并"的组合 |
+ | `docs/1_ARCHITECTURE.md:124` | 在 §4 增加一段：demo 暂不拆分及其原因，指向审计文档，避免后续重复提议 |
+ | `docs/plans/2026-12-28-s4-structure.patch` | 本轮主改动补丁 |
+ 
+@@ -84,7 +84,7 @@ exit=1
+ | 项 | 原因 |
+ | --- | --- |
+ | demo 包迁移（任何代码移动） | 见 §2，按 S4 第 4 条停在方案 |
+-| `bixi-common-seata` 删除 | 用户明确要求"评估…不执行合并"；本提案只给依据与动作清单 |
++| `bixi-common-seata` 删除 | 用户明确要求"评估…不执行合并"；且 2026-12-28 决策改为**保留为能力就绪模块**，本提案只给就绪条件与维护约定，不删 |
+ | `mvn -Pcloud/-Psingle validate\|compile`、`make backend-*-ci` | 环境无 `java` / `mvn` |
+ | docker 全栈、`make verify-cloud` / `verify-single` | 环境无 `docker` / `mysql` / `redis` |
+ | `make architecture-check` / `make guardrails` | 环境无 `make`；已逐条执行其组成命令（§4） |
+@@ -95,5 +95,5 @@ exit=1
+ 
+ 1. **方案 B 未被验证**：审计里的 12 步是改动清单，不是已验证步骤。网关 `Path=/admin/demo/**` 的路由顺序、`bixi-demo` 关闭 Flyway 后的迁移顺序、cloud 下的权限来源，都需要能起 docker 全栈的环境才能确认。
+ 2. **`demo/leave` 是长期耦合债**：它把"UPMS owner 的可靠投递样例"放在 `demo` 命名空间下，让 `demo` 看起来可以整体迁出。建议的下一步（审计 §5 P2）是把它改名/移出 `demo`，但那是纯机械改名 + workflow-biz 两个测试的改动，必须有一次编译验证，本环境做不到。
+-3. **`bixi-common-seata` 仍然存在**：本轮不删，`README.md:143`、`docs/1_ARCHITECTURE.md:61,99`、`docs/modules/bixi-common/**` 仍把它描述成可用的分布式事务配置，与实际（0 消费者、不在 BOM、自动配置永不加载）不符。这是**确认的文档失真**，建议在下一个任务单里一并修。
++3. **`bixi-common-seata` 的表述原先失真**：S4 当时 `README.md:143`、`docs/1_ARCHITECTURE.md:61,99`、`docs/modules/bixi-common/**` 把它描述成"可用的分布式事务配置"，与实际（0 消费者、不在 BOM、自动配置不会加载）不符。2026-12-28 决策为**保留 + 默认不接入**，`1_ARCHITECTURE.md` 已标注「能力就绪」，就绪条件与登记位置见 `docs/control/FEATURE-INVENTORY.md` §3 与提案 §2.2；`docs/modules/bixi-common/**` 的旧描述仍待同步（未完成项）。
+ 4. **示例域没有生产开关**：`demo` 的 4 组端点、4 张表、13 行菜单在任何环境都会装配。是否加 `bixi.demo.enabled`（默认 `true`）是产品决策，本轮未做。
+diff --git a/docs/plans/2026-12-28-common-module-consolidation.md b/docs/plans/2026-12-28-common-module-consolidation.md
+index 858f7cc..4fc2360 100644
+--- a/docs/plans/2026-12-28-common-module-consolidation.md
++++ b/docs/plans/2026-12-28-common-module-consolidation.md
+@@ -20,31 +20,38 @@
+ | `bixi-common-datasource` | 9 | 451 | 5 | 是 | 是 | 保留 |
+ | `bixi-common-swagger` | 5 | 278 | 6 | 是 | 是 | 保留 |
+ | `bixi-common-ai` | 5 | 236 | 1（ai-biz） | 是 | 是 | 保留（观察） |
+-| `bixi-common-seata` | 1 | 18 | **0** | **否** | 是（永不被加载） | **删除候选（P0）** |
++| `bixi-common-seata` | 1 | 18 | **0** | **否** | 是（未接入，永不加载） | **保留（能力就绪，默认关闭）** |
+ | `bixi-common-bom` | 0 | 0 | 1（根 pom import） | — | — | 保留 |
+ 
+-## 2. 唯一的确定性结论：`bixi-common-seata` 应当删除
++## 2. `bixi-common-seata`：保留为能力就绪模块，默认关闭
+ 
+-证据：
++**决策（用户 2026-12-28 拍板）**：不删除。它被保留为"分布式事务能力已就绪、产品默认不接入"的模块，按本文 §2.2 的就绪条件维护。
+ 
+-- **零消费者**：全仓 `grep -rn '<artifactId>bixi-common-seata</artifactId>' --include=pom.xml` 只命中它自己的 `pom.xml` 与 `bixi-common/pom.xml` 的 `<modules>`。
+-- **不在 BOM 里**：`bixi-common/bixi-common-bom/pom.xml` 的 `dependencyManagement` 列出 core/datasource/log/mybatis/oss/security/feign/swagger/xss/mq/ai/workflow，**没有 seata**。也就是说任何模块想用它都必须自己写死版本，实际上等于不可用。
+-- **自动配置永远不会生效**：`bixi-common-seata/src/main/resources/META-INF/spring/...AutoConfiguration.imports` 声明了 `SeataAutoConfiguration`，但没有人依赖这个 jar，`spring.factories` 机制不会加载它。
+-- **18 行代码 + 1 份 `seata-config.yml`（内含 `bixi-seata:8091` 地址与 `bixi_tx_group`）**：既不参与运行，也不参与构建产物，纯粹是"文档里看着有分布式事务"的装饰。
+-- 它把 `spring-cloud-starter-alibaba-seata` 留在 reactor 里参与依赖解析，增加构建面但不提供服务。
++### 2.1 当前事实（保留的前提，必须如实记录）
+ 
+-删除需要同步的位置（4 处文档 + 2 处 pom）：
++- **零消费者**：全仓 `grep -rn '<artifactId>bixi-common-seata</artifactId>' --include=pom.xml` 只命中它自己的 `pom.xml` 与 `bixi-common/pom.xml` 的 `<modules>`。因此**当前等价于默认关闭**：没有任何应用类路径上有这个 jar。
++- **不在 BOM 里**：`bixi-common/bixi-common-bom/pom.xml` 的 `dependencyManagement` 没有 seata 条目。这是就绪条件之一（见 §2.2 第 ①）。
++- **自动配置只在该 jar 进入类路径时生效**：`SeataAutoConfiguration` 通过 `AutoConfiguration.imports` 注册，当前不会被加载；`seata-config.yml` 里 `seata.enabled: true` 也只在模块被依赖时才起作用——这正是 §2.2 第 ② 要修的隐患。
++- **`spring-cloud-starter-alibaba-seata` 仍参与 reactor 构建**：只增加构建面，不影响任何应用运行。
+ 
+-| 位置 | 说明 |
+-| --- | --- |
+-| `bixi-common/pom.xml:25` | `<module>bixi-common-seata</module>` |
+-| `bixi-common/bixi-common-seata/` | 整个目录（含 `seata-config.yml`） |
+-| `README.md:143` | 模块树里标注"Seata 公共配置（可选）" |
+-| `docs/1_ARCHITECTURE.md:61` | 分层图 |
+-| `docs/1_ARCHITECTURE.md:99` | 模块职责映射表 |
+-| `docs/modules/bixi-common/README.md:19`、`docs/modules/bixi-common/bixi-common-seata/README.md` | 模块文档 |
++### 2.2 就绪条件（满足后才允许接入产品）
++
++| # | 条件 | 现状 | 验收方式 |
++| --- | --- | --- | --- |
++| ① | 在 `bixi-common-bom` 登记 `bixi-common-seata` 与 `seata.version` | 未登记（`seata.version` 有，模块条目没有） | `grep bixi-common-seata bixi-common/bixi-common-bom/pom.xml` 有命中 |
++| ② | 默认关闭：`seata.enabled` 改为 `false`，并给 `SeataAutoConfiguration` 加 `@ConditionalOnProperty(prefix="seata", name="enabled", havingValue="true")` | 当前 `seata.enabled: true`，自动配置无条件 | 引入依赖后启动，日志无 Seata 客户端、`/actuator/health` 不受影响 |
++| ③ | 与当前 Spring Boot 3.4 / Spring Cloud 2024 的客户端兼容性实测 | 未验证 | 按官方兼容矩阵升级客户端并留启动日志 |
++| ④ | 至少一个跨服务事务用例（cloud 双服务 + TC）通过并留证据 | 无 | `docs/evidence/<scope>/README.md` + `docs/control/EVIDENCE-INDEX.md` 索引行 |
++
++在上表全部打勾之前：**不接入任何部署入口、不在 `bixi-common-bom` 之外引用、不在文档里宣称"支持分布式事务"**。
++
++### 2.3 为什么保留而不是删除
++
++1. 用户的判断优先：Seata 是既有能力资产，删掉等于放弃"分布式事务"这条路，重建成本高于保留成本。
++2. 保留成本可控：它不进入任何应用类路径，不改变启动时间、依赖树与体检结果；构建期只多一次 jar 打包。
++3. 台账可见：`docs/control/FEATURE-INVENTORY.md` §3「能力就绪模块」已登记它的状态、默认行为与就绪条件，避免"看着有、其实是死代码"的误解。
+ 
+-替代建议：若将来真的需要分布式事务，按当时的 Seata 版本与 Spring Boot 3.4 的兼容性重建，并**先在 BOM 里登记版本**；不要保留一个不可用的半成品。
++维护动作：任何关于 Seata 的改动（升级、接入、开关）都必须先更新 §2.2 表格与本条台账，再动代码。
+ 
+ ## 3. 两个"只有 1 个消费者"的模块：建议保留，设观察期
+ 
+@@ -68,9 +75,9 @@
+ 
+ ## 5. 建议执行顺序
+ 
+-1. **P0**：删除 `bixi-common-seata`（+ 同步 6 处文档/pom），`make architecture-check` 与 `make backend-cloud-ci` / `backend-single-ci` 复验。
++1. **P0（已决策，待落地）**：`bixi-common-seata` 保留，但按 §2.2 补齐"能力就绪"条件——先在 BOM 登记、再把默认值改为关闭并加条件装配。**不做删除**。
+ 2. **P1**：`bixi-common-ai` / `bixi-common-workflow` 设 6 个月观察期，写进 `docs/3_ROADMAP.md`，到期按消费者数量决定合并。
+-3. **不做**：其余 11 个模块维持现状。模块数量不是问题，**"有模块但没人用、也没在 BOM 里"才是问题**，当前只有 seata 属于这一类。
++3. **不做**：其余 11 个模块维持现状。模块数量不是问题；问题只有两类——**"有模块但没人用、也没在 BOM 里"**（seata，按 §2 处理）与**"单消费者但承担依赖隔离"**（ai/workflow，观察期处理）。
+ 
+ ## 6. 复现命令
+ 
+@@ -81,6 +88,6 @@ for d in bixi-common/*/; do m=$(basename "$d"); \
+   users=$(grep -rl "<artifactId>$m</artifactId>" --include=pom.xml . | grep -v "^./$d" | grep -v bixi-common-bom | wc -l); \
+   printf '%-24s loc=%-6s consumers=%s\n' "$m" "$loc" "$users"; done
+ 
+-# 确认 seata 不在 BOM
+-grep -c 'bixi-common-seata' bixi-common/bixi-common-bom/pom.xml   # 期望 0
++# 确认 seata 仍未登记到 BOM（就绪条件 ① 未满足时为 0）
++grep -c 'bixi-common-seata' bixi-common/bixi-common-bom/pom.xml
+ ```
+diff --git a/scripts/generate-feature-inventory.mjs b/scripts/generate-feature-inventory.mjs
+new file mode 100644
+index 0000000..205f335
+--- /dev/null
++++ b/scripts/generate-feature-inventory.mjs
+@@ -0,0 +1,428 @@
++#!/usr/bin/env node
++/**
++ * 功能台账生成器：把「菜单 → 页面 → 后端接口 → 测试 → 证据」串成一张可核对的表。
++ *
++ * 输入（全部来自仓库现状，不引入人工清单）：
++ * 1. `sql/migrations/V2__seed.sql` 的有效菜单行（`del_flag='0'`），顶层菜单定义功能域；
++ * 2. `bixi-ui/src/views/**` 页面组件，以及页面 import 的 `bixi-ui/src/api/**` 请求路径；
++ * 3. `bixi-module/**\/controller/**\/*Controller.java` 的类级与方法级映射、`@HasPermission`；
++ * 4. 后端 `src/test/java`、`scripts/*.test.mjs`、`scripts/acceptance*.mjs`、`bixi-ui/tests/*.mjs`；
++ * 5. `docs/evidence/**`、`test-evidence/**`、`docs/workflow/EVIDENCE-*.md`、`docs/security/**`。
++ *    审计（`docs/audits/**`）与提案（`docs/plans/**`）**不算证据**：它们说明问题与打算，不构成验证记录。
++ *
++ * 输出：`docs/control/FEATURE-INVENTORY.md` 中 `<!-- BEGIN/END GENERATED -->` 之间的表格。
++ *
++ * 用法：
++ *   node scripts/generate-feature-inventory.mjs          # 重新生成台账
++ *   node scripts/generate-feature-inventory.mjs --check  # 与磁盘内容比对，过期则退出 1（供 make guardrails）
++ *
++ * 口径（与 `docs/control/FEATURE-INVENTORY.md` §1 一致）：
++ * - 后端匹配优先用「页面 → api 模块 → 请求路径 → Controller 端点」，其次用「菜单路径前缀 → Controller
++ *   类级映射」；两者都失败时后端列显示 `—`，状态降级为 `缺失`。
++ * - `com.lotus.bixi.acceptance` 影子域是 dev-only，不参与台账。
++ * - 状态规则：无页面或无后端 → `缺失`；页面与后端齐但无测试 → `半成品`；
++ *   有测试但无证据 → `待验收`；四者齐 → `可用`。
++ * - 「测试」「证据」列是**引用面**，不是覆盖率的证明：命中即列出，最多 2 条 + 计数。
++ */
++import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
++import { join, relative } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { parseInserts, rowsOf } from './lib/sql-insert-parser.mjs';
++
++const ROOT = fileURLToPath(new URL('..', import.meta.url));
++const SEED = join(ROOT, 'sql/migrations/V2__seed.sql');
++const VIEWS = join(ROOT, 'bixi-ui/src/views');
++const API = join(ROOT, 'bixi-ui/src/api');
++const ROUTER = join(ROOT, 'bixi-ui/src/router');
++const TARGET = join(ROOT, 'docs/control/FEATURE-INVENTORY.md');
++const BEGIN = '<!-- BEGIN GENERATED: feature-inventory -->';
++const END = '<!-- END GENERATED: feature-inventory -->';
++/** 网关前缀在 Controller 上不存在，匹配前需要剥掉一层。 */
++const GATEWAY_PREFIXES = ['/admin', '/gen', '/job'];
++
++const checkOnly = process.argv.includes('--check');
++
++/* ------------------------------------------------------------------ 菜单 */
++
++function loadMenus() {
++	const rows = rowsOf(parseInserts(readFileSync(SEED, 'utf8')), 'sys_menu').filter(
++		(menu) => (menu.del_flag ?? '0') === '0',
++	);
++	const byId = new Map(rows.map((menu) => [menu.id, menu]));
++	const roots = rows.filter((menu) => !menu.parent_id || menu.parent_id === '-1' || !byId.has(menu.parent_id));
++	return { rows, byId, roots };
++}
++
++/** 叶子菜单：自身带 path，且没有带 path 的有效子行（与 check-menu-pages 同口径）。 */
++function leavesWithPath({ rows }) {
++	return rows
++		.filter((menu) => menu.path && !rows.some((child) => child.parent_id === menu.id && child.path))
++		.sort((a, b) => Number(a.id) - Number(b.id));
++}
++
++/* ------------------------------------------------------------------ 前端 */
++
++function viewFile(path) {
++	for (const extension of ['.vue', '.tsx']) {
++		const file = join(VIEWS, `${path}${extension}`);
++		if (existsSync(file)) return file;
++	}
++	return null;
++}
++
++function staticRoutePaths() {
++	const paths = new Set();
++	if (!existsSync(ROUTER)) return paths;
++	for (const entry of readdirSync(ROUTER, { recursive: true, withFileTypes: true })) {
++		if (!entry.isFile() || !/\.(ts|tsx)$/.test(entry.name)) continue;
++		const file = join(entry.parentPath ?? entry.path, entry.name);
++		for (const match of readFileSync(file, 'utf8').matchAll(/path:\s*'([^']+)'/g)) paths.add(match[1]);
++	}
++	return paths;
++}
++
++/**
++ * 页面 import 的 `/@/api/**` 模块 → 其中的请求路径。
++ * 支持 `url: '/x'`、`url: \`/x\``、以及 `url: \`${base}/page\``（`base` 为文件内的字符串常量）。
++ */
++function apiEndpointsOf(viewFile) {
++	const endpoints = new Set();
++	if (!viewFile) return endpoints;
++	const source = readFileSync(viewFile, 'utf8');
++	for (const match of source.matchAll(/from\s+['"]\/@\/api\/([^'"]+)['"]/g)) {
++		const module = match[1].replace(/\/$/, '');
++		const apiFile = [`${module}.ts`, `${module}/index.ts`].map((candidate) => join(API, candidate)).find(existsSync);
++		if (!apiFile) continue;
++		const api = readFileSync(apiFile, 'utf8');
++		const constants = new Map();
++		for (const constant of api.matchAll(/const\s+([A-Za-z_$][\w$]*)\s*=\s*['"`]([^'"`]+)['"`]/g)) {
++			constants.set(constant[1], constant[2]);
++		}
++		for (const url of api.matchAll(/url:\s*[`'"]([^`'"]+)[`'"]/g)) {
++			let value = url[1];
++			for (const [name, literal] of constants) value = value.replaceAll(`\${${name}}`, literal);
++			if (value.includes('${')) continue;
++			value = value.split('?')[0].replace(/\/+$/, '');
++			if (value.startsWith('/')) endpoints.add(value);
++		}
++	}
++	return endpoints;
++}
++
++/** 菜单路径的全部前缀，作为「接口基路径」的候选（`/admin/user/index` → `/admin`、`/admin/user`、…）。 */
++function pathCandidates(path) {
++	const segments = path.split('/').filter(Boolean);
++	const candidates = [];
++	for (let index = 1; index <= segments.length; index += 1) {
++		candidates.push(`/${segments.slice(0, index).join('/')}`);
++	}
++	return candidates;
++}
++
++/* ------------------------------------------------------------------ 后端 */
++
++function javaFiles(directory, suffix) {
++	if (!existsSync(directory)) return [];
++	const found = [];
++	for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
++		if (!entry.isFile() || !entry.name.endsWith(suffix)) continue;
++		found.push(join(entry.parentPath ?? entry.path, entry.name));
++	}
++	return found;
++}
++
++function controllers() {
++	return javaFiles(join(ROOT, 'bixi-module'), 'Controller.java')
++		.filter((file) => !file.includes('/com/lotus/bixi/acceptance/'))
++		.map((file) => {
++			const source = readFileSync(file, 'utf8');
++			const name = file.split('/').pop().replace('.java', '');
++			const base = normalizeEndpoint(source.match(/@RequestMapping\(\s*(?:value\s*=\s*)?"([^"]*)"\s*\)/)?.[1] ?? '/');
++			const endpoints = new Set([base]);
++			for (const match of source.matchAll(
++				/@(?:Get|Post|Put|Delete|Patch)Mapping\(\s*(?:value\s*=\s*)?"([^"]*)"/g,
++			)) {
++				endpoints.add(joinPath(base, match[1]));
++			}
++			const permissions = [];
++			for (const match of source.matchAll(/@HasPermission\(\s*(\{[^}]*\}|"[^"]*")/g)) {
++				for (const value of match[1].matchAll(/"([^"]+)"/g)) permissions.push(value[1]);
++			}
++			return { name, file, base, endpoints: [...endpoints], permissions };
++		});
++}
++
++function joinPath(base, path) {
++	return normalizeEndpoint(`${base ?? ''}/${path ?? ''}`);
++}
++
++function normalizeEndpoint(value) {
++	return `/${String(value ?? '')
++		.replace(/\/+/g, '/')
++		.replace(/^\/|\/$/g, '')}`;
++}
++
++/** 剥掉一层网关前缀；没有前缀则原样返回。 */
++function stripGateway(url) {
++	const list = [url];
++	for (const prefix of GATEWAY_PREFIXES) {
++		if (url === prefix || url.startsWith(`${prefix}/`)) list.push(normalizeEndpoint(url.slice(prefix.length)));
++	}
++	return [...new Set(list)];
++}
++
++/**
++ * 打分：3 = api 路径与某个端点完全一致；2 = api 路径落在某个端点之下；
++ * 1 = 菜单路径是某个 Controller 基路径的上级（仅在没有任何 2/3 分命中时采用）。
++ */
++function scoreControllers({ endpoints, paths }, allControllers) {
++	const scores = new Map();
++	const bump = (controller, score) => {
++		if (!scores.has(controller)) scores.set(controller, { controller, score: 0, hits: 0 });
++		const entry = scores.get(controller);
++		entry.score = Math.max(entry.score, score);
++		entry.hits += 1;
++	};
++	for (const url of endpoints) {
++		for (const candidate of stripGateway(url)) {
++			for (const controller of allControllers) {
++				for (const endpoint of controller.endpoints) {
++					if (candidate === endpoint) bump(controller, 3);
++					else if (candidate.startsWith(`${endpoint}/`)) bump(controller, 2);
++				}
++			}
++		}
++	}
++	for (const path of paths) {
++		for (const candidate of stripGateway(path)) {
++			for (const controller of allControllers) {
++				if (candidate === controller.base) bump(controller, 3);
++				else if (candidate.startsWith(`${controller.base}/`)) bump(controller, 2);
++				else if (candidate.length > controller.base.length && controller.base.startsWith(`${candidate}/`))
++					bump(controller, 1);
++			}
++		}
++	}
++	const best = Math.max(0, ...[...scores.values()].map((entry) => entry.score));
++	return [...scores.values()]
++		.filter((entry) => entry.score === best && best >= 2)
++		.sort((a, b) => b.hits - a.hits || a.controller.name.localeCompare(b.controller.name))
++		.map((entry) => entry.controller);
++}
++
++/* ------------------------------------------------------------------ 测试与证据 */
++
++function scriptTests() {
++	const find = (directory) =>
++		existsSync(directory)
++			? readdirSync(directory, { withFileTypes: true })
++					.filter((entry) => entry.isFile() && /\.(mjs|js|sh|py)$/.test(entry.name))
++					.filter((entry) => /(test|acceptance|blackbox|contract)/.test(entry.name))
++					.map((entry) => join(directory, entry.name))
++			: [];
++	return [...find(join(ROOT, 'scripts')), ...find(join(ROOT, 'bixi-ui/tests'))].map((file) => ({
++		file,
++		text: readFileSync(file, 'utf8'),
++	}));
++}
++
++function backendTests() {
++	return javaFiles(join(ROOT, 'bixi-module'), '.java')
++		.filter((file) => file.includes('/src/test/'))
++		.map((file) => ({ file, text: readFileSync(file, 'utf8') }));
++}
++
++function evidenceFiles() {
++	const files = [];
++	const collect = (directory, filter) => {
++		if (!existsSync(directory)) return;
++		for (const entry of readdirSync(directory, { recursive: true, withFileTypes: true })) {
++			if (!entry.isFile() || !filter(entry.name)) continue;
++			files.push(join(entry.parentPath ?? entry.path, entry.name));
++		}
++	};
++	collect(join(ROOT, 'docs/evidence'), (name) => name.endsWith('.md'));
++	collect(join(ROOT, 'test-evidence'), (name) => name.endsWith('.md'));
++	collect(join(ROOT, 'docs/workflow'), (name) => /^EVIDENCE-.*\.md$/.test(name));
++	collect(join(ROOT, 'docs/security'), (name) => name.endsWith('.md'));
++	return files.map((file) => ({ file, text: readFileSync(file, 'utf8') }));
++}
++
++/* ------------------------------------------------------------------ 组装 */
++
++const { rows, roots } = loadMenus();
++const leaves = leavesWithPath({ rows });
++const staticRoutes = staticRoutePaths();
++const allControllers = controllers();
++const tests = [...backendTests(), ...scriptTests()];
++const evidence = evidenceFiles();
++
++function permissionsOf(menu) {
++	return rows.filter((row) => row.parent_id === menu.id && row.permission).map((row) => row.permission);
++}
++
++function featureOf(menu) {
++	const file = viewFile(menu.path);
++	const endpoints = apiEndpointsOf(file);
++	const matched = scoreControllers({ endpoints, paths: pathCandidates(menu.path) }, allControllers);
++	const menuBase = menu.path.replace(/\/index$/, '');
++
++	// 测试：Controller 名（按词边界，避免 `TaskController` 命中 `DemoTaskControllerTest`）、
++	// 端点、页面实际请求路径、菜单入口。
++	const testNeedles = new Set([...endpoints, menu.path, menuBase]);
++	for (const controller of matched) {
++		testNeedles.add(controller.name);
++		for (const endpoint of controller.endpoints) if (endpoint.length >= 6) testNeedles.add(endpoint);
++	}
++	// 证据：只用对外的请求路径与菜单入口，不用内部类名，避免"提到同模块"就算证据。
++	const evidenceNeedles = [...new Set([...endpoints, menu.path, menuBase])].filter((needle) => needle.length >= 6);
++
++	const isControllerName = (needle) => needle.endsWith('Controller');
++	const mentions = (text, needle) =>
++		isControllerName(needle) ? new RegExp(`\\b${needle}\\b`).test(text) : text.includes(needle);
++
++	const matchedTests = [];
++	for (const test of tests) {
++		if (![...testNeedles].some((needle) => mentions(test.text, needle))) continue;
++		const named = matched.some((controller) => test.file.includes(controller.name.replace(/Controller$/, '')));
++		matchedTests.push({ file: relative(ROOT, test.file), named });
++	}
++	matchedTests.sort((a, b) => Number(b.named) - Number(a.named) || a.file.localeCompare(b.file));
++
++	const matchedEvidence = evidence
++		.filter((item) => evidenceNeedles.some((needle) => item.text.includes(needle)))
++		.map((item) => {
++			const path = relative(ROOT, item.file);
++			const weight = path.startsWith('docs/evidence/')
++				? 0
++				: path.startsWith('test-evidence/')
++					? 1
++					: path.startsWith('docs/audits/')
++						? 2
++						: 3;
++			return { path, weight };
++		});
++	matchedEvidence.sort((a, b) => a.weight - b.weight || a.path.localeCompare(b.path));
++
++	const hasView = Boolean(file) || staticRoutes.has(menu.path);
++	const hasBackend = matched.length > 0;
++	const status = !hasView || !hasBackend ? '缺失' : !matchedTests.length ? '半成品' : !matchedEvidence.length ? '待验收' : '可用';
++	return {
++		menu,
++		view: file ? relative(ROOT, file) : staticRoutes.has(menu.path) ? '静态路由' : '',
++		controllers: matched.map((controller) => controller.name),
++		tests: matchedTests.map((item) => item.file),
++		evidence: matchedEvidence.map((item) => item.path),
++		status,
++	};
++}
++
++const features = leaves.map(featureOf);
++
++function domainOf(menu) {
++	let current = menu;
++	while (current.parent_id && current.parent_id !== '-1') {
++		const parent = rows.find((row) => row.id === current.parent_id);
++		if (!parent) break;
++		current = parent;
++	}
++	return current;
++}
++
++const domains = roots.map((root) => {
++	const members = features.filter((feature) => domainOf(feature.menu).id === root.id);
++	const permissionCount = members.reduce((total, feature) => total + permissionsOf(feature.menu).length, 0);
++	const count = (status) => members.filter((feature) => feature.status === status).length;
++	return { root, members, permissionCount, count };
++});
++
++const short = (path) => path.replace(/^(docs|test-evidence)\//, '').replace(/^bixi-ui\//, '');
++const list = (values, limit = 2) => {
++	if (!values.length) return '—';
++	const shown = values.slice(0, limit);
++	return values.length > limit ? `${shown.join('<br>')} +${values.length - limit}` : shown.join('<br>');
++};
++
++const summary = [
++	'| 功能域 | 带页面功能 | 按钮权限 | 可用 | 待验收 | 半成品 | 缺失 |',
++	'| --- | --- | --- | --- | --- | --- | --- |',
++	...domains.map(
++		(domain) =>
++			`| ${domain.root.name}（\`${domain.root.path ?? ''}\`） | ${domain.members.length} | ${domain.permissionCount} | ${domain.count(
++				'可用',
++			)} | ${domain.count('待验收')} | ${domain.count('半成品')} | ${domain.count('缺失')} |`,
++	),
++];
++
++const detail = [
++	'| 功能 | 菜单 ID | 入口 | 后端 Controller | 前端页面 | 测试 | 证据 | 状态 |',
++	'| --- | --- | --- | --- | --- | --- | --- | --- |',
++	...features.map(
++		(feature) =>
++			`| ${feature.menu.name} | ${feature.menu.id} | \`${feature.menu.path}\` | ${list(feature.controllers)} | ${
++				feature.view ? `\`${short(feature.view)}\`` : '—'
++			} | ${list(feature.tests.map((file) => file.split('/').pop()))} | ${list(feature.evidence.map(short))} | ${feature.status} |`,
++	),
++];
++
++const totals = { 可用: 0, 待验收: 0, 半成品: 0, 缺失: 0 };
++for (const feature of features) totals[feature.status] += 1;
++
++const block = [
++	BEGIN,
++	'<!-- 由 scripts/generate-feature-inventory.mjs 生成，勿手改；口径见本文 §1。 -->',
++	'',
++	`**汇总**：${features.length} 个带页面功能、${domains.length} 个功能域；可用 ${totals.可用}、待验收 ${totals.待验收}、半成品 ${totals.半成品}、缺失 ${totals.缺失}。`,
++	'',
++	'### 2.1 功能域汇总',
++	'',
++	...summary,
++	'',
++	'### 2.2 功能明细',
++	'',
++	...detail,
++	'',
++	END,
++].join('\n');
++
++if (checkOnly) {
++	if (!existsSync(TARGET)) {
++		console.error(`缺少 ${relative(ROOT, TARGET)}，请先运行 node scripts/generate-feature-inventory.mjs`);
++		process.exit(1);
++	}
++	const current = readFileSync(TARGET, 'utf8');
++	const start = current.indexOf(BEGIN);
++	const end = current.indexOf(END);
++	if (start === -1 || end === -1) {
++		console.error('FEATURE-INVENTORY.md 缺少 BEGIN/END GENERATED 标记，无法比对。');
++		process.exit(1);
++	}
++	const existing = current.slice(start, end + END.length).trim();
++	if (existing !== block.trim()) {
++		const existingLines = existing.split('\n');
++		const blockLines = block.trim().split('\n');
++		const index = blockLines.findIndex((line, position) => line !== existingLines[position]);
++		console.error('功能台账已过期：菜单 / Controller / 页面 / 测试 / 证据与文档不一致。');
++		console.error('修复：node scripts/generate-feature-inventory.mjs，然后复核 git diff。');
++		console.error(`首个差异在第 ${index + 1} 行：`);
++		console.error(`  文档：${existingLines[index] ?? '(缺行)'}`);
++		console.error(`  实测：${blockLines[index] ?? '(缺行)'}`);
++		process.exit(1);
++	}
++	console.log(
++		`功能台账检查通过：${features.length} 个功能、${domains.length} 个域（可用 ${totals.可用} / 待验收 ${totals.待验收} / 半成品 ${totals.半成品} / 缺失 ${totals.缺失}）。`,
++	);
++	process.exit(0);
++}
++
++const current = existsSync(TARGET) ? readFileSync(TARGET, 'utf8') : `${BEGIN}\n${END}\n`;
++const start = current.indexOf(BEGIN);
++const end = current.indexOf(END);
++if (start === -1 || end === -1) {
++	console.error('FEATURE-INVENTORY.md 缺少 BEGIN/END GENERATED 标记，请先修复文档再生成。');
++	process.exit(1);
++}
++writeFileSync(TARGET, `${current.slice(0, start)}${block}${current.slice(end + END.length)}`);
++console.log(
++	`已更新 ${relative(ROOT, TARGET)}：${features.length} 个功能、${domains.length} 个域（可用 ${totals.可用} / 待验收 ${totals.待验收} / 半成品 ${totals.半成品} / 缺失 ${totals.缺失}）。`,
++);
+-- 
+2.47.3
+

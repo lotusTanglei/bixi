@@ -221,6 +221,7 @@ public class SysUserController {
      * @param username 用户名
      * @return R
      */@Inner
+    @SysLog("锁定用户账号")
     @PutMapping("/lock/{username}")
     public R lockUser(@PathVariable String username) {
         return R.ok(userService.lockUser(username));
@@ -233,11 +234,13 @@ public class SysUserController {
      * @return R
      */
     @Inner
+    @SysLog("解锁用户账号")
     @PutMapping("/unlock/{username}")
     public R unlockUser(@PathVariable String username) {
         return R.ok(userService.unlockUser(username));
     }
 
+    @SysLog("修改用户密码")
     @PutMapping("/password")
     public R password(@RequestBody UserDTO userDto) {
         String username = SecurityUtils.getUser().getUsername();

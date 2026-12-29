@@ -76,11 +76,6 @@ test('Quartz gates only its disposable database path and leaves external JDBC un
 test('direct Python Docker fixtures expose the same explicit local resource gate', async () => {
 	for (const name of [
 		'test-auth-proxy.py',
-		'test-generator-migration.py',
-		'test-quartz-migration.py',
-		'test-security-menu-migration.py',
-		'test-workflow-command-migration.py',
-		'test-workflow-menu-migration.py',
 	]) {
 		const script = await readScript(name);
 		assert.match(script, /from local_test_preflight import ensure_local_test_preflight/,

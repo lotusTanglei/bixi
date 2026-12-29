@@ -6,6 +6,7 @@ import com.lotus.bixi.quartz.dto.SysJobMutationDTO;
 import com.lotus.bixi.quartz.entity.SysJob;
 import com.lotus.bixi.quartz.service.SysJobRecordService;
 import com.lotus.bixi.quartz.service.SysJobService;
+import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
 import com.lotus.bixi.quartz.util.TaskUtil;
 import org.junit.jupiter.api.Test;
 import org.quartz.JobDetail;
@@ -34,7 +35,7 @@ class SysJobControllerRenameTest {
 		when(scheduler.getTrigger(oldTriggerKey)).thenReturn(mock(Trigger.class));
 
 		SysJobController controller = new SysJobController(service, mock(SysJobRecordService.class),
-			new TaskUtil(), scheduler);
+			new TaskUtil(), scheduler, new JobInvokeTargetAllowlist("billingTask#run"));
 
 		R<?> result = controller.updateById(renameRequest());
 

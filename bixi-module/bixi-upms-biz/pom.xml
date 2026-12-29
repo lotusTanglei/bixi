@@ -101,6 +101,15 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-undertow</artifactId>
         </dependency>
+        <!-- Flyway 是 cloud 模式的唯一数据库迁移执行者（single 由 bixi-single 执行）。 -->
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-core</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.flywaydb</groupId>
+            <artifactId>flyway-mysql</artifactId>
+        </dependency>
     </dependencies>
 
     <profiles>
@@ -132,9 +141,9 @@
         <testResources>
             <testResource><directory>src/test/resources</directory></testResource>
             <testResource>
-                <directory>${project.basedir}/../../bixi-project-documents/sql</directory>
-                <targetPath>sql</targetPath>
-                <includes><include>01_schema.sql</include></includes>
+                <directory>${project.basedir}/../../sql/migrations</directory>
+                <targetPath>sql/migrations</targetPath>
+                <includes><include>V1__schema.sql</include></includes>
             </testResource>
         </testResources>
         <resources>
@@ -153,6 +162,13 @@
                     <include>**/*.xlsx</include>
                     <include>**/*.xls</include>
                 </includes>
+            </resource>
+            <!-- Flyway 迁移只保留仓库根 sql/migrations 一份，构建时复制进执行者类路径。 -->
+            <resource>
+                <directory>${project.basedir}/../../sql/migrations</directory>
+                <targetPath>db/migration</targetPath>
+                <filtering>false</filtering>
+                <includes><include>V*.sql</include></includes>
             </resource>
         </resources>
     </build>

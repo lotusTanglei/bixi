@@ -21,8 +21,16 @@ import java.lang.reflect.Method;
 @Slf4j
 public class SpringBeanTaskInvok implements TaskInvok {
 
+	private final JobInvokeTargetAllowlist jobInvokeTargetAllowlist;
+
+	public SpringBeanTaskInvok(JobInvokeTargetAllowlist jobInvokeTargetAllowlist) {
+		this.jobInvokeTargetAllowlist = jobInvokeTargetAllowlist;
+	}
+
 	@Override
 	public void invokMethod(SysJob sysJob) throws TaskException {
+		// bean 名称与方法同样来自任务表，必须先在服务端白名单登记。
+		jobInvokeTargetAllowlist.checkAllowed(sysJob.getClassName(), sysJob.getMethodName());
 		Object target;
 		Method method;
 		Object returnValue;

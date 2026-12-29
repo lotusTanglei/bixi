@@ -1,0 +1,1286 @@
+From dbe35d4131a8ccb8c0a38c87f7357d7b9dc64281 Mon Sep 17 00:00:00 2001
+From: traeagent <traeagent@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 18:30:04 +0800
+Subject: [PATCH] feat(security): audit sensitive writes, rate-limit anonymous
+ SMS, extend architecture gate (P1)
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+审计日志：
+- SysLogController#removeByIds 补 @SysLog("删除操作日志")。
+- SysUserController 的 password/lockUser/unlockUser 补 @SysLog（修改用户密码/锁定
+  用户账号/解锁用户账号），锁定与解锁是 @Inner 接口，切面对匿名与本地调用已做空值
+  保护，不影响登录链路。
+- 新增 SysLogAuditAnnotationTest：反射断言四个接口的标题存在、精确匹配且符合
+  「动作+资源」形态，不允许依赖 SpEL。
+
+短信限流：
+- 新增 SmsSendRateLimiter：来源 IP 与租户全局两个窗口计数，各自单键 Lua 完成
+  「自增+首次过期+比阈值」，避免先查后写；计数不可用时拒绝（验证码本身依赖 Redis）。
+- 顺序改为 IP/全局预算先于号码 60 秒冷却：避免攻击流量占满受害号码的冷却窗口。
+- 阈值配置化 bixi.sms.rate-limit.*（默认 IP 10 次/10 分钟、租户 300 次/10 分钟，
+  可用 SMS_RATE_LIMIT_* 覆盖），非正配置启动即失败。
+- IP 默认只取 TCP 对端地址，不信任 X-Forwarded-For；对端为回环/私网地址（网关或
+  反代）时跳过 IP 维度、只留全局，避免整片用户共用一个 IP 桶。需要真正的按客户端
+  限流时显式打开 honor-forwarded-for，并只取该头最后一跳。
+- 拒绝提示与号码冷却一致，不泄露号码是否注册。
+- 适配 SysMobileServiceImplTest 的构造点与调用点，新增 10 个用例（限流器 8 个 +
+  服务层 2 个）。
+
+架构门禁（scripts/verify-architecture.sh 新增 4 类规则，保留原有 6 条）：
+- biz-to-biz：bixi-module 业务实现模块之间只允许 test 作用域依赖。
+- entry-business-code：auth/gateway 主代码不得出现业务分层代码。
+- api-implementation：*-api 不得出现 Spring 组件、Mapper、ServiceImpl。
+- acceptance-location/reference/mapping：acceptance 影子域只能留在 upms-api 与
+  upms-biz，主代码不得引用，请求前缀不得与生产控制器重复。
+违规统一为「规则|路径|细节」，例外写入脚本内 allowlist（当前 1 条：组合根
+BixiUPMSApplication 必须扫描影子域，原因已注明）。docs/1_ARCHITECTURE.md 记录规则。
+
+验证（node v22.23.4，无 java/mvn/make/docker）：架构门禁静态部分 0 violation、
+1 allowlisted，5 条新规则均用反例验证会失败；S3 三个门禁与 acceptance-sms、
+acceptance-controller-contract、ops-contract-regression 等保持 0。Java 改动未经
+编译，未执行 Maven/容器验收，见证据文件第 6 节。
+
+AI-Assisted: true
+Reviewed-By: pending
+Evidence: docs/evidence/20261228-p1-security/README.md
+---
+ .env.example                                  |  12 ++
+ .../common/core/constant/CacheConstants.java  |  10 ++
+ .../config/SmsRateLimitConfiguration.java     |  23 +++
+ .../upms/config/SmsRateLimitProperties.java   |  49 ++++++
+ .../upms/controller/SysLogController.java     |   2 +
+ .../upms/controller/SysMobileController.java  |  65 +++++++-
+ .../upms/controller/SysUserController.java    |   3 +
+ .../bixi/upms/service/SysMobileService.java   |   9 +-
+ .../upms/service/impl/SmsSendRateLimiter.java |  91 +++++++++++
+ .../service/impl/SysMobileServiceImpl.java    |  12 +-
+ .../src/main/resources/application.yml        |  10 ++
+ .../controller/SysLogAuditAnnotationTest.java |  53 +++++++
+ .../service/impl/SmsSendRateLimiterTest.java  | 138 ++++++++++++++++
+ .../impl/SysMobileServiceImplTest.java        |  88 +++++++---
+ .../src/main/resources/application.yml        |   7 +
+ docs/1_ARCHITECTURE.md                        |  14 ++
+ docs/evidence/20261228-p1-security/README.md  | 150 ++++++++++++++++++
+ scripts/verify-architecture.sh                | 144 +++++++++++++++++
+ 18 files changed, 852 insertions(+), 28 deletions(-)
+ create mode 100644 bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/config/SmsRateLimitConfiguration.java
+ create mode 100644 bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/config/SmsRateLimitProperties.java
+ create mode 100644 bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/impl/SmsSendRateLimiter.java
+ create mode 100644 bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/controller/SysLogAuditAnnotationTest.java
+ create mode 100644 bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/service/impl/SmsSendRateLimiterTest.java
+ create mode 100644 docs/evidence/20261228-p1-security/README.md
+
+diff --git a/.env.example b/.env.example
+index cbdd52d..4b84c13 100644
+--- a/.env.example
++++ b/.env.example
+@@ -97,6 +97,18 @@ NOTICE_SMS_ENDPOINT=
+ NOTICE_WECHAT_ENABLED=false
+ NOTICE_WECHAT_ENDPOINT=
+ 
++# Anonymous SMS send limits (per phone number: fixed 60s cooldown).
++# Defaults are deliberately conservative; review against real traffic before raising.
++# The IP dimension only counts direct public clients; when the TCP peer is a private or
++# loopback address (gateway / reverse proxy) it is skipped and only the tenant-wide limit applies.
++SMS_RATE_LIMIT_IP_MAX=10
++SMS_RATE_LIMIT_IP_WINDOW_SECONDS=600
++SMS_RATE_LIMIT_GLOBAL_MAX=300
++SMS_RATE_LIMIT_GLOBAL_WINDOW_SECONDS=600
++# Enable only behind a trusted proxy/gateway that appends the real client address
++# to X-Forwarded-For; otherwise callers can spoof the IP dimension.
++SMS_RATE_LIMIT_HONOR_FORWARDED_FOR=false
++
+ # Database
+ MYSQL_DATABASE=bixi
+ MYSQL_USERNAME=bixi
+diff --git a/bixi-common/bixi-common-core/src/main/java/com/lotus/bixi/common/core/constant/CacheConstants.java b/bixi-common/bixi-common-core/src/main/java/com/lotus/bixi/common/core/constant/CacheConstants.java
+index a0fdb07..2507f04 100644
+--- a/bixi-common/bixi-common-core/src/main/java/com/lotus/bixi/common/core/constant/CacheConstants.java
++++ b/bixi-common/bixi-common-core/src/main/java/com/lotus/bixi/common/core/constant/CacheConstants.java
+@@ -78,6 +78,16 @@ public interface CacheConstants {
+      */
+     String SMS_RATE_LIMIT_KEY = "SMS_RATE_LIMIT_KEY:";
+ 
++    /**
++     * 匿名短信按来源 IP 的发送窗口计数前缀
++     */
++    String SMS_IP_RATE_LIMIT_KEY = "SMS_IP_RATE_LIMIT_KEY:";
++
++    /**
++     * 匿名短信按租户的全局发送窗口计数前缀
++     */
++    String SMS_GLOBAL_RATE_LIMIT_KEY = "SMS_GLOBAL_RATE_LIMIT_KEY:";
++
+     /**
+      * 默认过期时间，单位：秒（12小时）
+      */
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/config/SmsRateLimitConfiguration.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/config/SmsRateLimitConfiguration.java
+new file mode 100644
+index 0000000..75eb448
+--- /dev/null
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/config/SmsRateLimitConfiguration.java
+@@ -0,0 +1,23 @@
++package com.lotus.bixi.upms.config;
++
++import com.lotus.bixi.upms.service.impl.SmsSendRateLimiter;
++import org.springframework.boot.context.properties.EnableConfigurationProperties;
++import org.springframework.context.annotation.Bean;
++import org.springframework.context.annotation.Configuration;
++import org.springframework.data.redis.core.RedisTemplate;
++
++/**
++ * 匿名短信限流装配：阈值来自 {@code bixi.sms.rate-limit.*}，默认值见
++ * {@link SmsRateLimitProperties}。
++ */
++@Configuration(proxyBeanMethods = false)
++@EnableConfigurationProperties(SmsRateLimitProperties.class)
++public class SmsRateLimitConfiguration {
++
++    @Bean
++    public SmsSendRateLimiter smsSendRateLimiter(RedisTemplate<String, Object> redisTemplate,
++            SmsRateLimitProperties properties) {
++        return new SmsSendRateLimiter(redisTemplate, properties);
++    }
++
++}
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/config/SmsRateLimitProperties.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/config/SmsRateLimitProperties.java
+new file mode 100644
+index 0000000..4519df0
+--- /dev/null
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/config/SmsRateLimitProperties.java
+@@ -0,0 +1,49 @@
++package com.lotus.bixi.upms.config;
++
++import lombok.Data;
++import org.springframework.boot.context.properties.ConfigurationProperties;
++
++/**
++ * 匿名短信发送的限流阈值。
++ *
++ * <p>
++ * 除按手机号 60 秒一次的既有约束外，anon 短信接口还受两个窗口计数保护：
++ * </p>
++ * <ul>
++ * <li>来源 IP：默认 10 次 / 10 分钟，阻断单机批量刷号；</li>
++ * <li>租户全局：默认 300 次 / 10 分钟，兜住短信成本与供应商配额。</li>
++ * </ul>
++ *
++ * <p>
++ * 默认值刻意保守：正常用户一次登录只发一条，10 分钟 10 条足够重试；全局 300 条对应
++ * 单租户每 10 分钟的量级上限。生产环境请按真实流量调整，不要为了“少打扰”调大。
++ * </p>
++ *
++ * <p>
++ * {@code honorForwardedFor} 默认为 {@code false}：只有确认部署在可信反向代理/网关之后，
++ * 且代理会把真实客户端地址追加到 {@code X-Forwarded-For} 末尾时才可打开；否则调用方
++ * 可以自带请求头伪造来源 IP，IP 维度限流会失效。未打开时，若 TCP 对端是回环/私网
++ * 地址（说明请求来自网关或反代），IP 维度自动跳过，只保留租户全局维度，避免整片
++ * 用户共用同一个 IP 桶。
++ * </p>
++ */
++@Data
++@ConfigurationProperties(prefix = "bixi.sms.rate-limit")
++public class SmsRateLimitProperties {
++
++    /** 单个来源 IP 在窗口内允许的发送次数。 */
++    private int ipMaxPerWindow = 10;
++
++    /** 来源 IP 计数窗口长度（秒）。 */
++    private long ipWindowSeconds = 600;
++
++    /** 单个租户在窗口内允许的发送次数。 */
++    private int globalMaxPerWindow = 300;
++
++    /** 租户全局计数窗口长度（秒）。 */
++    private long globalWindowSeconds = 600;
++
++    /** 是否信任 {@code X-Forwarded-For} 的最后一跳作为客户端 IP。 */
++    private boolean honorForwardedFor = false;
++
++}
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysLogController.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysLogController.java
+index 94c6b59..799449f 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysLogController.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysLogController.java
+@@ -9,6 +9,7 @@ import com.lotus.bixi.upms.api.entity.SysLog;
+ import com.lotus.bixi.upms.api.service.OperationLogService;
+ import com.lotus.bixi.upms.service.SysLogService;
+ import com.lotus.bixi.common.core.util.R;
++import com.lotus.bixi.common.log.annotation.SysLog;
+ import com.lotus.bixi.common.security.annotation.HasPermission;
+ import com.lotus.bixi.common.security.annotation.Inner;
+ import com.pig4cloud.plugin.excel.annotation.ResponseExcel;
+@@ -60,6 +61,7 @@ public class SysLogController {
+      * @param ids ID
+      * @return success/false
+      */
++    @SysLog("删除操作日志")
+     @DeleteMapping
+     @HasPermission("sys_log_del")
+     public R removeByIds(@RequestBody Long[] ids) {
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysMobileController.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysMobileController.java
+index b9392c8..373b221 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysMobileController.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysMobileController.java
+@@ -1,19 +1,23 @@
+-
+-
+ package com.lotus.bixi.upms.controller;
+ 
++import com.lotus.bixi.upms.config.SmsRateLimitProperties;
+ import com.lotus.bixi.upms.service.SysMobileService;
+ import com.lotus.bixi.common.core.util.R;
+ import com.lotus.bixi.common.security.annotation.Inner;
+ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+ import io.swagger.v3.oas.annotations.tags.Tag;
++import jakarta.servlet.http.HttpServletRequest;
+ import lombok.AllArgsConstructor;
+ import org.springframework.http.HttpHeaders;
++import org.springframework.util.StringUtils;
+ import org.springframework.web.bind.annotation.GetMapping;
+ import org.springframework.web.bind.annotation.PathVariable;
+ import org.springframework.web.bind.annotation.RequestMapping;
+ import org.springframework.web.bind.annotation.RestController;
+ 
++import java.net.InetAddress;
++import java.net.UnknownHostException;
++
+ /**
+  * @author 唐磊
+  * @date 2025-01-01
+@@ -27,12 +31,65 @@ import org.springframework.web.bind.annotation.RestController;
+ @SecurityRequirement(name = HttpHeaders.AUTHORIZATION)
+ public class SysMobileController {
+ 
++    private static final String FORWARDED_FOR = "X-Forwarded-For";
++
+     private final SysMobileService mobileService;
+ 
++    private final SmsRateLimitProperties rateLimitProperties;
++
+     @Inner(value = false)
+     @GetMapping("/{mobile}")
+-    public R sendSmsCode(@PathVariable String mobile) {
+-        return mobileService.sendSmsCode(mobile);
++    public R sendSmsCode(@PathVariable String mobile, HttpServletRequest request) {
++        return mobileService.sendSmsCode(mobile, clientIp(request));
++    }
++
++    /**
++     * 解析用于限流的客户端 IP。
++     *
++     * <p>
++     * 默认只看 TCP 对端地址，不信任任何请求头：调用方自带 {@code X-Forwarded-For}
++     * 就能绕过 IP 维度限流。只有在确认部署于可信代理/网关之后，并把
++     * {@code bixi.sms.rate-limit.honor-forwarded-for} 打开时，才采用该头最后一跳
++     * （由最近一跳代理追加的地址）。
++     * </p>
++     *
++     * <p>
++     * 对端是回环/私网地址时返回 {@code null}：这说明请求来自网关或反向代理，同一个
++     * 地址代表整片用户，按 IP 计数会把正常登录互相挤占，此时只保留租户全局维度。
++     * </p>
++     */
++    private String clientIp(HttpServletRequest request) {
++        if (rateLimitProperties.isHonorForwardedFor()) {
++            String forwarded = request.getHeader(FORWARDED_FOR);
++            if (StringUtils.hasText(forwarded)) {
++                String lastHop = forwarded.substring(forwarded.lastIndexOf(',') + 1).trim();
++                if (StringUtils.hasText(lastHop)) {
++                    return lastHop;
++                }
++            }
++        }
++        String remoteAddr = request.getRemoteAddr();
++        return isDirectClientAddress(remoteAddr) ? remoteAddr : null;
++    }
++
++    private boolean isDirectClientAddress(String remoteAddr) {
++        if (!StringUtils.hasText(remoteAddr)) {
++            return false;
++        }
++        try {
++            InetAddress address = InetAddress.getByName(remoteAddr);
++            return !(address.isAnyLocalAddress() || address.isLoopbackAddress()
++                    || address.isLinkLocalAddress() || address.isSiteLocalAddress()
++                    || isUniqueLocalAddress(address));
++        } catch (UnknownHostException invalid) {
++            return false;
++        }
++    }
++
++    /** IPv6 唯一本地地址（fc00::/7），JDK 的 InetAddress 没有直接判定方法。 */
++    private boolean isUniqueLocalAddress(InetAddress address) {
++        byte[] raw = address.getAddress();
++        return raw.length == 16 && (raw[0] & 0xfe) == 0xfc;
+     }
+ 
+ }
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysUserController.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysUserController.java
+index 610bd55..60d797b 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysUserController.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysUserController.java
+@@ -221,6 +221,7 @@ public class SysUserController {
+      * @param username 用户名
+      * @return R
+      */@Inner
++    @SysLog("锁定用户账号")
+     @PutMapping("/lock/{username}")
+     public R lockUser(@PathVariable String username) {
+         return R.ok(userService.lockUser(username));
+@@ -233,11 +234,13 @@ public class SysUserController {
+      * @return R
+      */
+     @Inner
++    @SysLog("解锁用户账号")
+     @PutMapping("/unlock/{username}")
+     public R unlockUser(@PathVariable String username) {
+         return R.ok(userService.unlockUser(username));
+     }
+ 
++    @SysLog("修改用户密码")
+     @PutMapping("/password")
+     public R password(@RequestBody UserDTO userDto) {
+         String username = SecurityUtils.getUser().getUsername();
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/SysMobileService.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/SysMobileService.java
+index 3f30b02..f6fe12e 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/SysMobileService.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/SysMobileService.java
+@@ -13,9 +13,14 @@ public interface SysMobileService {
+     /**
+      * 发送手机验证码
+      *
+-     * @param mobile mobile
++     * <p>
++     * 匿名入口，除号码级冷却外还受来源 IP 与租户全局窗口限流约束。
++     * </p>
++     *
++     * @param mobile   手机号
++     * @param clientIp 调用方 IP，由 Web 入口解析后传入，用于 IP 维度限流
+      * @return code
+      */
+-    R<Boolean> sendSmsCode(String mobile);
++    R<Boolean> sendSmsCode(String mobile, String clientIp);
+ 
+ }
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/impl/SmsSendRateLimiter.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/impl/SmsSendRateLimiter.java
+new file mode 100644
+index 0000000..4beeb44
+--- /dev/null
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/impl/SmsSendRateLimiter.java
+@@ -0,0 +1,91 @@
++package com.lotus.bixi.upms.service.impl;
++
++import com.lotus.bixi.common.core.constant.CacheConstants;
++import com.lotus.bixi.common.core.context.TenantContextHolder;
++import com.lotus.bixi.upms.config.SmsRateLimitProperties;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.data.redis.core.RedisTemplate;
++import org.springframework.data.redis.core.script.DefaultRedisScript;
++import org.springframework.data.redis.core.script.RedisScript;
++
++import java.util.List;
++import java.util.concurrent.TimeUnit;
++
++/**
++ * 匿名短信的来源 IP 与租户全局窗口限流。
++ *
++ * <p>
++ * 与按手机号的 60 秒冷却互补：手机号冷却保护单个号码不被反复打扰，本类保护短信配额
++ * 与供应商调用成本。两个维度各自用单键 Lua 完成「自增 + 首次设置过期 + 比阈值」，
++ * 避免并发下的先查后写；超过 IP 上限时不再消耗全局预算。
++ * </p>
++ *
++ * <p>
++ * {@code clientIp} 为 {@code null} 表示入口无法识别可信的直连客户端（例如经网关或
++ * 反向代理转发、对端是私网地址），此时跳过 IP 维度、只保留租户全局维度——否则整个
++ * 部署会共用同一个 IP 桶，正常登录会互相挤占。
++ * </p>
++ *
++ * <p>
++ * 计数不可用（Redis 异常或脚本返回空）时按拒绝处理：短信验证码本身依赖 Redis 存储，
++ * 计数失败说明基础依赖已不可用，放行只会把失败推到更贵的环节。
++ * </p>
++ */
++@Slf4j
++public class SmsSendRateLimiter {
++
++    private static final RedisScript<Long> WINDOW_LIMIT = new DefaultRedisScript<>(
++            "local current = redis.call('incr', KEYS[1]) "
++                    + "if current == 1 then redis.call('pexpire', KEYS[1], ARGV[2]) end "
++                    + "if current > tonumber(ARGV[1]) then return 0 end "
++                    + "return 1",
++            Long.class);
++
++    private final RedisTemplate<String, Object> redisTemplate;
++
++    private final SmsRateLimitProperties properties;
++
++    public SmsSendRateLimiter(RedisTemplate<String, Object> redisTemplate, SmsRateLimitProperties properties) {
++        this.redisTemplate = redisTemplate;
++        this.properties = properties;
++        requirePositive(properties.getIpMaxPerWindow(), "ipMaxPerWindow");
++        requirePositive(properties.getIpWindowSeconds(), "ipWindowSeconds");
++        requirePositive(properties.getGlobalMaxPerWindow(), "globalMaxPerWindow");
++        requirePositive(properties.getGlobalWindowSeconds(), "globalWindowSeconds");
++    }
++
++    /**
++     * 判断本次匿名短信请求是否仍在配额内，并消耗对应计数。
++     * @param clientIp 可信的直连客户端 IP；null 表示无法识别，只应用全局维度
++     * @return true 表示允许继续发送
++     */
++    public boolean allow(String clientIp) {
++        Long tenantId = TenantContextHolder.get();
++        if (clientIp != null && !clientIp.isBlank()) {
++            String ipKey = CacheConstants.tenantKey(CacheConstants.SMS_IP_RATE_LIMIT_KEY, tenantId) + clientIp.trim();
++            if (!withinWindow(ipKey, properties.getIpMaxPerWindow(), properties.getIpWindowSeconds())) {
++                return false;
++            }
++        }
++        String globalKey = CacheConstants.tenantKey(CacheConstants.SMS_GLOBAL_RATE_LIMIT_KEY, tenantId);
++        return withinWindow(globalKey, properties.getGlobalMaxPerWindow(), properties.getGlobalWindowSeconds());
++    }
++
++    private boolean withinWindow(String key, int maxPerWindow, long windowSeconds) {
++        try {
++            Long allowed = redisTemplate.execute(WINDOW_LIMIT, List.of(key), String.valueOf(maxPerWindow),
++                    String.valueOf(TimeUnit.SECONDS.toMillis(windowSeconds)));
++            return Long.valueOf(1L).equals(allowed);
++        } catch (RuntimeException unavailable) {
++            log.warn("SMS rate limit counter unavailable, denying request");
++            return false;
++        }
++    }
++
++    private static void requirePositive(long value, String name) {
++        if (value <= 0) {
++            throw new IllegalArgumentException("bixi.sms.rate-limit." + name + " must be positive");
++        }
++    }
++
++}
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/impl/SysMobileServiceImpl.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/impl/SysMobileServiceImpl.java
+index d4fca95..74be81b 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/impl/SysMobileServiceImpl.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/service/impl/SysMobileServiceImpl.java
+@@ -46,22 +46,30 @@ public class SysMobileServiceImpl implements SysMobileService {
+ 
+     private final Executor smsDeliveryExecutor;
+ 
++    private final SmsSendRateLimiter smsSendRateLimiter;
++
+     public SysMobileServiceImpl(RedisTemplate<String, Object> redisTemplate, SysUserMapper sysUserMapper,
+-                                SmsSender smsSender, @Qualifier("smsDeliveryExecutor") Executor smsDeliveryExecutor) {
++                                SmsSender smsSender, @Qualifier("smsDeliveryExecutor") Executor smsDeliveryExecutor,
++                                SmsSendRateLimiter smsSendRateLimiter) {
+         this.redisTemplate = redisTemplate;
+         this.sysUserMapper = sysUserMapper;
+         this.smsSender = smsSender;
+         this.smsDeliveryExecutor = smsDeliveryExecutor;
++        this.smsSendRateLimiter = smsSendRateLimiter;
+     }
+ 
+     @Override
+-    public R<Boolean> sendSmsCode(String mobile) {
++    public R<Boolean> sendSmsCode(String mobile, String clientIp) {
+         if (mobile == null || mobile.length() != 11 || !mobile.matches("1[3-9]\\d{9}")) {
+             return R.failed("手机号格式不正确");
+         }
+         if (!smsSender.isConfigured()) {
+             return R.failed("短信发送失败，请稍后再试");
+         }
++        // IP 与租户全局窗口先于号码冷却：被攻击的号码不应因攻击流量被锁死 60 秒。
++        if (!smsSendRateLimiter.allow(clientIp)) {
++            return R.failed("验证码发送过于频繁，请稍后再试");
++        }
+ 
+         String rateLimitKey = CacheConstants.tenantKey(CacheConstants.SMS_RATE_LIMIT_KEY, TenantContextHolder.get()) + mobile;
+         if (!Boolean.TRUE.equals(redisTemplate.opsForValue()
+diff --git a/bixi-module/bixi-upms-biz/src/main/resources/application.yml b/bixi-module/bixi-upms-biz/src/main/resources/application.yml
+index 803f6a9..a517fa7 100644
+--- a/bixi-module/bixi-upms-biz/src/main/resources/application.yml
++++ b/bixi-module/bixi-upms-biz/src/main/resources/application.yml
+@@ -36,3 +36,13 @@ spring:
+       - nacos:bixi-common-oss-@profiles.active@.yml
+       # 公共mq配置文件
+       - nacos:bixi-common-mq-@profiles.active@.yml
++
++# 匿名短信限流：默认值刻意保守，可用环境变量覆盖。
++bixi:
++  sms:
++    rate-limit:
++      ip-max-per-window: ${SMS_RATE_LIMIT_IP_MAX:10}
++      ip-window-seconds: ${SMS_RATE_LIMIT_IP_WINDOW_SECONDS:600}
++      global-max-per-window: ${SMS_RATE_LIMIT_GLOBAL_MAX:300}
++      global-window-seconds: ${SMS_RATE_LIMIT_GLOBAL_WINDOW_SECONDS:600}
++      honor-forwarded-for: ${SMS_RATE_LIMIT_HONOR_FORWARDED_FOR:false}
+diff --git a/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/controller/SysLogAuditAnnotationTest.java b/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/controller/SysLogAuditAnnotationTest.java
+new file mode 100644
+index 0000000..4a91e6c
+--- /dev/null
++++ b/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/controller/SysLogAuditAnnotationTest.java
+@@ -0,0 +1,53 @@
++package com.lotus.bixi.upms.controller;
++
++import com.lotus.bixi.common.log.annotation.SysLog;
++import com.lotus.bixi.upms.api.dto.UserDTO;
++import org.junit.jupiter.api.Test;
++
++import java.lang.reflect.Method;
++
++import static org.assertj.core.api.Assertions.assertThat;
++
++/**
++ * 审计覆盖契约：日志删除、改密、锁定、解锁都属于敏感写操作，必须带 {@code @SysLog}，
++ * 且标题保持「动作 + 资源」形态，便于按标题检索与统计。
++ */
++class SysLogAuditAnnotationTest {
++
++    private static final String ACTION_RESOURCE = "^(新增|修改|删除|锁定|解锁|导入|导出|重置|发送)[\\u4e00-\\u9fa5A-Za-z0-9]{2,}$";
++
++    @Test
++    void deletingOperationLogsIsAudited() throws NoSuchMethodException {
++        Method method = SysLogController.class.getMethod("removeByIds", Long[].class);
++
++        assertThat(title(method)).isEqualTo("删除操作日志");
++    }
++
++    @Test
++    void credentialAndLockChangesAreAudited() throws NoSuchMethodException {
++        assertThat(title(SysUserController.class.getMethod("password", UserDTO.class))).isEqualTo("修改用户密码");
++        assertThat(title(SysUserController.class.getMethod("lockUser", String.class))).isEqualTo("锁定用户账号");
++        assertThat(title(SysUserController.class.getMethod("unlockUser", String.class))).isEqualTo("解锁用户账号");
++    }
++
++    @Test
++    void auditTitlesFollowActionPlusResourceShape() throws NoSuchMethodException {
++        Method[] audited = { SysLogController.class.getMethod("removeByIds", Long[].class),
++                SysUserController.class.getMethod("password", UserDTO.class),
++                SysUserController.class.getMethod("lockUser", String.class),
++                SysUserController.class.getMethod("unlockUser", String.class) };
++
++        for (Method method : audited) {
++            assertThat(title(method)).as("%s title", method.getName()).matches(ACTION_RESOURCE);
++            assertThat(method.getAnnotation(SysLog.class).expression())
++                    .as("%s must not depend on SpEL for its title", method.getName()).isEmpty();
++        }
++    }
++
++    private String title(Method method) {
++        SysLog annotation = method.getAnnotation(SysLog.class);
++        assertThat(annotation).as("%s is missing @SysLog", method.getName()).isNotNull();
++        return annotation.value();
++    }
++
++}
+diff --git a/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/service/impl/SmsSendRateLimiterTest.java b/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/service/impl/SmsSendRateLimiterTest.java
+new file mode 100644
+index 0000000..79581e6
+--- /dev/null
++++ b/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/service/impl/SmsSendRateLimiterTest.java
+@@ -0,0 +1,138 @@
++package com.lotus.bixi.upms.service.impl;
++
++import com.lotus.bixi.common.core.constant.CacheConstants;
++import com.lotus.bixi.common.core.context.TenantContextHolder;
++import com.lotus.bixi.upms.config.SmsRateLimitProperties;
++import org.junit.jupiter.api.AfterEach;
++import org.junit.jupiter.api.BeforeEach;
++import org.junit.jupiter.api.Test;
++import org.junit.jupiter.api.extension.ExtendWith;
++import org.mockito.ArgumentCaptor;
++import org.mockito.Mock;
++import org.mockito.junit.jupiter.MockitoExtension;
++import org.springframework.data.redis.core.RedisTemplate;
++import org.springframework.data.redis.core.script.RedisScript;
++
++import java.util.List;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++import static org.mockito.ArgumentMatchers.any;
++import static org.mockito.ArgumentMatchers.anyList;
++import static org.mockito.ArgumentMatchers.anyString;
++import static org.mockito.ArgumentMatchers.eq;
++import static org.mockito.Mockito.times;
++import static org.mockito.Mockito.verify;
++import static org.mockito.Mockito.when;
++
++@ExtendWith(MockitoExtension.class)
++class SmsSendRateLimiterTest {
++
++    @Mock
++    RedisTemplate<String, Object> redisTemplate;
++
++    SmsRateLimitProperties properties;
++
++    SmsSendRateLimiter limiter;
++
++    @BeforeEach
++    void setUp() {
++        TenantContextHolder.set(1L);
++        properties = new SmsRateLimitProperties();
++        limiter = new SmsSendRateLimiter(redisTemplate, properties);
++    }
++
++    @AfterEach
++    void clearTenant() {
++        TenantContextHolder.clear();
++    }
++
++    @Test
++    void allowsWhenWindowCountersAreWithinQuota() {
++        when(redisTemplate.execute(any(RedisScript.class), anyList(), anyString(), anyString())).thenReturn(1L);
++
++        assertThat(limiter.allow("203.0.113.9")).isTrue();
++
++        verify(redisTemplate, times(2)).execute(any(RedisScript.class), anyList(), anyString(), anyString());
++    }
++
++    @Test
++    void deniesWhenAnyCounterExceedsQuota() {
++        when(redisTemplate.execute(any(RedisScript.class), anyList(), anyString(), anyString())).thenReturn(0L);
++
++        assertThat(limiter.allow("203.0.113.9")).isFalse();
++    }
++
++    @Test
++    void failsClosedWhenCounterIsUnavailable() {
++        when(redisTemplate.execute(any(RedisScript.class), anyList(), anyString(), anyString())).thenReturn(null);
++
++        assertThat(limiter.allow("203.0.113.9")).isFalse();
++    }
++
++    @Test
++    void failsClosedWhenRedisThrows() {
++        when(redisTemplate.execute(any(RedisScript.class), anyList(), anyString(), anyString()))
++                .thenThrow(new IllegalStateException("redis down"));
++
++        assertThat(limiter.allow("203.0.113.9")).isFalse();
++    }
++
++    @Test
++    void countsTenantScopedIpThenGlobalWithConfiguredWindows() {
++        properties.setIpMaxPerWindow(3);
++        properties.setIpWindowSeconds(120);
++        properties.setGlobalMaxPerWindow(30);
++        properties.setGlobalWindowSeconds(900);
++        SmsSendRateLimiter configured = new SmsSendRateLimiter(redisTemplate, properties);
++        when(redisTemplate.execute(any(RedisScript.class), anyList(), anyString(), anyString())).thenReturn(1L);
++
++        configured.allow("203.0.113.9");
++
++        @SuppressWarnings("unchecked")
++        ArgumentCaptor<List<String>> ipKeys = ArgumentCaptor.forClass(List.class);
++        @SuppressWarnings("unchecked")
++        ArgumentCaptor<List<String>> globalKeys = ArgumentCaptor.forClass(List.class);
++        verify(redisTemplate).execute(any(RedisScript.class), ipKeys.capture(), eq("3"), eq("120000"));
++        verify(redisTemplate).execute(any(RedisScript.class), globalKeys.capture(), eq("30"), eq("900000"));
++        assertThat(ipKeys.getValue())
++                .containsExactly(CacheConstants.tenantKey(CacheConstants.SMS_IP_RATE_LIMIT_KEY, 1L) + "203.0.113.9");
++        assertThat(globalKeys.getValue())
++                .containsExactly(CacheConstants.tenantKey(CacheConstants.SMS_GLOBAL_RATE_LIMIT_KEY, 1L));
++    }
++
++    @Test
++    void skipsIpDimensionWhenClientAddressIsNotTrusted() {
++        when(redisTemplate.execute(any(RedisScript.class), anyList(), anyString(), anyString())).thenReturn(1L);
++
++        assertThat(limiter.allow(null)).isTrue();
++        assertThat(limiter.allow("  ")).isTrue();
++
++        @SuppressWarnings("unchecked")
++        ArgumentCaptor<List<String>> keys = ArgumentCaptor.forClass(List.class);
++        verify(redisTemplate, times(2)).execute(any(RedisScript.class), keys.capture(), eq("300"), eq("600000"));
++        assertThat(keys.getAllValues()).allSatisfy(captured -> assertThat(captured)
++                .containsExactly(CacheConstants.tenantKey(CacheConstants.SMS_GLOBAL_RATE_LIMIT_KEY, 1L)));
++    }
++
++    @Test
++    void rejectsNonPositiveThresholds() {
++        SmsRateLimitProperties invalid = new SmsRateLimitProperties();
++        invalid.setIpMaxPerWindow(0);
++
++        assertThatThrownBy(() -> new SmsSendRateLimiter(redisTemplate, invalid))
++                .isInstanceOf(IllegalArgumentException.class)
++                .hasMessageContaining("ipMaxPerWindow");
++    }
++
++    @Test
++    void rejectsNonPositiveWindows() {
++        SmsRateLimitProperties invalid = new SmsRateLimitProperties();
++        invalid.setGlobalWindowSeconds(-1);
++
++        assertThatThrownBy(() -> new SmsSendRateLimiter(redisTemplate, invalid))
++                .isInstanceOf(IllegalArgumentException.class)
++                .hasMessageContaining("globalWindowSeconds");
++    }
++
++}
+diff --git a/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/service/impl/SysMobileServiceImplTest.java b/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/service/impl/SysMobileServiceImplTest.java
+index 03ef58a..25a7cdb 100644
+--- a/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/service/impl/SysMobileServiceImplTest.java
++++ b/bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/service/impl/SysMobileServiceImplTest.java
+@@ -6,6 +6,7 @@ import com.lotus.bixi.common.core.context.TenantContextHolder;
+ import com.lotus.bixi.common.core.util.R;
+ import com.lotus.bixi.upms.api.entity.SysUser;
+ import com.lotus.bixi.upms.mapper.SysUserMapper;
++import com.lotus.bixi.upms.config.SmsRateLimitProperties;
+ import com.lotus.bixi.upms.service.SmsSender;
+ import org.junit.jupiter.api.Test;
+ import org.junit.jupiter.api.AfterEach;
+@@ -38,10 +39,20 @@ import static org.mockito.Mockito.*;
+ @ExtendWith(MockitoExtension.class)
+ class SysMobileServiceImplTest {
+ 
++	private static final String CLIENT_IP = "203.0.113.9";
++
++	SmsSendRateLimiter allowAllIpAndGlobal;
++
+ 	@BeforeEach
+ 	void useDefaultTenant() {
+ 		TenantContextHolder.set(1L);
+-		service = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, Runnable::run);
++		allowAllIpAndGlobal = new SmsSendRateLimiter(redisTemplate, new SmsRateLimitProperties()) {
++			@Override
++			public boolean allow(String clientIp) {
++				return true;
++			}
++		};
++		service = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, Runnable::run, allowAllIpAndGlobal);
+ 	}
+ 
+ 	@AfterEach
+@@ -67,7 +78,7 @@ class SysMobileServiceImplTest {
+ 	void malformedMobileNeverClaimsRedisKeyOrLooksUpUser() {
+ 		for (String mobile : new String[] { null, "", "12800138000", "13800138000x",
+ 				"13800138000".repeat(100) }) {
+-			R<Boolean> result = service.sendSmsCode(mobile);
++			R<Boolean> result = service.sendSmsCode(mobile, CLIENT_IP);
+ 			assertThat(result.getCode()).isNotZero();
+ 		}
+ 		verifyNoInteractions(redisTemplate, userMapper, smsSender);
+@@ -79,7 +90,7 @@ class SysMobileServiceImplTest {
+ 		when(valueOperations.setIfAbsent(CacheConstants.tenantKey(CacheConstants.SMS_RATE_LIMIT_KEY, 1L)
+ 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(true);
+ 
+-		R<Boolean> result = service.sendSmsCode("13800138000");
++		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
+ 
+ 		assertThat(result.getCode()).isEqualTo(0);
+ 		assertThat(result.getData()).isTrue();
+@@ -93,10 +104,10 @@ class SysMobileServiceImplTest {
+ 	@Test
+ 	void missingProviderGivesSameFailureForKnownAndUnknownMobiles() {
+ 		SysMobileServiceImpl withoutProvider = new SysMobileServiceImpl(redisTemplate, userMapper,
+-				new NoopSmsSender(), Runnable::run);
++				new NoopSmsSender(), Runnable::run, allowAllIpAndGlobal);
+ 
+-		R<Boolean> unknown = withoutProvider.sendSmsCode("13800138000");
+-		R<Boolean> known = withoutProvider.sendSmsCode("13900139000");
++		R<Boolean> unknown = withoutProvider.sendSmsCode("13800138000", CLIENT_IP);
++		R<Boolean> known = withoutProvider.sendSmsCode("13900139000", CLIENT_IP);
+ 
+ 		assertThat(unknown.getCode()).isEqualTo(1);
+ 		assertThat(known.getCode()).isEqualTo(unknown.getCode());
+@@ -111,8 +122,8 @@ class SysMobileServiceImplTest {
+ 		when(valueOperations.setIfAbsent(CacheConstants.tenantKey(CacheConstants.SMS_RATE_LIMIT_KEY, 1L)
+ 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(false, null);
+ 
+-		R<Boolean> occupied = service.sendSmsCode("13800138000");
+-		R<Boolean> indeterminate = service.sendSmsCode("13800138000");
++		R<Boolean> occupied = service.sendSmsCode("13800138000", CLIENT_IP);
++		R<Boolean> indeterminate = service.sendSmsCode("13800138000", CLIENT_IP);
+ 
+ 		assertThat(occupied.getCode()).isEqualTo(1);
+ 		assertThat(occupied.getMsg()).contains("频繁");
+@@ -122,6 +133,34 @@ class SysMobileServiceImplTest {
+ 		verify(valueOperations, never()).set(anyString(), any(), anyLong(), any(TimeUnit.class));
+ 	}
+ 
++	@Test
++	void anonymousQuotaDenialStopsBeforeNumberCooldownAndUserLookup() {
++		SysMobileServiceImpl limitedService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender,
++				Runnable::run, denyingQuota());
++
++		R<Boolean> denied = limitedService.sendSmsCode("13800138000", CLIENT_IP);
++
++		assertThat(denied.getCode()).isEqualTo(1);
++		assertThat(denied.getMsg()).isEqualTo("验证码发送过于频繁，请稍后再试");
++		verifyNoInteractions(userMapper, redisTemplate);
++		verify(smsSender, never()).send(anyString(), anyString());
++	}
++
++	@Test
++	void anonymousQuotaDenialUsesSameMessageAsNumberCooldown() {
++		when(redisTemplate.opsForValue()).thenReturn(valueOperations);
++		when(valueOperations.setIfAbsent(CacheConstants.tenantKey(CacheConstants.SMS_RATE_LIMIT_KEY, 1L)
++				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(false);
++		SysMobileServiceImpl limitedService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender,
++				Runnable::run, denyingQuota());
++
++		R<Boolean> cooledDown = service.sendSmsCode("13800138000", CLIENT_IP);
++		R<Boolean> denied = limitedService.sendSmsCode("13900139000", CLIENT_IP);
++
++		assertThat(denied.getCode()).isEqualTo(cooledDown.getCode());
++		assertThat(denied.getMsg()).isEqualTo(cooledDown.getMsg());
++	}
++
+ 	@Test
+ 	void successfulSendStoresCodeAndRateLimitInRedis() {
+ 		when(userMapper.selectOne(any(Wrapper.class))).thenReturn(new SysUser());
+@@ -130,7 +169,7 @@ class SysMobileServiceImplTest {
+ 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(true);
+ 		when(smsSender.send(eq("13800138000"), anyString())).thenReturn(true);
+ 
+-		R<Boolean> result = service.sendSmsCode("13800138000");
++		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
+ 
+ 		assertThat(result.getCode()).isEqualTo(0);
+ 		assertThat(result.getData()).isTrue();
+@@ -161,7 +200,7 @@ class SysMobileServiceImplTest {
+ 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(true);
+ 		when(smsSender.send(anyString(), anyString())).thenReturn(false);
+ 
+-		R<Boolean> result = service.sendSmsCode("13800138000");
++		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
+ 
+ 		assertThat(result.getCode()).isEqualTo(0);
+ 		assertThat(result.getData()).isTrue();
+@@ -182,7 +221,7 @@ class SysMobileServiceImplTest {
+ 				+ "13800138000", "1", 60L, TimeUnit.SECONDS)).thenReturn(true);
+ 		when(smsSender.send(anyString(), anyString())).thenThrow(new IllegalStateException("provider unavailable"));
+ 
+-		R<Boolean> result = service.sendSmsCode("13800138000");
++		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
+ 
+ 		assertThat(result.getCode()).isEqualTo(0);
+ 		assertThat(result.getData()).isTrue();
+@@ -210,7 +249,7 @@ class SysMobileServiceImplTest {
+ 			storedCode.set(replacement);
+ 			return false;
+ 		});
+-		R<Boolean> result = service.sendSmsCode("13800138000");
++		R<Boolean> result = service.sendSmsCode("13800138000", CLIENT_IP);
+ 
+ 		assertThat(result.getCode()).isZero();
+ 		assertThat(storedCode.get()).isEqualTo(newerCode.get());
+@@ -231,12 +270,12 @@ class SysMobileServiceImplTest {
+ 		});
+ 		ExecutorService requestThread = Executors.newSingleThreadExecutor();
+ 		ExecutorService deliveryThread = Executors.newSingleThreadExecutor();
+-		SysMobileServiceImpl asyncService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, deliveryThread);
++		SysMobileServiceImpl asyncService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, deliveryThread, allowAllIpAndGlobal);
+ 		try {
+ 			Future<R<Boolean>> response = requestThread.submit(() -> {
+ 				TenantContextHolder.set(1L);
+ 				try {
+-					return asyncService.sendSmsCode("13800138000");
++					return asyncService.sendSmsCode("13800138000", CLIENT_IP);
+ 				} finally {
+ 					TenantContextHolder.clear();
+ 				}
+@@ -257,10 +296,10 @@ class SysMobileServiceImplTest {
+ 		when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+ 		when(valueOperations.setIfAbsent(anyString(), eq("1"), eq(60L), eq(TimeUnit.SECONDS))).thenReturn(true);
+ 		Queue<Runnable> pending = new ArrayDeque<>();
+-		SysMobileServiceImpl queuedService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, pending::add);
++		SysMobileServiceImpl queuedService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender, pending::add, allowAllIpAndGlobal);
+ 
+-		R<Boolean> unknown = queuedService.sendSmsCode("13800138000");
+-		R<Boolean> registered = queuedService.sendSmsCode("13900139000");
++		R<Boolean> unknown = queuedService.sendSmsCode("13800138000", CLIENT_IP);
++		R<Boolean> registered = queuedService.sendSmsCode("13900139000", CLIENT_IP);
+ 
+ 		assertThat(unknown.getCode()).isZero();
+ 		assertThat(registered.getCode()).isZero();
+@@ -282,10 +321,10 @@ class SysMobileServiceImplTest {
+ 		when(redisTemplate.opsForValue()).thenReturn(valueOperations);
+ 		when(valueOperations.setIfAbsent(anyString(), eq("1"), eq(60L), eq(TimeUnit.SECONDS))).thenReturn(true);
+ 		SysMobileServiceImpl rejectingService = new SysMobileServiceImpl(redisTemplate, userMapper, smsSender,
+-				task -> { throw new RejectedExecutionException("full"); });
++				task -> { throw new RejectedExecutionException("full"); }, allowAllIpAndGlobal);
+ 
+-		R<Boolean> known = rejectingService.sendSmsCode("13800138000");
+-		R<Boolean> unknown = rejectingService.sendSmsCode("13900139000");
++		R<Boolean> known = rejectingService.sendSmsCode("13800138000", CLIENT_IP);
++		R<Boolean> unknown = rejectingService.sendSmsCode("13900139000", CLIENT_IP);
+ 
+ 		assertThat(known.getCode()).isEqualTo(unknown.getCode()).isEqualTo(1);
+ 		assertThat(known.getMsg()).isEqualTo(unknown.getMsg());
+@@ -294,6 +333,15 @@ class SysMobileServiceImplTest {
+ 		verify(smsSender, never()).send(anyString(), anyString());
+ 	}
+ 
++	private SmsSendRateLimiter denyingQuota() {
++		return new SmsSendRateLimiter(redisTemplate, new SmsRateLimitProperties()) {
++			@Override
++			public boolean allow(String clientIp) {
++				return false;
++			}
++		};
++	}
++
+ 	private AtomicReference<String> storedCodeFor(String smsKey) {
+ 		AtomicReference<String> storedCode = new AtomicReference<>();
+ 		doAnswer(invocation -> {
+diff --git a/bixi-single/src/main/resources/application.yml b/bixi-single/src/main/resources/application.yml
+index d6a6729..a378f11 100644
+--- a/bixi-single/src/main/resources/application.yml
++++ b/bixi-single/src/main/resources/application.yml
+@@ -60,6 +60,13 @@ bixi:
+       wechat:
+         enabled: ${NOTICE_WECHAT_ENABLED:false}
+         endpoint: ${NOTICE_WECHAT_ENDPOINT:}
++  sms:
++    rate-limit:
++      ip-max-per-window: ${SMS_RATE_LIMIT_IP_MAX:10}
++      ip-window-seconds: ${SMS_RATE_LIMIT_IP_WINDOW_SECONDS:600}
++      global-max-per-window: ${SMS_RATE_LIMIT_GLOBAL_MAX:300}
++      global-window-seconds: ${SMS_RATE_LIMIT_GLOBAL_WINDOW_SECONDS:600}
++      honor-forwarded-for: ${SMS_RATE_LIMIT_HONOR_FORWARDED_FOR:false}
+   reliable:
+     enabled: ${BIXI_RELIABLE_ENABLED:false}
+     rabbit:
+diff --git a/docs/1_ARCHITECTURE.md b/docs/1_ARCHITECTURE.md
+index 31bc1cc..b7947d2 100644
+--- a/docs/1_ARCHITECTURE.md
++++ b/docs/1_ARCHITECTURE.md
+@@ -121,6 +121,20 @@
+ 
+ 当前 UPMS 已固化六个传输无关契约：用户查询、客户端查询、字典查询、公共参数查询、操作日志和 Token 管理。`bixi-auth`、安全组件、日志组件及 UPMS Controller 均通过这些契约协作。
+ 
++### 4.1 架构门禁（`scripts/verify-architecture.sh`）
++
++`make architecture-check` 除校验依赖方向外，还检查以下四条边界，违规直接失败：
++
++| 规则 | 检查内容 | 现有例外 |
++| --- | --- | --- |
++| `biz-to-biz` | `bixi-module` 下业务实现模块之间只允许 `<scope>test</scope>` 依赖 | 无（`bixi-workflow-biz -> bixi-upms-biz` 为 test 作用域，用于跨 owner 集成测试） |
++| `entry-business-code` | `bixi-auth`、`bixi-gateway` 主源码不得出现 controller/mapper/entity/service.impl 等业务分层 | 无 |
++| `api-implementation` | `bixi-module/*-api` 主源码不得出现 `@Service`/`@Mapper`/`ServiceImpl` 等实现 | 无 |
++| `acceptance-location`、`acceptance-reference`、`acceptance-mapping` | `com.lotus.bixi.acceptance` 影子域只能存在于 `bixi-upms-api` 与 `bixi-upms-biz`，不得被业务代码引用，请求前缀不得与生产控制器重复 | `BixiUPMSApplication`（组合根必须扫描影子域，原因写在脚本 allowlist 中） |
++
++例外只能写在脚本内的 allowlist（`<规则>|<路径>|<原因>`），新增例外必须在评审中说明为什么不能修。
++
++
+ ## 5. 核心执行流程
+ 
+ **微服务模式请求处理流程：**
+diff --git a/docs/evidence/20261228-p1-security/README.md b/docs/evidence/20261228-p1-security/README.md
+new file mode 100644
+index 0000000..147dcc5
+--- /dev/null
++++ b/docs/evidence/20261228-p1-security/README.md
+@@ -0,0 +1,150 @@
++# P1 — 安全与架构补口（审计日志 / 短信限流 / 架构门禁）
++
++## 1. 基线
++
++- 分支：`ai/p1-security`（从 `ai/s3-guardrails` 的 `da85d0d` 切出）
++- 工作树：开始前干净
++- 工具链：`node v22.23.4`、`bash`、`python3`、`git`；**无 `java` / `mvn` / `make` / `docker`**
++- 范围：给 4 个敏感写接口补 `@SysLog`；给匿名短信加 IP 与租户全局两个窗口限流；扩展 `scripts/verify-architecture.sh` 增加 4 类边界检查
++- 明确不做：不改短信验证码的存储与校验逻辑；不引入新的第三方依赖；不放宽既有权限校验
++
++## 2. 审计日志
++
++| 接口 | 位置 | 标题（动作+资源） |
++| --- | --- | --- |
++| `DELETE /log` | `SysLogController#removeByIds` | 删除操作日志 |
++| `PUT /user/password` | `SysUserController#password` | 修改用户密码 |
++| `PUT /user/lock/{username}` | `SysUserController#lockUser` | 锁定用户账号 |
++| `PUT /user/unlock/{username}` | `SysUserController#unlockUser` | 解锁用户账号 |
++
++- 锁定/解锁是 `@Inner` 接口（由认证服务在登录失败/解锁时调用），日志切面对匿名与本地调用均做了空值保护：`SysLogUtils#currentActorId` 在无认证时返回 `null`，`getSysLog` 在无 Servlet 请求时退化为 `LOCAL` 记录，因此补注解不会让登录链路抛异常。
++- 新增 `bixi-module/bixi-upms-biz/src/test/java/com/lotus/bixi/upms/controller/SysLogAuditAnnotationTest.java`：反射断言四个方法的 `@SysLog` 存在、标题精确匹配，且标题符合 `动作 + 资源` 形态（动词白名单 + 不允许依赖 SpEL `expression`）。
++
++## 3. 匿名短信限流
++
++### 3.1 维度与顺序
++
++`SysMobileService#sendSmsCode(mobile, clientIp)` 的顺序：
++
++1. 手机号格式校验（不变）
++2. 短信通道是否配置（不变）
++3. **来源 IP 窗口**（新增，仅在能识别可信直连客户端时生效）
++4. **租户全局窗口**（新增）
++5. 号码级 60 秒冷却（不变）
++6. 查用户、异步投递（不变）
++
++第 3、4 步放在号码冷却之前：否则攻击流量可以先把受害号码的 60 秒冷却占满，把「防刷」变成「拒绝服务」。两个窗口各自用单键 Lua 完成「自增 + 首次设置过期 + 比阈值」，单次请求最多两次 Redis 调用，不做跨键脚本（避免 Redis Cluster 的 CROSSSLOT 限制）。
++
++### 3.2 阈值（`bixi.sms.rate-limit.*`）
++
++| 配置键 | 环境变量 | 默认值 | 含义 |
++| --- | --- | --- | --- |
++| `ip-max-per-window` | `SMS_RATE_LIMIT_IP_MAX` | 10 | 单 IP 窗口内允许次数 |
++| `ip-window-seconds` | `SMS_RATE_LIMIT_IP_WINDOW_SECONDS` | 600 | IP 窗口长度 |
++| `global-max-per-window` | `SMS_RATE_LIMIT_GLOBAL_MAX` | 300 | 单租户窗口内允许次数 |
++| `global-window-seconds` | `SMS_RATE_LIMIT_GLOBAL_WINDOW_SECONDS` | 600 | 全局窗口长度 |
++| `honor-forwarded-for` | `SMS_RATE_LIMIT_HONOR_FORWARDED_FOR` | false | 是否信任 `X-Forwarded-For` 最后一跳 |
++
++默认值写进 `SmsRateLimitProperties`，同时落到 `bixi-single` 与 `bixi-upms-biz` 的 `application.yml` 和 `.env.example`，两种部署形态都能用环境变量覆盖。构造函数校验四个阈值必须为正，配错直接启动失败。
++
++### 3.3 IP 维度怎么取地址（关键取舍）
++
++- 默认**只看 TCP 对端地址**，不读任何请求头：允许读 `X-Forwarded-For` 等于把限流键交给调用方，攻击者每次换一个伪造 IP 就能绕过。
++- 对端是回环/私网地址时**跳过 IP 维度**：cloud 模式下 UPMS 看到的是网关地址，single 模式经 nginx 反代时看到的是 127.0.0.1，这类地址代表整片用户，按它计数会让第 11 个正常登录被拒。此时只保留租户全局维度兜底。
++- 部署在可信网关/反代之后且需要真正的按客户端限流时，打开 `honor-forwarded-for`，取 `X-Forwarded-For` 的**最后一跳**（最近一跳代理追加的地址），并在网关侧剥离调用方自带的值。
++
++### 3.4 失败策略
++
++计数不可用（Redis 异常、脚本返回 `null`）时**拒绝发送**。理由：验证码本身存在 Redis，计数失败说明基础依赖已不可用，放行只会把失败推迟到更贵的短信通道；且拒绝与「号码冷却中」返回同一句「验证码发送过于频繁，请稍后再试」，不泄露号码是否注册。
++
++### 3.5 代码与测试
++
++| 文件 | 变更 |
++| --- | --- |
++| `bixi-common-core` `CacheConstants` | 新增 `SMS_IP_RATE_LIMIT_KEY`、`SMS_GLOBAL_RATE_LIMIT_KEY`（均按租户隔离） |
++| `upms/config/SmsRateLimitProperties` | 新增：阈值、默认值、IP 判定说明 |
++| `upms/config/SmsRateLimitConfiguration` | 新增：`@EnableConfigurationProperties` + 限流器 Bean |
++| `upms/service/impl/SmsSendRateLimiter` | 新增：两个维度的窗口计数、失败拒绝、阈值校验 |
++| `upms/service/SysMobileService` + `impl` | 方法签名加 `clientIp`，在号码冷却前调用限流器 |
++| `upms/controller/SysMobileController` | 解析客户端 IP（默认不信任请求头，私网/回环视为代理） |
++| `upms/service/impl/SmsMobileServiceImplTest` | 15 处调用点、5 处构造点适配；新增 2 个用例 |
++| `upms/service/impl/SmsSendRateLimiterTest` | 新增 8 个用例 |
++
++新增/调整的测试覆盖：窗口内放行、超阈值拒绝、计数不可用与 Redis 异常均拒绝、IP 与全局的键与参数（租户前缀、毫秒窗口）、无法识别客户端时只打全局、非正阈值启动失败，以及「配额拒绝发生在号码冷却与用户查询之前」「配额拒绝与号码冷却返回同一句提示」。
++
++现网兼容性：`scripts/acceptance.mjs` 的短信流程只发 2 条（1 条未注册探针 + 1 条登录码），远低于默认 IP 10 次/10 分钟与全局 300 次/10 分钟，`scripts/acceptance-sms.test.mjs` 静态契约测试通过。
++
++## 4. 架构门禁扩展
++
++`scripts/verify-architecture.sh` 保留原有 6 条检查（common 反向依赖、api 依赖实现、业务模块依赖入口、Feign 类型外泄、single 回环、single 复制业务层），新增 4 类规则，违规统一为 `<规则>|<路径>|<细节>` 并支持显式 allowlist（`<规则>|<路径>|<原因>`）：
++
++| 规则 | 检查 | 现有违规 |
++| --- | --- | --- |
++| `biz-to-biz` | `bixi-module` 业务实现模块之间只允许 `<scope>test</scope>` 依赖 | 0（唯一一条 `bixi-workflow-biz -> bixi-upms-biz` 是 test 作用域，注释写明只用于跨 owner 集成测试） |
++| `entry-business-code` | `bixi-auth`、`bixi-gateway` 主代码不得出现 `controller/mapper/entity/service/impl/repository` 或 `*ServiceImpl`/`Sys*Service`/`Sys*Controller` | 0（`bixi-auth` 的 `endpoint`、`service/LocalTokenManagementService` 属于认证自身的 Token 权威与本地适配器，保留） |
++| `api-implementation` | `bixi-module/*-api` 不得出现 `@Service`/`@Component`/`@Repository`/`@Controller`/`@RestController`/`@Mapper` 与 `*ServiceImpl`/`*Mapper` | 0 |
++| `acceptance-*` | `com.lotus.bixi.acceptance` 影子域只能存在于 `bixi-upms-api`（契约）与 `bixi-upms-biz`（实现）；主代码不得引用；请求前缀不得与生产控制器重复 | 1 条 allowlist：`BixiUPMSApplication`（组合根必须扫描影子域，否则验收契约应用无法装配） |
++
++当前运行结果：`0 violation(s), 1 allowlisted`。
++
++被检查出的结构性事实（不是新增违规，是之前没有门禁记录）：
++
++1. acceptance 影子域横跨 `bixi-upms-api`（entity/DTO/VO/service 契约，23 个类）与 `bixi-upms-biz`（controller/mapper/service.impl，7 个类），共用 `sys_dict`、`sys_public_param` 两张表。本次把「只能留在这两个模块」固化成规则，防止继续扩散。
++2. 组合根 `BixiUPMSApplication` 用 `@ComponentScan`/`@MapperScan` 显式注册影子域，是唯一无法消除的引用（要消除得把 acceptance 改成自动配置或独立部署入口），记入 allowlist 并写明原因。
++3. 影子域请求前缀 `/dictAggregate`、`/publicParam` 与生产 `/dict`、`/param` 不冲突——这条原来没有任何脚本保证，现在有。
++
++## 5. 命令与退出码
++
++| 命令 | 退出码 | 结果 |
++| --- | --- | --- |
++| `sh -n scripts/verify-architecture.sh` | 0 | 语法通过 |
++| `PATH=<fake mvn>:… sh scripts/verify-architecture.sh` | 0 | `0 violation(s), 1 allowlisted`（本机无 Maven，用桩 `mvn` 跳过 reactor 校验） |
++| `node scripts/check-permission-consistency.mjs` | 0 | S3 门禁未回归 |
++| `node scripts/check-menu-pages.mjs` | 0 | 同上 |
++| `node scripts/check-schema-docs.mjs` | 0 | 同上 |
++| `node scripts/acceptance-controller-contract.test.mjs` | 0 | pass 2 |
++| `node scripts/acceptance-sms.test.mjs` | 0 | pass（短信静态契约未被改坏） |
++| `node scripts/ops-contract-regression.test.mjs` | 0 | pass |
++| `node scripts/test-notice-ui.mjs` / `test-quartz-ui.mjs` | 0 | 未受影响 |
++| `node bixi-ui/tests/gen-design-removed.test.mjs` / `frontend-fixes.test.mjs` | 0 | 未受影响 |
++| `git diff --check` | 0 | 无空白错误 |
++
++### 5.1 架构门禁反证（每条规则都验证过会失败）
++
++| 制造的问题 | 命中规则 | 退出码 |
++| --- | --- | --- |
++| 给 `bixi-generator/pom.xml` 加 compile 作用域的 `bixi-ai-biz` | `biz-to-biz`（`main-scope dependency on bixi-ai-biz (scope=compile)`） | 1 |
++| 在 `bixi-auth` 下新建 `controller/ProbeController.java` | `entry-business-code` | 1 |
++| 在 `bixi-upms-api` 下新建带 `@Service` 的 `ProbeService` | `api-implementation` | 1 |
++| 在 `upms/controller/SysDictController` 引入 `com.lotus.bixi.acceptance` | `acceptance-reference` | 1 |
++| 把 acceptance 字典控制器映射改成 `/dict` | `acceptance-mapping`（与生产 `/dict` 重复） | 1 |
++
++每次反证后都还原改动并重跑，结果为 `0 violation(s), 1 allowlisted`。
++
++## 6. 未执行项
++
++| 项 | 原因 |
++| --- | --- |
++| `mvn -pl bixi-module/bixi-upms-biz -am test`（含 3 个新增/改动的测试类） | 环境无 `java`/`mvn`，Java 改动只做了静态复核（括号/import/签名一致性），未经编译 |
++| `make architecture-check`（含真实 `mvn validate`） | 无 `make`、无 Maven；静态部分已用桩 `mvn` 跑通 |
++| `make verify-cloud` / `verify-single`、短信登录端到端 | 无 `docker`，无法起 MySQL/Redis/Gateway |
++| 前端构建与 UI 回归 | 无 `bixi-ui/node_modules` |
++
++可复现命令：
++
++```bash
++mvn -pl bixi-module/bixi-upms-biz -am -Dtest='SysMobileServiceImplTest,SmsSendRateLimiterTest,SysLogAuditAnnotationTest' -Dsurefire.failIfNoSpecifiedTests=false test
++make architecture-check
++make verify-cloud
++```
++
++## 7. 已知限制与未完成项
++
++1. **Java 改动未经编译**：本机没有 JDK/Maven，`SysMobileServiceImpl`、控制器、限流器、3 个测试类都只做了人工复核（括号配对、import、构造点与调用点全部改到）。第一次 CI 或本地 `mvn test` 可能暴露编译细节问题，需要优先跑第 6 节第一条命令。
++2. **IP 维度在 cloud 默认不生效**：UPMS 看到的是网关私网地址，按设计跳过 IP 维度、只保留租户全局 300 次/10 分钟。要真正按客户端限流，必须在可信网关后打开 `SMS_RATE_LIMIT_HONOR_FORWARDED_FOR=true`，并确认网关会覆盖而不是透传调用方的 `X-Forwarded-For`（gateway 当前没有该剥离逻辑，属于待办）。
++3. **全局维度按租户计数**：同一租户被刷时全租户短信一起受限。这是有意的成本兜底，但阈值 300/10 分钟是按「小租户」估的，上线前需要用真实流量校准；大租户可能需要在配置中心按租户覆盖。
++4. **计数键无上限清理策略**：每个「IP + 租户」一个键，10 分钟 TTL 自然过期；若 Redis 使用 `maxmemory-policy noeviction` 且遭遇大量伪造来源，仍可能挤占内存。当前先依赖 TTL，未加布隆/布谷鸟过滤。
++5. **限流器不是原子多键脚本**：IP 与全局是两次调用，两者之间进程崩溃可能只消耗其中一个计数；对防刷目标可接受，换来的是 Redis Cluster 兼容与可测性。
++6. **架构门禁的 allowlist 只按 `<规则>|<路径>` 匹配**：同一文件若在别的规则上违规仍会失败（不会因为进过一次 allowlist 就整文件豁免），新增例外必须写原因并在评审中说明。
++7. **acceptance 影子域仍是「第二套业务域」**：本次只固定边界（位置、引用、路径冲突），没有把 23 个契约类与 7 个实现类合并回主域。合并意味着改验收契约与菜单 SQL，属于结构性重构，列为后续项。
++8. **`@SysLog` 对 `@Inner` 接口的落库归属**：日志以 `create_by = null`（匿名/服务调用）写入，`service_id` 标明来源。若后续要求「谁触发了锁定」必须能追溯，需要在 auth 侧透传操作者身份，本轮未做。
+diff --git a/scripts/verify-architecture.sh b/scripts/verify-architecture.sh
+index f0448a9..07a5454 100755
+--- a/scripts/verify-architecture.sh
++++ b/scripts/verify-architecture.sh
+@@ -44,6 +44,150 @@ fail_if_matches \
+         -path '*/controller/*' -o -path '*/service/*' -o -path '*/mapper/*' -o -path '*/entity/*' \
+     \) -print
+ 
++# ---------------------------------------------------------------------------
++# P1 补充检查：biz→biz 主依赖、部署入口业务代码、API 层实现、acceptance 影子域
++#
++# 违规统一写成 `<规则>|<路径>|<细节>`，命中 allowlist 的在报告中单列原因，其余失败。
++# ---------------------------------------------------------------------------
++
++TMP_DIR=$(mktemp -d)
++trap 'rm -rf "$TMP_DIR"' EXIT HUP INT TERM
++VIOLATIONS="$TMP_DIR/violations"
++ALLOWLIST="$TMP_DIR/allowlist"
++: >"$VIOLATIONS"
++
++# 每条：<规则>|<相对路径>|<原因>。只允许这里列出，新增必须写清为什么不能修。
++cat >"$ALLOWLIST" <<'EOF'
++acceptance-reference|bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/BixiUPMSApplication.java|UPMS 组合根必须扫描 acceptance 影子域的 controller 与 mapper，否则验收契约应用无法装配；收敛方案见 docs/evidence/20261228-p1-security/README.md §7
++EOF
++
++business_modules() {
++    for directory in bixi-module/*/; do
++        module=$(basename "$directory")
++        case "$module" in
++            *-api) continue ;;
++        esac
++        [ -d "$directory/src/main/java" ] || continue
++        printf '%s\n' "$module"
++    done
++}
++
++BIZ_MODULES=$(business_modules)
++BIZ_LIST=" $(printf '%s ' $BIZ_MODULES)"
++
++record() {
++    printf '%s|%s|%s\n' "$1" "$2" "$3" >>"$VIOLATIONS"
++}
++
++# 规则 1：业务实现模块之间只允许 test 作用域依赖，防止共享实现被拆成网状耦合。
++for module in $BIZ_MODULES; do
++    pom="bixi-module/$module/pom.xml"
++    [ -f "$pom" ] || continue
++    awk -v self="$module" -v biz="$BIZ_LIST" '
++        /<dependencyManagement>/ { management = 1 }
++        /<\/dependencyManagement>/ { management = 0 }
++        /<dependency>/ { artifact = ""; scope = ""; in_dependency = 1 }
++        /<\/dependency>/ {
++            if (in_dependency && !management && artifact != "" && artifact != self \
++                && index(biz, " " artifact " ") > 0 && scope != "test") {
++                printf "biz-to-biz|%s|main-scope dependency on %s (scope=%s)\n", FILENAME, artifact, (scope == "" ? "compile" : scope)
++            }
++            in_dependency = 0
++        }
++        in_dependency && /<artifactId>/ {
++            line = $0
++            sub(/.*<artifactId>/, "", line)
++            sub(/<\/artifactId>.*/, "", line)
++            artifact = line
++        }
++        in_dependency && /<scope>/ {
++            line = $0
++            sub(/.*<scope>/, "", line)
++            sub(/<\/scope>.*/, "", line)
++            scope = line
++        }
++    ' "$pom" >>"$VIOLATIONS"
++done
++
++# 规则 2：auth/gateway 只是认证与网关入口，不得出现业务分层代码。
++for entry in bixi-auth bixi-gateway; do
++    [ -d "$entry/src/main/java" ] || continue
++    find "$entry/src/main/java" -type f -name '*.java' \( \
++        -path '*/controller/*' -o -path '*/mapper/*' -o -path '*/entity/*' \
++        -o -path '*/service/impl/*' -o -path '*/repository/*' \
++        -o -name '*Mapper.java' -o -name '*ServiceImpl.java' \
++        -o -name 'Sys*Service.java' -o -name 'Sys*Controller.java' \
++    \) -print | while read -r file; do
++        record "entry-business-code" "$file" "认证/网关入口出现业务分层代码"
++    done
++done
++
++# 规则 3：*-api 只放契约，不得出现实现（Spring 组件、Mapper、ServiceImpl）。
++for api in bixi-module/*-api; do
++    [ -d "$api/src/main/java" ] || continue
++    find "$api/src/main/java" -type f -name '*.java' \( -name '*ServiceImpl.java' -o -name '*Mapper.java' \) \
++        -print | while read -r file; do
++            record "api-implementation" "$file" "API 契约模块内出现实现类"
++        done
++    grep -rlE '@(Service|Component|Repository|Controller|RestController|Mapper)([^A-Za-z]|$)' \
++        --include='*.java' "$api/src/main/java" 2>/dev/null | while read -r file; do
++            record "api-implementation" "$file" "API 契约模块内出现 Spring/MyBatis 组件注解"
++        done
++done
++
++# 规则 4a：acceptance 影子域只能留在 upms-api（契约）与 upms-biz（实现）内，
++# 不得扩散到 auth/gateway/single/common/workflow/ai/generator 等模块。
++find . -path '*/src/*/java/com/lotus/bixi/acceptance/*' -name '*.java' \
++    -not -path './bixi-module/bixi-upms-api/*' -not -path './bixi-module/bixi-upms-biz/*' \
++    -not -path './.git/*' -print | while read -r file; do
++        record "acceptance-location" "$file" "acceptance 影子域出现在 upms-api/upms-biz 之外"
++    done
++
++# 规则 4b：影子域不得被业务代码引用（组合根的扫描声明见 allowlist）。
++find bixi-auth/src/main bixi-gateway/src/main bixi-single/src/main bixi-common bixi-module \
++    -type f -path '*/src/main/java/*' -name '*.java' -exec grep -l 'com\.lotus\.bixi\.acceptance' {} + 2>/dev/null \
++    | grep -v '/com/lotus/bixi/acceptance/' | while read -r file; do
++        record "acceptance-reference" "$file" "主代码引用 acceptance 影子域"
++    done
++
++# 规则 4c：影子域与控制器的请求前缀不得重复，否则会遮蔽生产接口。
++acceptance_mappings=$(grep -rhoE '@RequestMapping\("[^"]+"\)' \
++    bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/acceptance/controller 2>/dev/null \
++    | sed 's/.*("//; s/")$//' | sort -u)
++if [ -n "$acceptance_mappings" ]; then
++    production_mappings=$(find bixi-module bixi-auth -type f -path '*/src/main/java/*' -name '*Controller.java' \
++        -not -path '*/acceptance/*' -exec grep -hoE '@RequestMapping\("[^"]+"\)' {} + 2>/dev/null \
++        | sed 's/.*("//; s/")$//' | sort -u)
++    for mapping in $acceptance_mappings; do
++        if printf '%s\n' "$production_mappings" | grep -qx -- "$mapping"; then
++            record "acceptance-mapping" "acceptance/controller" "请求前缀 $mapping 与生产控制器重复"
++        fi
++    done
++fi
++
++# 过滤 allowlist 并输出报告
++awk -F'|' '
++    NR == FNR { allowed[$1 "|" $2] = $3; next }
++    { key = $1 "|" $2; if (key in allowed) { printf "ALLOWED|%s|%s|%s\n", $1, $2, allowed[key] } else { printf "FAILED|%s|%s|%s\n", $1, $2, $3 } }
++' "$ALLOWLIST" "$VIOLATIONS" | sort >"$TMP_DIR/report"
++
++allowed_count=$(grep -c '^ALLOWED|' "$TMP_DIR/report" || true)
++failed_count=$(grep -c '^FAILED|' "$TMP_DIR/report" || true)
++
++printf '%s\n' "P1 architecture checks: ${failed_count} violation(s), ${allowed_count} allowlisted."
++if [ "$allowed_count" != "0" ]; then
++    grep '^ALLOWED|' "$TMP_DIR/report" | while IFS='|' read -r _ rule path reason; do
++        printf '  allowlisted [%s] %s\n    原因：%s\n' "$rule" "$path" "$reason"
++    done
++fi
++if [ "$failed_count" != "0" ]; then
++    grep '^FAILED|' "$TMP_DIR/report" | while IFS='|' read -r _ rule path detail; do
++        printf '  violation [%s] %s\n    细节：%s\n' "$rule" "$path" "$detail" >&2
++    done
++    printf '%s\n' "Architecture violation: 新增检查未通过，见上方清单。" >&2
++    exit 1
++fi
++
+ printf '%s\n' "Validating Maven reactor graphs for cloud and single profiles."
+ mvn -q -Pcloud -DskipTests validate
+ mvn -q -Psingle -DskipTests validate
+-- 
+2.47.3
+

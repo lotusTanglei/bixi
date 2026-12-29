@@ -1,0 +1,1024 @@
+From f11cd49fed3fcd5b04bab32567b7e86d83230816 Mon Sep 17 00:00:00 2001
+From: bixi-ai-bot <ai-bot@bixi.local>
+Date: Mon, 28 Dec 2026 17:08:12 +0800
+Subject: [PATCH] =?UTF-8?q?fix(security):=20=E5=AE=9A=E6=97=B6=E4=BB=BB?=
+ =?UTF-8?q?=E5=8A=A1=E5=8F=8D=E5=B0=84=E7=99=BD=E5=90=8D=E5=8D=95=E4=B8=8E?=
+ =?UTF-8?q?=E5=8C=BF=E5=90=8D=E7=A7=9F=E6=88=B7/=E8=87=AA=E5=8A=A9?=
+ =?UTF-8?q?=E6=B3=A8=E5=86=8C=E5=8A=A0=E5=9B=BA?=
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+- quartz：java class 与 spring bean 任务的反射目标改为服务端白名单，保存与执行双重校验
+- security：匿名请求不再信任 TENANT-ID，租户只由认证上下文或服务端白名单决定
+- upms：自助注册改为默认关闭的配置开关，前端注册入口同步默认关闭
+
+AI-Assisted: true
+Reviewed-By: pending
+Evidence: bixi-common-security 80 tests / bixi-quartz 84 tests(1 skipped) / bixi-auth 74 tests / bixi-upms-biz 482 tests 全部通过；mvn -Pcloud -DskipTests install 与 mvn -Psingle -pl bixi-single -am -DskipTests package 均 BUILD SUCCESS；verify-architecture.sh、verify-runtime-config.sh 通过
+---
+ .docs/PHASE_1B_DESIGN.md                      |  11 ++
+ .../modules/bixi-module/bixi-quartz/README.md |  12 ++
+ .../bixi-module/bixi-upms-biz/README.md       |  12 ++
+ .../component/TenantContextFilter.java        | 127 +++++++++++++++++-
+ .../component/TenantContextFilterTest.java    |  95 +++++++++++++
+ .../quartz/controller/SysJobController.java   |  13 ++
+ .../bixi/quartz/util/JavaClassTaskInvok.java  |   8 ++
+ .../quartz/util/JobInvokeTargetAllowlist.java | 110 +++++++++++++++
+ .../bixi/quartz/util/SpringBeanTaskInvok.java |   8 ++
+ .../src/main/resources/quartz-config.yml      |   6 +
+ .../SysJobControllerFilterTest.java           |   3 +-
+ .../SysJobControllerMutationTest.java         |  26 +++-
+ .../SysJobControllerRenameTest.java           |   3 +-
+ .../SysJobControllerTenantSchedulingTest.java |   4 +-
+ .../util/JobInvokeTargetAllowlistTest.java    |  91 +++++++++++++
+ .../quartz/util/TaskInvokReturnValueTest.java |  26 ++--
+ .../controller/SysRegisterController.java     |  12 +-
+ .../src/main/resources/application.yml        |  11 ++
+ bixi-ui/.env                                  |   4 +-
+ deploy/nacos/application-dev.yml              |  11 ++
+ deploy/native/nacos/application-prod.yml      |  11 ++
+ 21 files changed, 586 insertions(+), 18 deletions(-)
+ create mode 100644 bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/JobInvokeTargetAllowlist.java
+ create mode 100644 bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/util/JobInvokeTargetAllowlistTest.java
+
+diff --git a/.docs/PHASE_1B_DESIGN.md b/.docs/PHASE_1B_DESIGN.md
+index c4cd79d..14d3c86 100644
+--- a/.docs/PHASE_1B_DESIGN.md
++++ b/.docs/PHASE_1B_DESIGN.md
+@@ -129,6 +129,17 @@ public final class TenantContextHolder {
+ 
+ Cloud 模式：网关将 `X-Tenant-Id` 写入 header 作为辅助校验（与 Token 中的 tenantId 比对，不一致则拒绝）。
+ 
++匿名请求的租户选择（2026-12 安全修复后）：
++
++- 认证用户：租户只取自 Token 中的 `BixiUser.tenantId`；`X-Tenant-Id` 仅允许超级管理员切换视图。
++- 匿名请求：`X-Tenant-Id` 默认只在登录换发 Token 的端点 `/oauth2/token` 和只发送租户内短信验证码的
++  `/mobile/*` 生效（`bixi.security.tenant.anonymous-select-paths`，Ant 风格逗号分隔；显式配置为空表示一律不信任）。
++  其它匿名路径上的租户头会被忽略并回退默认租户，避免匿名请求读写任意租户数据。
++- 内部调用：Feign 请求携带 `from=Y`（网关会剥离外部请求的 `from` 头），沿用上游已确定的租户，
++  保证登录过程中 Auth → UPMS 的用户查询仍落在目标租户。
++- 可选收紧：`bixi.security.tenant.anonymous-select-tenant-ids` 限定匿名请求可选择的租户 ID 白名单；
++  配置为非法值时视为空白名单（全部拒绝）。未配置时不限制具体租户，这是多租户账号登录所必需的。
++
+ #### 3.1.5 租户状态校验
+ 
+ `TenantContextFilter` 中查询 `sys_tenant` 状态：
+diff --git a/.docs/modules/bixi-module/bixi-quartz/README.md b/.docs/modules/bixi-module/bixi-quartz/README.md
+index fd822e1..bc8a912 100644
+--- a/.docs/modules/bixi-module/bixi-quartz/README.md
++++ b/.docs/modules/bixi-module/bixi-quartz/README.md
+@@ -26,6 +26,18 @@ allowlist 会绕过地址范围拒绝，只应填写经过审查的固定主机
+ `BIXI_QUARTZ_REST_MAX_RESPONSE_BYTES` 调整（实现上限 16 MiB）。连接使用策略校验时解析到的
+ 固定地址，并保留原始主机名用于 HTTP Host/SNI；生产环境仍应通过出口网络策略限制任务目标。
+ 
++## 反射调用白名单
++
++`JavaClassTaskInvok`（type=1）和 `SpringBeanTaskInvok`（type=2）按任务表的 `className/methodName` 反射执行代码，
++因此二者都受服务端白名单 `bixi.quartz.invoke.allowed-targets` 约束：
++
++- 格式为逗号分隔的 `全限定类名#方法名` 或 `Spring Bean 名称#方法名`，方法名可写 `*` 放行该目标类的全部方法。
++- 保存（`POST/PUT /sys-job`）和执行两个环节都会校验，未登记的目标一律拒绝；运行期拒绝写入失败执行记录。
++- 默认值来自 `quartz-config.yml`，出厂只登记内置演示 Bean `demo#*`；生产环境请替换为经过审查的任务目标。
++  通过 `BIXI_QUARTZ_INVOKE_ALLOWED_TARGETS` 覆盖，配置为空表示拒绝全部反射型任务。
++- 已存在的非白名单历史任务不会被执行，会持续记录失败，需要先登记白名单或删除任务。
++- `RestTaskInvok`（type=3）和 `JarTaskInvok`（type=4）不使用这两个字段反射调用，仍沿用各自的路径/主机策略。
++
+ ## 关键文件
+ 
+ | 文件 | 说明 |
+diff --git a/.docs/modules/bixi-module/bixi-upms-biz/README.md b/.docs/modules/bixi-module/bixi-upms-biz/README.md
+index 29c7fba..786713d 100644
+--- a/.docs/modules/bixi-module/bixi-upms-biz/README.md
++++ b/.docs/modules/bixi-module/bixi-upms-biz/README.md
+@@ -25,6 +25,18 @@ UPMS（统一权限管理）业务实现。Controller、Service、Mapper、实
+ - `bixi.reliable.enabled=true` 且 Workflow 已启用时，装配请假/Workflow 可靠消息的 outbox/inbox 和恢复组件。cloud 只有在 `bixi.reliable.rabbit.enabled=true` 时使用 Rabbit 传输；single 使用 `LocalDurableTransport`。
+ - Email、Webhook、SMS、WeChat 通道和第三方回执由 `bixi.notice.*` 配置控制，真实送达仍依赖外部供应商；回执入口使用配置的 HMAC 密钥校验。
+ 
++## 自助注册开关
++
++`POST /register/user`（`SysRegisterController`）默认**不装配**，即自助注册关闭，请求返回 404。只有显式配置
++`register.user=true` 才会注册该 Controller：
++
++- single：环境变量 `REGISTER_USER_ENABLED=true`（映射到 `register.user`）。
++- cloud：在 Nacos 公共配置 `application-{profile}.yml` 中设置 `register.user: true` 并重启 UPMS。
++- 前端登录页的注册入口由构建变量 `VITE_REGISTER_ENABLE` 控制，默认 `false`，需要同时改为 `true`。
++
++开启后的风险：任何匿名请求都能在默认租户内创建账号，接口没有验证码、没有频率限制，只复用密码强度校验、
++租户用户数上限和默认角色。仅在受控网络或配合网关限流/WAF 时临时开启；正式对外注册需要先补齐验证码与限流。
++
+ ## 关键文件
+ 
+ | 文件 | 说明 |
+diff --git a/bixi-common/bixi-common-security/src/main/java/com/lotus/bixi/common/security/component/TenantContextFilter.java b/bixi-common/bixi-common-security/src/main/java/com/lotus/bixi/common/security/component/TenantContextFilter.java
+index c9fa4ba..df51d04 100644
+--- a/bixi-common/bixi-common-security/src/main/java/com/lotus/bixi/common/security/component/TenantContextFilter.java
++++ b/bixi-common/bixi-common-security/src/main/java/com/lotus/bixi/common/security/component/TenantContextFilter.java
+@@ -8,16 +8,25 @@ import jakarta.servlet.FilterChain;
+ import jakarta.servlet.ServletException;
+ import jakarta.servlet.http.HttpServletRequest;
+ import jakarta.servlet.http.HttpServletResponse;
++import lombok.extern.slf4j.Slf4j;
++import org.springframework.core.env.Environment;
+ import org.springframework.security.core.Authentication;
+ import org.springframework.security.authentication.AnonymousAuthenticationToken;
+ import org.springframework.security.core.context.SecurityContextHolder;
+ import org.springframework.core.Ordered;
+ import org.springframework.core.annotation.Order;
++import org.springframework.util.AntPathMatcher;
+ import org.springframework.web.filter.OncePerRequestFilter;
+ import cn.hutool.extra.spring.SpringUtil;
+ 
+ import java.io.IOException;
+ import java.time.LocalDateTime;
++import java.util.Arrays;
++import java.util.List;
++import java.util.Objects;
++import java.util.Optional;
++import java.util.Set;
++import java.util.stream.Collectors;
+ 
+ /**
+  * Extracts tenant ID from the authenticated BixiUser and sets it in TenantContextHolder.
+@@ -26,9 +35,25 @@ import java.time.LocalDateTime;
+  * @author bixi
+  * @date 2026-09-21
+  */
++@Slf4j
+ @Order(Ordered.HIGHEST_PRECEDENCE + 10)
+ public class TenantContextFilter extends OncePerRequestFilter {
+ 
++	/**
++	 * 匿名请求允许用 TENANT-ID 选择租户的路径（逗号分隔，Ant 风格）。
++	 * 默认只放行登录换发 Token 的端点，以及只发送租户内短信验证码、不读写租户业务数据的短信入口。
++	 */
++	static final String ANONYMOUS_TENANT_PATHS_PROPERTY = "bixi.security.tenant.anonymous-select-paths";
++
++	/**
++	 * 可选：匿名请求允许选择的租户 ID 白名单（逗号分隔）。未配置时不限制具体租户。
++	 */
++	static final String ANONYMOUS_TENANT_IDS_PROPERTY = "bixi.security.tenant.anonymous-select-tenant-ids";
++
++	private static final List<String> DEFAULT_ANONYMOUS_TENANT_PATHS = List.of("/oauth2/token", "/mobile/*");
++
++	private static final AntPathMatcher PATH_MATCHER = new AntPathMatcher();
++
+ 	@Override
+ 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
+ 				throws ServletException, IOException {
+@@ -78,7 +103,17 @@ public class TenantContextFilter extends OncePerRequestFilter {
+ 					writeError(response, HttpServletResponse.SC_FORBIDDEN, "tenant_identity_forbidden");
+ 					return;
+ 				}
+-				TenantContextHolder.set(headerTenantId);
++				Long anonymousTenantId = trustedAnonymousTenantId(request, headerTenantId);
++				if (anonymousTenantId == null) {
++					// 匿名请求的 TENANT-ID 不可信：未在服务端白名单内的路径或租户一律忽略，
++					// 回退到默认租户，避免匿名客户端读写任意租户数据。
++					log.warn("匿名请求的租户头未被信任，已回退默认租户: path={}, tenantId={}",
++							requestPath(request), headerTenantId);
++					TenantContextHolder.set(SecurityConstants.DEFAULT_TENANT_ID);
++				}
++				else {
++					TenantContextHolder.set(anonymousTenantId);
++				}
+ 				TenantContextHolder.setAllTenantsReadOnly(false);
+ 			}
+ 			else if (unauthenticated) {
+@@ -98,6 +133,96 @@ public class TenantContextFilter extends OncePerRequestFilter {
+ 		}
+ 	}
+ 
++	/**
++	 * 匿名请求只有在服务端放行的路径上、且满足可选租户白名单时才允许选择租户。
++	 * 内部服务调用（Feign 携带 from=Y，网关会剥离外部请求的同名头）沿用上游已确定的租户。
++	 * @return 允许使用的租户 ID；不允许时返回 null
++	 */
++	private Long trustedAnonymousTenantId(HttpServletRequest request, Long headerTenantId) {
++		if (isInternalCall(request)) {
++			return headerTenantId;
++		}
++		if (!isAnonymousTenantPathAllowed(requestPath(request))) {
++			return null;
++		}
++		boolean whitelisted = anonymousTenantIdWhitelist()
++			.map(allowedTenantIds -> allowedTenantIds.contains(headerTenantId))
++			.orElse(true);
++		return whitelisted ? headerTenantId : null;
++	}
++
++	private boolean isAnonymousTenantPathAllowed(String servletPath) {
++		if (servletPath == null) {
++			return false;
++		}
++		String configured = property(ANONYMOUS_TENANT_PATHS_PROPERTY);
++		List<String> patterns;
++		if (configured == null) {
++			patterns = DEFAULT_ANONYMOUS_TENANT_PATHS;
++		}
++		else if (configured.isBlank()) {
++			// 显式配置为空表示匿名请求一律不允许选择租户。
++			patterns = List.of();
++		}
++		else {
++			patterns = splitToList(configured);
++		}
++		return patterns.stream().anyMatch(pattern -> PATH_MATCHER.match(pattern, servletPath));
++	}
++
++	/**
++	 * 未配置租户白名单时返回 empty（不限制具体租户）；配置了但无有效 ID 时返回空集合（全部拒绝）。
++	 */
++	private Optional<Set<Long>> anonymousTenantIdWhitelist() {
++		String configured = property(ANONYMOUS_TENANT_IDS_PROPERTY);
++		if (configured == null || configured.isBlank()) {
++			return Optional.empty();
++		}
++		return Optional.of(splitToList(configured).stream()
++			.map(this::parseTenant)
++			.filter(Objects::nonNull)
++			.collect(Collectors.toUnmodifiableSet()));
++	}
++
++	private List<String> splitToList(String configured) {
++		return Arrays.stream(configured.split(",")).map(String::trim).filter(value -> !value.isEmpty()).toList();
++	}
++
++	/**
++	 * 内部服务调用判定：Feign 请求带 from=Y，网关会移除外部请求的 from 头，
++	 * 因此登录等匿名流程在 Auth→UPMS 之间传递的租户可以视为服务端上下文。
++	 */
++	private boolean isInternalCall(HttpServletRequest request) {
++		return SecurityConstants.FROM_IN.equals(request.getHeader(SecurityConstants.FROM));
++	}
++
++	/**
++	 * 取容器内路径（去掉 context-path），servletPath 为空时回退到 requestURI。
++	 */
++	private String requestPath(HttpServletRequest request) {
++		String servletPath = request.getServletPath();
++		if (servletPath != null && !servletPath.isEmpty()) {
++			return servletPath;
++		}
++		String requestUri = request.getRequestURI();
++		String contextPath = request.getContextPath();
++		if (requestUri != null && contextPath != null && !contextPath.isEmpty() && requestUri.startsWith(contextPath)) {
++			return requestUri.substring(contextPath.length());
++		}
++		return requestUri;
++	}
++
++	private String property(String name) {
++		try {
++			Environment environment = SpringUtil.getBean(Environment.class);
++			return environment == null ? null : environment.getProperty(name);
++		}
++		catch (RuntimeException ex) {
++			// 未启动 Spring 上下文（例如单元测试）时使用内置默认值。
++			return null;
++		}
++	}
++
+ 	private boolean isActuatorRequest(HttpServletRequest request) {
+ 		String uri = request.getRequestURI();
+ 		return uri != null && (uri.equals("/actuator") || uri.startsWith("/actuator/"));
+diff --git a/bixi-common/bixi-common-security/src/test/java/com/lotus/bixi/common/security/component/TenantContextFilterTest.java b/bixi-common/bixi-common-security/src/test/java/com/lotus/bixi/common/security/component/TenantContextFilterTest.java
+index 8adeb19..a68baa0 100644
+--- a/bixi-common/bixi-common-security/src/test/java/com/lotus/bixi/common/security/component/TenantContextFilterTest.java
++++ b/bixi-common/bixi-common-security/src/test/java/com/lotus/bixi/common/security/component/TenantContextFilterTest.java
+@@ -1,12 +1,14 @@
+ package com.lotus.bixi.common.security.component;
+ 
+ import cn.hutool.extra.spring.SpringUtil;
++import com.lotus.bixi.common.core.constant.SecurityConstants;
+ import com.lotus.bixi.common.core.context.TenantContextHolder;
+ import com.lotus.bixi.upms.api.service.TenantStatusService;
+ import jakarta.servlet.ServletException;
+ import org.junit.jupiter.api.AfterEach;
+ import org.junit.jupiter.api.Test;
+ import org.mockito.MockedStatic;
++import org.springframework.mock.env.MockEnvironment;
+ import org.springframework.mock.web.MockHttpServletRequest;
+ import org.springframework.mock.web.MockHttpServletResponse;
+ import org.springframework.security.authentication.AnonymousAuthenticationToken;
+@@ -152,6 +154,99 @@ class TenantContextFilterTest {
+ 		assertThat(response.getStatus()).isEqualTo(200);
+ 	}
+ 
++	@Test
++	void anonymousSmsCodeRequestCanStillSelectTenant() throws ServletException, IOException {
++		SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
++				"test-key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
++		var request = new MockHttpServletRequest("GET", "/mobile/13800000000");
++		request.addHeader("X-Tenant-Id", "42");
++		var response = new MockHttpServletResponse();
++		var seenTenant = new AtomicReference<Long>();
++
++		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
++			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
++			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
++					seenTenant.set(TenantContextHolder.get()));
++		}
++
++		assertThat(seenTenant).hasValue(42L);
++	}
++
++	@Test
++	void internalServiceCallKeepsTenantEstablishedUpstream() throws ServletException, IOException {
++		var request = new MockHttpServletRequest("GET", "/user/info/query");
++		request.addHeader("X-Tenant-Id", "42");
++		request.addHeader(SecurityConstants.FROM, SecurityConstants.FROM_IN);
++		var response = new MockHttpServletResponse();
++		var seenTenant = new AtomicReference<Long>();
++
++		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
++			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
++			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
++					seenTenant.set(TenantContextHolder.get()));
++		}
++
++		assertThat(seenTenant).hasValue(42L);
++	}
++
++	@Test
++	void anonymousRequestOutsideLoginEndpointsIgnoresTenantHeader() throws ServletException, IOException {
++		SecurityContextHolder.getContext().setAuthentication(new AnonymousAuthenticationToken(
++				"test-key", "anonymousUser", AuthorityUtils.createAuthorityList("ROLE_ANONYMOUS")));
++		var request = new MockHttpServletRequest("POST", "/register/user");
++		request.addHeader("X-Tenant-Id", "42");
++		var response = new MockHttpServletResponse();
++		var seenTenant = new AtomicReference<Long>();
++
++		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
++			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
++			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
++					seenTenant.set(TenantContextHolder.get()));
++		}
++
++		assertThat(seenTenant).hasValue(SecurityConstants.DEFAULT_TENANT_ID);
++		assertThat(response.getStatus()).isEqualTo(200);
++	}
++
++	@Test
++	void anonymousTenantSelectionIsLimitedByServerSideWhitelist() throws ServletException, IOException {
++		var request = new MockHttpServletRequest("POST", "/oauth2/token");
++		request.addHeader("X-Tenant-Id", "42");
++		var response = new MockHttpServletResponse();
++		var seenTenant = new AtomicReference<Long>();
++		var environment = new MockEnvironment()
++			.withProperty("bixi.security.tenant.anonymous-select-tenant-ids", "7");
++
++		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
++			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
++			spring.when(() -> SpringUtil.getBean(org.springframework.core.env.Environment.class))
++				.thenReturn(environment);
++			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
++					seenTenant.set(TenantContextHolder.get()));
++		}
++
++		assertThat(seenTenant).hasValue(SecurityConstants.DEFAULT_TENANT_ID);
++	}
++
++	@Test
++	void anonymousTenantSelectionCanBeDisabledCompletely() throws ServletException, IOException {
++		var request = new MockHttpServletRequest("POST", "/oauth2/token");
++		request.addHeader("X-Tenant-Id", "42");
++		var response = new MockHttpServletResponse();
++		var seenTenant = new AtomicReference<Long>();
++		var environment = new MockEnvironment().withProperty("bixi.security.tenant.anonymous-select-paths", "");
++
++		try (MockedStatic<SpringUtil> spring = mockStatic(SpringUtil.class)) {
++			spring.when(() -> SpringUtil.getBeansOfType(TenantStatusService.class)).thenReturn(Map.of());
++			spring.when(() -> SpringUtil.getBean(org.springframework.core.env.Environment.class))
++				.thenReturn(environment);
++			new TenantContextFilter().doFilter(request, response, (ignoredRequest, ignoredResponse) ->
++					seenTenant.set(TenantContextHolder.get()));
++		}
++
++		assertThat(seenTenant).hasValue(SecurityConstants.DEFAULT_TENANT_ID);
++	}
++
+ 	private static boolean allTenantsReadOnly() {
+ 		try {
+ 			return (Boolean) TenantContextHolder.class.getMethod("isAllTenantsReadOnly").invoke(null);
+diff --git a/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/controller/SysJobController.java b/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/controller/SysJobController.java
+index c4f5bc5..a8f8c60 100644
+--- a/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/controller/SysJobController.java
++++ b/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/controller/SysJobController.java
+@@ -16,6 +16,7 @@ import com.lotus.bixi.quartz.entity.SysJob;
+ import com.lotus.bixi.quartz.entity.SysJobRecord;
+ import com.lotus.bixi.quartz.service.SysJobRecordService;
+ import com.lotus.bixi.quartz.service.SysJobService;
++import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
+ import com.lotus.bixi.quartz.util.TaskUtil;
+ import com.pig4cloud.plugin.excel.annotation.ResponseExcel;
+ import io.swagger.v3.oas.annotations.Operation;
+@@ -54,6 +55,8 @@ public class SysJobController {
+ 
+ 	private final Scheduler scheduler;
+ 
++	private final JobInvokeTargetAllowlist jobInvokeTargetAllowlist;
++
+ 	/**
+ 	 * 定时任务分页查询
+ 	 * @param page 分页对象
+@@ -96,6 +99,11 @@ public class SysJobController {
+ 	@HasPermission("job_sys_job_add")
+ 	@Operation(description = "新增定时任务")
+ 	public R save(@Valid @RequestBody SysJobMutationDTO request) {
++		String allowlistRejection = jobInvokeTargetAllowlist.rejectionReason(request.getType(), request.getClassName(),
++				request.getMethodName());
++		if (allowlistRejection != null) {
++			return R.failed(allowlistRejection);
++		}
+ 		SysJob sysJob = request.toEntity();
+ 		long count = sysJobService.count(
+ 				Wrappers.query(SysJob.builder().name(sysJob.getName()).group(sysJob.getGroup()).build()));
+@@ -120,6 +128,11 @@ public class SysJobController {
+ 		if (request.getId() == null) {
+ 			return R.failed("任务ID不能为空");
+ 		}
++		String allowlistRejection = jobInvokeTargetAllowlist.rejectionReason(request.getType(), request.getClassName(),
++				request.getMethodName());
++		if (allowlistRejection != null) {
++			return R.failed(allowlistRejection);
++		}
+ 		SysJob sysJob = request.toEntity();
+ 		SysJob querySysJob = this.sysJobService.getById(sysJob.getId());
+ 		if (querySysJob == null) {
+diff --git a/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/JavaClassTaskInvok.java b/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/JavaClassTaskInvok.java
+index e999202..729eadf 100644
+--- a/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/JavaClassTaskInvok.java
++++ b/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/JavaClassTaskInvok.java
+@@ -19,8 +19,16 @@ import java.lang.reflect.Method;
+ @Slf4j
+ public class JavaClassTaskInvok implements TaskInvok {
+ 
++	private final JobInvokeTargetAllowlist jobInvokeTargetAllowlist;
++
++	public JavaClassTaskInvok(JobInvokeTargetAllowlist jobInvokeTargetAllowlist) {
++		this.jobInvokeTargetAllowlist = jobInvokeTargetAllowlist;
++	}
++
+ 	@Override
+ 	public void invokMethod(SysJob sysJob) throws TaskException {
++		// 反射目标必须先在服务端白名单登记，禁止按库中任意 className/methodName 加载执行。
++		jobInvokeTargetAllowlist.checkAllowed(sysJob.getClassName(), sysJob.getMethodName());
+ 		Object obj;
+ 		Class clazz;
+ 		Method method;
+diff --git a/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/JobInvokeTargetAllowlist.java b/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/JobInvokeTargetAllowlist.java
+new file mode 100644
+index 0000000..62777a1
+--- /dev/null
++++ b/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/JobInvokeTargetAllowlist.java
+@@ -0,0 +1,110 @@
++package com.lotus.bixi.quartz.util;
++
++import com.lotus.bixi.quartz.constants.JobTypeQuartzEnum;
++import com.lotus.bixi.quartz.exception.TaskException;
++import org.springframework.beans.factory.annotation.Autowired;
++import org.springframework.core.env.Environment;
++import org.springframework.stereotype.Component;
++
++import java.util.Arrays;
++import java.util.Collections;
++import java.util.Set;
++import java.util.stream.Collectors;
++
++/**
++ * 定时任务反射调用白名单。
++ * <p>
++ * java class（type=1）与 spring bean（type=2）任务会按 className/methodName 反射执行代码，
++ * 只有显式登记在服务端配置 {@code bixi.quartz.invoke.allowed-targets} 中的 class#method 才允许执行。
++ * 默认空表示拒绝全部反射型任务，避免任意类/方法被调度器调用。
++ *
++ * @author bixi
++ */
++@Component
++public class JobInvokeTargetAllowlist {
++
++	/**
++	 * 逗号分隔的白名单条目，格式为 {@code 全限定类名#方法名} 或 {@code spring bean 名称#方法名}；
++	 * 方法名可用 {@code *} 表示该类的全部方法。
++	 */
++	static final String ALLOWED_TARGETS_PROPERTY = "bixi.quartz.invoke.allowed-targets";
++
++	static final String METHOD_WILDCARD = "*";
++
++	static final String NOT_ALLOWED_MESSAGE = "定时任务的类与方法未在服务端白名单中，请联系管理员在 "
++			+ ALLOWED_TARGETS_PROPERTY + " 中登记";
++
++	private final Set<String> allowedTargets;
++
++	public JobInvokeTargetAllowlist() {
++		this(System.getProperty(ALLOWED_TARGETS_PROPERTY));
++	}
++
++	@Autowired
++	public JobInvokeTargetAllowlist(Environment environment) {
++		this(environment.getProperty(ALLOWED_TARGETS_PROPERTY));
++	}
++
++	public JobInvokeTargetAllowlist(String configuredTargets) {
++		this.allowedTargets = parse(configuredTargets);
++	}
++
++	/**
++	 * java class 与 spring bean 任务需要白名单校验；rest、jar 任务不使用这两个字段反射执行。
++	 * @param jobType 任务类型
++	 * @return 是否需要白名单校验
++	 */
++	public boolean requiresAllowlist(String jobType) {
++		return JobTypeQuartzEnum.JAVA.getType().equals(jobType)
++				|| JobTypeQuartzEnum.SPRING_BEAN.getType().equals(jobType);
++	}
++
++	/**
++	 * 判断 class/method 是否在白名单中。
++	 * @param className 全限定类名或 spring bean 名称
++	 * @param methodName 方法名
++	 * @return 是否允许执行
++	 */
++	public boolean isAllowed(String className, String methodName) {
++		if (className == null || methodName == null) {
++			return false;
++		}
++		String targetClass = className.trim();
++		return allowedTargets.contains(targetClass + "#" + methodName.trim())
++				|| allowedTargets.contains(targetClass + "#" + METHOD_WILDCARD);
++	}
++
++	/**
++	 * 保存/更新任务时的校验结果。
++	 * @return 允许执行时返回 null，否则返回拒绝原因
++	 */
++	public String rejectionReason(String jobType, String className, String methodName) {
++		if (!requiresAllowlist(jobType) || isAllowed(className, methodName)) {
++			return null;
++		}
++		return NOT_ALLOWED_MESSAGE;
++	}
++
++	/**
++	 * 执行任务前的强制校验，非白名单目标一律拒绝。
++	 * @param className 全限定类名或 spring bean 名称
++	 * @param methodName 方法名
++	 * @throws TaskException 目标不在白名单中
++	 */
++	public void checkAllowed(String className, String methodName) throws TaskException {
++		if (!isAllowed(className, methodName)) {
++			throw new TaskException(NOT_ALLOWED_MESSAGE);
++		}
++	}
++
++	private static Set<String> parse(String configuredTargets) {
++		if (configuredTargets == null || configuredTargets.isBlank()) {
++			return Collections.emptySet();
++		}
++		return Arrays.stream(configuredTargets.split(","))
++			.map(String::trim)
++			.filter(target -> target.contains("#"))
++			.collect(Collectors.toUnmodifiableSet());
++	}
++
++}
+diff --git a/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/SpringBeanTaskInvok.java b/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/SpringBeanTaskInvok.java
+index e5ebe26..faa2233 100644
+--- a/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/SpringBeanTaskInvok.java
++++ b/bixi-module/bixi-quartz/src/main/java/com/lotus/bixi/quartz/util/SpringBeanTaskInvok.java
+@@ -21,8 +21,16 @@ import java.lang.reflect.Method;
+ @Slf4j
+ public class SpringBeanTaskInvok implements TaskInvok {
+ 
++	private final JobInvokeTargetAllowlist jobInvokeTargetAllowlist;
++
++	public SpringBeanTaskInvok(JobInvokeTargetAllowlist jobInvokeTargetAllowlist) {
++		this.jobInvokeTargetAllowlist = jobInvokeTargetAllowlist;
++	}
++
+ 	@Override
+ 	public void invokMethod(SysJob sysJob) throws TaskException {
++		// bean 名称与方法同样来自任务表，必须先在服务端白名单登记。
++		jobInvokeTargetAllowlist.checkAllowed(sysJob.getClassName(), sysJob.getMethodName());
+ 		Object target;
+ 		Method method;
+ 		Object returnValue;
+diff --git a/bixi-module/bixi-quartz/src/main/resources/quartz-config.yml b/bixi-module/bixi-quartz/src/main/resources/quartz-config.yml
+index d13455d..a7ff796 100644
+--- a/bixi-module/bixi-quartz/src/main/resources/quartz-config.yml
++++ b/bixi-module/bixi-quartz/src/main/resources/quartz-config.yml
+@@ -24,6 +24,12 @@ spring:
+       initialize-schema: never # 不初始化表结构
+ bixi:
+   quartz:
++    invoke:
++      # 反射执行白名单：逗号分隔的「全限定类名#方法名」或「Spring Bean 名称#方法名」，精确匹配；
++      # 方法名写 * 表示放行该目标类的全部方法。
++      # java class（type=1）与 spring bean（type=2）任务保存和执行时都会校验。
++      # 默认只登记内置演示 Bean demo；生产环境请替换为经过审查的任务类/Bean，留空表示拒绝全部反射型任务。
++      allowed-targets: ${BIXI_QUARTZ_INVOKE_ALLOWED_TARGETS:demo#*}
+     rest:
+       # Connect/read timeout for outbound REST tasks; keep this finite and bounded by the implementation.
+       timeout-millis: ${BIXI_QUARTZ_REST_TIMEOUT_MILLIS:5000}
+diff --git a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerFilterTest.java b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerFilterTest.java
+index a6c6798..b88264a 100644
+--- a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerFilterTest.java
++++ b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerFilterTest.java
+@@ -7,6 +7,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+ import com.lotus.bixi.quartz.entity.SysJob;
+ import com.lotus.bixi.quartz.service.SysJobRecordService;
+ import com.lotus.bixi.quartz.service.SysJobService;
++import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
+ import com.lotus.bixi.quartz.util.TaskUtil;
+ import org.junit.jupiter.api.Test;
+ import org.mockito.ArgumentCaptor;
+@@ -26,7 +27,7 @@ class SysJobControllerFilterTest {
+ 			SysJob.class);
+ 		SysJobService service = mock(SysJobService.class);
+ 		SysJobController controller = new SysJobController(service, mock(SysJobRecordService.class),
+-			new TaskUtil(), null);
++			new TaskUtil(), null, new JobInvokeTargetAllowlist(""));
+ 		SysJob query = new SysJob();
+ 		query.setGroup("group-a");
+ 		query.setStatus("2");
+diff --git a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerMutationTest.java b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerMutationTest.java
+index 6199c90..8435245 100644
+--- a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerMutationTest.java
++++ b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerMutationTest.java
+@@ -8,6 +8,7 @@ import com.lotus.bixi.quartz.dto.SysJobMutationDTO;
+ import com.lotus.bixi.quartz.entity.SysJob;
+ import com.lotus.bixi.quartz.service.SysJobRecordService;
+ import com.lotus.bixi.quartz.service.SysJobService;
++import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
+ import com.lotus.bixi.quartz.util.TaskUtil;
+ import org.junit.jupiter.api.Test;
+ import org.quartz.JobKey;
+@@ -109,8 +110,31 @@ class SysJobControllerMutationTest {
+ 		verify(service, never()).removeById(7L);
+ 	}
+ 
++	@Test
++	void savingAReflectiveJobOutsideTheWhitelistIsRejected() {
++		SysJobService service = mock(SysJobService.class);
++		SysJobController controller = controller(service, mock(Scheduler.class));
++		SysJobMutationDTO request = SysJobMutationDTO.builder()
++			.name("reflective")
++			.group("finance")
++			.type("1")
++			.className("java.lang.Thread")
++			.methodName("run")
++			.cronExpression("0 0/5 * * * ?")
++			.misfirePolicy("3")
++			.retryCount(0)
++			.retryIntervalSeconds(5)
++			.build();
++
++		R<?> result = controller.save(request);
++
++		assertThat(result.getCode()).isNotZero();
++		verify(service, never()).save(any(SysJob.class));
++	}
++
+ 	private SysJobController controller(SysJobService service, Scheduler scheduler) {
+-		return new SysJobController(service, mock(SysJobRecordService.class), new TaskUtil(), scheduler);
++		return new SysJobController(service, mock(SysJobRecordService.class), new TaskUtil(), scheduler,
++				new JobInvokeTargetAllowlist("billingTask#run"));
+ 	}
+ 
+ 	private SysJob job(String status) {
+diff --git a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerRenameTest.java b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerRenameTest.java
+index 84681ee..f563173 100644
+--- a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerRenameTest.java
++++ b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerRenameTest.java
+@@ -6,6 +6,7 @@ import com.lotus.bixi.quartz.dto.SysJobMutationDTO;
+ import com.lotus.bixi.quartz.entity.SysJob;
+ import com.lotus.bixi.quartz.service.SysJobRecordService;
+ import com.lotus.bixi.quartz.service.SysJobService;
++import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
+ import com.lotus.bixi.quartz.util.TaskUtil;
+ import org.junit.jupiter.api.Test;
+ import org.quartz.JobDetail;
+@@ -34,7 +35,7 @@ class SysJobControllerRenameTest {
+ 		when(scheduler.getTrigger(oldTriggerKey)).thenReturn(mock(Trigger.class));
+ 
+ 		SysJobController controller = new SysJobController(service, mock(SysJobRecordService.class),
+-			new TaskUtil(), scheduler);
++			new TaskUtil(), scheduler, new JobInvokeTargetAllowlist("billingTask#run"));
+ 
+ 		R<?> result = controller.updateById(renameRequest());
+ 
+diff --git a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerTenantSchedulingTest.java b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerTenantSchedulingTest.java
+index ca16b35..d9389d2 100644
+--- a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerTenantSchedulingTest.java
++++ b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/controller/SysJobControllerTenantSchedulingTest.java
+@@ -9,6 +9,7 @@ import com.lotus.bixi.common.core.util.R;
+ import com.lotus.bixi.quartz.entity.SysJob;
+ import com.lotus.bixi.quartz.service.SysJobRecordService;
+ import com.lotus.bixi.quartz.service.SysJobService;
++import com.lotus.bixi.quartz.util.JobInvokeTargetAllowlist;
+ import com.lotus.bixi.quartz.util.TaskUtil;
+ import org.apache.ibatis.builder.MapperBuilderAssistant;
+ import org.junit.jupiter.api.AfterEach;
+@@ -189,7 +190,8 @@ class SysJobControllerTenantSchedulingTest {
+ 	}
+ 
+ 	private SysJobController controller(SysJobService service, Scheduler scheduler) {
+-		return new SysJobController(service, mock(SysJobRecordService.class), new TaskUtil(), scheduler);
++		return new SysJobController(service, mock(SysJobRecordService.class), new TaskUtil(), scheduler,
++				new JobInvokeTargetAllowlist(""));
+ 	}
+ 
+ 	private SysJob job(Long id, Long tenantId, String name, String status) {
+diff --git a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/util/JobInvokeTargetAllowlistTest.java b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/util/JobInvokeTargetAllowlistTest.java
+new file mode 100644
+index 0000000..0116565
+--- /dev/null
++++ b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/util/JobInvokeTargetAllowlistTest.java
+@@ -0,0 +1,91 @@
++package com.lotus.bixi.quartz.util;
++
++import com.lotus.bixi.quartz.entity.SysJob;
++import com.lotus.bixi.quartz.exception.TaskException;
++import org.junit.jupiter.api.Test;
++
++import static org.assertj.core.api.Assertions.assertThat;
++import static org.assertj.core.api.Assertions.assertThatThrownBy;
++
++/**
++ * 反射型定时任务必须命中服务端白名单，否则保存和执行都要被拒绝。
++ */
++class JobInvokeTargetAllowlistTest {
++
++	private static final String ARBITRARY_CLASS = "java.lang.Thread";
++
++	@Test
++	void emptyWhitelistRejectsEveryReflectiveTarget() {
++		JobInvokeTargetAllowlist allowlist = new JobInvokeTargetAllowlist("");
++
++		assertThat(allowlist.isAllowed(ARBITRARY_CLASS, "run")).isFalse();
++		assertThat(allowlist.rejectionReason("1", ARBITRARY_CLASS, "run")).isNotNull();
++		assertThat(allowlist.rejectionReason("2", "sysUserServiceImpl", "removeById")).isNotNull();
++	}
++
++	@Test
++	void onlyExactClassAndMethodPairsAreAllowed() {
++		JobInvokeTargetAllowlist allowlist = new JobInvokeTargetAllowlist(
++				" com.example.task.BillingTask#run , com.example.task.ReportTask#collect ");
++
++		assertThat(allowlist.isAllowed("com.example.task.BillingTask", "run")).isTrue();
++		assertThat(allowlist.isAllowed("com.example.task.ReportTask", "collect")).isTrue();
++		assertThat(allowlist.isAllowed("com.example.task.BillingTask", "deleteAll")).isFalse();
++		assertThat(allowlist.isAllowed("java.lang.Thread", "run")).isFalse();
++		assertThat(allowlist.isAllowed(null, "run")).isFalse();
++		assertThat(allowlist.isAllowed("com.example.task.BillingTask", null)).isFalse();
++	}
++
++	@Test
++	void methodWildcardAllowsEveryMethodOfARegisteredTargetOnly() {
++		JobInvokeTargetAllowlist allowlist = new JobInvokeTargetAllowlist("demo#*");
++
++		assertThat(allowlist.isAllowed("demo", "demoMethod")).isTrue();
++		assertThat(allowlist.isAllowed("demo", "missingMethod")).isTrue();
++		assertThat(allowlist.isAllowed("sysUserServiceImpl", "removeById")).isFalse();
++		assertThat(allowlist.isAllowed("demo", null)).isFalse();
++	}
++
++	@Test
++	void restAndJarTasksAreNotBoundToTheReflectiveWhitelist() {
++		JobInvokeTargetAllowlist allowlist = new JobInvokeTargetAllowlist("");
++
++		assertThat(allowlist.requiresAllowlist("1")).isTrue();
++		assertThat(allowlist.requiresAllowlist("2")).isTrue();
++		assertThat(allowlist.requiresAllowlist("3")).isFalse();
++		assertThat(allowlist.requiresAllowlist("4")).isFalse();
++		assertThat(allowlist.rejectionReason("3", null, null)).isNull();
++	}
++
++	@Test
++	void javaClassInvokerRejectsUnlistedClassBeforeLoadingIt() {
++		JavaClassTaskInvok invok = new JavaClassTaskInvok(new JobInvokeTargetAllowlist("com.example.task.BillingTask#run"));
++
++		assertThatThrownBy(() -> invok.invokMethod(job("1", ARBITRARY_CLASS, "run")))
++			.isInstanceOf(TaskException.class)
++			.hasMessageContaining(JobInvokeTargetAllowlist.ALLOWED_TARGETS_PROPERTY);
++	}
++
++	@Test
++	void springBeanInvokerRejectsUnlistedBeanBeforeLookup() {
++		SpringBeanTaskInvok invok = new SpringBeanTaskInvok(new JobInvokeTargetAllowlist("com.example.task.BillingTask#run"));
++
++		assertThatThrownBy(() -> invok.invokMethod(job("2", "sysUserServiceImpl", "removeById")))
++			.isInstanceOf(TaskException.class)
++			.hasMessageContaining(JobInvokeTargetAllowlist.ALLOWED_TARGETS_PROPERTY);
++	}
++
++	private SysJob job(String type, String className, String methodName) {
++		SysJob job = SysJob.builder()
++			.name("allowlist-test")
++			.group("tests")
++			.type(type)
++			.className(className)
++			.methodName(methodName)
++			.build();
++		job.setId(1L);
++		job.setTenantId(1L);
++		return job;
++	}
++
++}
+diff --git a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/util/TaskInvokReturnValueTest.java b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/util/TaskInvokReturnValueTest.java
+index 710b17f..85e8f7f 100644
+--- a/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/util/TaskInvokReturnValueTest.java
++++ b/bixi-module/bixi-quartz/src/test/java/com/lotus/bixi/quartz/util/TaskInvokReturnValueTest.java
+@@ -18,6 +18,16 @@ import static org.mockito.Mockito.when;
+  */
+ class TaskInvokReturnValueTest {
+ 
++	private static final String JAVA_TARGETS = JavaTasks.class.getName()
++			+ "#voidRun," + JavaTasks.class.getName() + "#nullRun,"
++			+ JavaTasks.class.getName() + "#successRun," + JavaTasks.class.getName() + "#failedRun,"
++			+ JavaTasks.class.getName() + "#emptyRun";
++
++	private static final String SPRING_TARGETS = "springTasks#voidRun,springTasks#nullRun,"
++			+ "springTasks#successRun,springTasks#failedRun,springTasks#emptyRun";
++
++	private final JavaClassTaskInvok javaClassInvok = new JavaClassTaskInvok(new JobInvokeTargetAllowlist(JAVA_TARGETS));
++
+ 	@AfterEach
+ 	void clearSpringContext() {
+ 		SpringContextHolder.clearHolder();
+@@ -25,21 +35,19 @@ class TaskInvokReturnValueTest {
+ 
+ 	@Test
+ 	void javaClassVoidAndNullReturnsAreSuccessful() {
+-		JavaClassTaskInvok invok = new JavaClassTaskInvok();
+-		assertThatCode(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "voidRun")))
++		assertThatCode(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "voidRun")))
+ 			.doesNotThrowAnyException();
+-		assertThatCode(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "nullRun")))
++		assertThatCode(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "nullRun")))
+ 			.doesNotThrowAnyException();
+-		assertThatCode(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "successRun")))
++		assertThatCode(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "successRun")))
+ 			.doesNotThrowAnyException();
+ 	}
+ 
+ 	@Test
+ 	void javaClassExplicitFailureMarkerStillFails() {
+-		JavaClassTaskInvok invok = new JavaClassTaskInvok();
+-		assertThatThrownBy(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "failedRun")))
++		assertThatThrownBy(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "failedRun")))
+ 			.isInstanceOf(TaskException.class);
+-		assertThatThrownBy(() -> invok.invokMethod(job("1", JavaTasks.class.getName(), "emptyRun")))
++		assertThatThrownBy(() -> javaClassInvok.invokMethod(job("1", JavaTasks.class.getName(), "emptyRun")))
+ 			.isInstanceOf(TaskException.class);
+ 	}
+ 
+@@ -49,7 +57,7 @@ class TaskInvokReturnValueTest {
+ 		SpringTasks bean = new SpringTasks();
+ 		when(context.getBean("springTasks")).thenReturn(bean);
+ 		new SpringContextHolder().setApplicationContext(context);
+-		SpringBeanTaskInvok invok = new SpringBeanTaskInvok();
++		SpringBeanTaskInvok invok = new SpringBeanTaskInvok(new JobInvokeTargetAllowlist(SPRING_TARGETS));
+ 
+ 		assertThatCode(() -> invok.invokMethod(job("2", "springTasks", "voidRun")))
+ 			.doesNotThrowAnyException();
+@@ -65,7 +73,7 @@ class TaskInvokReturnValueTest {
+ 		SpringTasks bean = new SpringTasks();
+ 		when(context.getBean("springTasks")).thenReturn(bean);
+ 		new SpringContextHolder().setApplicationContext(context);
+-		SpringBeanTaskInvok invok = new SpringBeanTaskInvok();
++		SpringBeanTaskInvok invok = new SpringBeanTaskInvok(new JobInvokeTargetAllowlist(SPRING_TARGETS));
+ 
+ 		assertThatThrownBy(() -> invok.invokMethod(job("2", "springTasks", "failedRun")))
+ 			.isInstanceOf(TaskException.class);
+diff --git a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysRegisterController.java b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysRegisterController.java
+index 8e6eaa9..13c8f54 100644
+--- a/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysRegisterController.java
++++ b/bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/controller/SysRegisterController.java
+@@ -16,12 +16,20 @@ import org.springframework.web.bind.annotation.RestController;
+  * @author 唐磊
+  * @date 2025-01-01
+  * <p>
+- * 客户端注册功能 register.user = false
++ * 客户端自助注册功能，默认关闭，仅在显式配置 register.user=true 时注册该 Controller。
++ * <p>
++ * 开启方式（二选一，cloud 与 single 一致）：
++ * <ul>
++ * <li>single：环境变量 REGISTER_USER_ENABLED=true</li>
++ * <li>cloud：在 Nacos 公共配置 application-{profile}.yml 中设置 register.user=true</li>
++ * </ul>
++ * 风险：开启后任何匿名请求都可以在默认租户内创建账号（无验证码、无频率限制），
++ * 仅建议在内网、测试环境或配合网关限流/WAF 时临时开启。
+  */
+ @RestController
+ @RequestMapping("/register")
+ @RequiredArgsConstructor
+-@ConditionalOnProperty(name = "register.user", matchIfMissing = true)
++@ConditionalOnProperty(name = "register.user", havingValue = "true")
+ public class SysRegisterController {
+ 
+     private final SysUserService userService;
+diff --git a/bixi-single/src/main/resources/application.yml b/bixi-single/src/main/resources/application.yml
+index 06097e2..68b1b5c 100644
+--- a/bixi-single/src/main/resources/application.yml
++++ b/bixi-single/src/main/resources/application.yml
+@@ -28,6 +28,13 @@ spring:
+ bixi:
+   deployment:
+     mode: single
++  security:
++    tenant:
++      # 匿名请求可用 TENANT-ID 选择租户的路径（Ant 风格，逗号分隔）。默认放行登录换发 Token 的端点和短信验证码入口；
++      # 显式配置为空表示匿名请求一律不允许选择租户（多租户账号将只能登录默认租户）。
++      anonymous-select-paths: ${BIXI_TENANT_ANONYMOUS_SELECT_PATHS:/oauth2/token,/mobile/*}
++      # 可选：限定匿名请求可选择的租户 ID（逗号分隔）。不配置表示不限制具体租户。
++      anonymous-select-tenant-ids: ${BIXI_TENANT_ANONYMOUS_SELECT_TENANT_IDS:}
+   notice:
+     default-channel: ${NOTICE_DEFAULT_CHANNEL:IN_APP}
+     receipt:
+@@ -66,6 +73,10 @@ bixi:
+ generator:
+   enabled: ${GENERATOR_ENABLED:true}
+ 
++# 自助注册默认关闭；设置为 true 才会注册 /register/user（无验证码、无频率限制，风险自担）。
++register:
++  user: ${REGISTER_USER_ENABLED:false}
++
+ workflow:
+   enabled: ${WORKFLOW_ENABLED:false}
+   database-schema-update: ${WORKFLOW_SCHEMA_UPDATE:false}
+diff --git a/bixi-ui/.env b/bixi-ui/.env
+index f6c3859..597893e 100644
+--- a/bixi-ui/.env
++++ b/bixi-ui/.env
+@@ -19,5 +19,5 @@ VITE_WEBSOCKET_ENABLE = false
+ # 是否开启SSE 消息接受
+ VITE_SSE_ENABLE = true
+ 
+-# 是否开启注册
+-VITE_REGISTER_ENABLE  = true
++# 是否开启注册（默认关闭；开启前必须同时在后端打开 register.user=true）
++VITE_REGISTER_ENABLE  = false
+diff --git a/deploy/nacos/application-dev.yml b/deploy/nacos/application-dev.yml
+index f8b96ec..d826b0e 100644
+--- a/deploy/nacos/application-dev.yml
++++ b/deploy/nacos/application-dev.yml
+@@ -29,6 +29,13 @@ spring:
+     allow-bean-definition-overriding: true
+ 
+ bixi:
++  security:
++    tenant:
++      # 匿名请求可用 TENANT-ID 选择租户的路径（Ant 风格，逗号分隔）。默认放行登录换发 Token 的端点和短信验证码入口；
++      # 显式配置为空表示匿名请求一律不允许选择租户（多租户账号将只能登录默认租户）。
++      anonymous-select-paths: ${BIXI_TENANT_ANONYMOUS_SELECT_PATHS:/oauth2/token,/mobile/*}
++      # 可选：限定匿名请求可选择的租户 ID（逗号分隔）。不配置表示不限制具体租户。
++      anonymous-select-tenant-ids: ${BIXI_TENANT_ANONYMOUS_SELECT_TENANT_IDS:}
+   sba:
+     actuator:
+       username: ${BIXI_SBA_ACTUATOR_USERNAME:${BIXI_SBA_CLIENT_USERNAME:}}
+@@ -46,6 +53,10 @@ bixi:
+ ai:
+   enabled: ${AI_ENABLED:false}
+ 
++# 自助注册默认关闭；设置为 true 才会注册 /register/user（无验证码、无频率限制，风险自担）。
++register:
++  user: ${REGISTER_USER_ENABLED:false}
++
+ management:
+   endpoint:
+     health:
+diff --git a/deploy/native/nacos/application-prod.yml b/deploy/native/nacos/application-prod.yml
+index 0fe80e3..a6a5adb 100644
+--- a/deploy/native/nacos/application-prod.yml
++++ b/deploy/native/nacos/application-prod.yml
+@@ -29,6 +29,13 @@ spring:
+     allow-bean-definition-overriding: true
+ 
+ bixi:
++  security:
++    tenant:
++      # 匿名请求可用 TENANT-ID 选择租户的路径（Ant 风格，逗号分隔）。默认放行登录换发 Token 的端点和短信验证码入口；
++      # 显式配置为空表示匿名请求一律不允许选择租户（多租户账号将只能登录默认租户）。
++      anonymous-select-paths: ${BIXI_TENANT_ANONYMOUS_SELECT_PATHS:/oauth2/token,/mobile/*}
++      # 可选：限定匿名请求可选择的租户 ID（逗号分隔）。不配置表示不限制具体租户。
++      anonymous-select-tenant-ids: ${BIXI_TENANT_ANONYMOUS_SELECT_TENANT_IDS:}
+   sba:
+     actuator:
+       username: ${BIXI_SBA_CLIENT_USERNAME}
+@@ -43,6 +50,10 @@ bixi:
+       password: ${BIXI_RELIABLE_RABBIT_PASSWORD:${RABBITMQ_PASSWORD}}
+       virtual-host: ${BIXI_RELIABLE_RABBIT_VIRTUAL_HOST:${RABBITMQ_VIRTUAL_HOST}}
+ 
++# 自助注册默认关闭；设置为 true 才会注册 /register/user（无验证码、无频率限制，风险自担）。
++register:
++  user: ${REGISTER_USER_ENABLED:false}
++
+ management:
+   endpoint:
+     health:
+-- 
+2.47.3
+

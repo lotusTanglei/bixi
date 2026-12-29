@@ -19,7 +19,7 @@ Java 17 · Spring Boot 3 · Vue 3 · cloud / single 双模式
 
 Bixi（碧玺）是一套面向企业后台和 SaaS 场景的前后端开发脚手架，后端基于 Java 17、Spring Boot 3.4、Spring Cloud Alibaba 构建，前端基于 Vue 3、TypeScript 和 Vite 构建。
 
-当前维护范围（2026-11-11，文档声明）：完善既有能力、回归验证和证据绑定；**发行暂不处理**。当前维护结果见[项目状态总账](.docs/PROJECT_STATUS.md)，历史本机预验证不能代替当前提交或四环境发行证据。
+当前维护范围（2026-11-11，文档声明）：完善既有能力、回归验证和证据绑定；**发行暂不处理**。当前维护结果见[项目状态总账](docs/PROJECT_STATUS.md)，历史本机预验证不能代替当前提交或四环境发行证据。
 
 项目支持两种部署形态：
 
@@ -64,7 +64,7 @@ Bixi（碧玺）是一套面向企业后台和 SaaS 场景的前后端开发脚�
 - `bixi-quartz`：定时任务
 - `bixi-workflow-biz`：工作流，默认关闭，通过 `workflow.enabled=true` 按需启用
 
-`bixi-ai-biz` 在 cloud 中作为独立服务运行，是否启动由 `AI_ENABLED` 控制；single 复用同一业务实现，`AI_ENABLED` 默认值为 `false`，设置为 `true` 后按需装配。Monitor 仍保持独立运行。Workflow 在 single 中复用已聚合的同一业务实现，在 cloud 中作为独立服务运行；启停配置和当前交付边界见[工作流运行说明](.docs/workflow/OPERATIONS.md)。
+`bixi-ai-biz` 在 cloud 中作为独立服务运行，是否启动由 `AI_ENABLED` 控制；single 复用同一业务实现，`AI_ENABLED` 默认值为 `false`，设置为 `true` 后按需装配。Monitor 仍保持独立运行。Workflow 在 single 中复用已聚合的同一业务实现，在 cloud 中作为独立服务运行；启停配置和当前交付边界见[工作流运行说明](docs/workflow/OPERATIONS.md)。
 
 ---
 
@@ -155,7 +155,7 @@ bixi/
 │   └── bixi-workflow-api / biz   # Workflow API 与业务服务
 ├── bixi-single/                  # 单体模式入口
 ├── bixi-ui/                      # Vue 3 管理前端
-├── bixi-project-documents/sql/   # 数据库脚本与数据字典
+├── sql/   # 数据库脚本与数据字典
 ├── .env.example                  # 环境变量模板
 ├── Makefile                      # 常用构建命令
 └── pom.xml                       # Maven 根配置
@@ -189,7 +189,7 @@ make credentials
 
 启动完成后访问 <http://localhost:8080>，API 统一前缀为 <http://localhost:8080/api>。`make credentials` 会打印本地管理员登录信息。
 
-`make verify-cloud` 会真实验证健康检查、登录、用户信息、菜单、示例任务权限、CRUD、非法请求和操作日志；Workflow 默认关闭时还会检查对应菜单隐藏和接口不可用。`make verify-cloud` 和 `make verify-single` 需要宿主机安装 `redis-cli` 并能连接验收环境的 Redis，以写入一次性图片验证码测试数据；外部 Redis 可通过 `REDIS_HOST`、`REDIS_PORT` 和 `REDIS_DATABASE` 指定。
+`make verify-cloud` 会真实验证健康检查、登录、用户信息、菜单、示例任务权限、CRUD、非法请求和操作日志；Workflow 默认关闭时还会检查对应菜单隐藏和接口不可用。验收套件依赖 dev-only 的验收影子域（`/dictAggregate`、`/publicParam`），默认关闭，必须用 `make start-cloud-acceptance`（或 `make start-single-acceptance`）启动后再跑 `make verify-*`；普通 `make start-cloud` 不会装配这些端点，请求返回 404。`make verify-cloud` 和 `make verify-single` 需要宿主机安装 `redis-cli` 并能连接验收环境的 Redis，以写入一次性图片验证码测试数据；外部 Redis 可通过 `REDIS_HOST`、`REDIS_PORT` 和 `REDIS_DATABASE` 指定。
 
 ### 2. 切换单体模式
 
@@ -230,7 +230,7 @@ make reset
 
 Ubuntu 22.04/24.04 LTS x86_64 的 cloud 与 single 原生部署，以 [原生发行指南](deploy/native/README.md) 为唯一操作入口。该指南涵盖生产构建与校验、`systemd`/Nginx 安装、cloud 的受认证 `bixi-prod` Nacos 配置、启动验收和回退；不要使用开发环境的 Nacos 配置或 Compose Nginx 文件替代发行包内容。
 
-本次稳定版只支持**全新空库首装**。原生部署须使用发行包内的 `ops/init-db.sh`，它在导入前检查数据库为空；`01_schema.sql` 含有 `DROP TABLE`，绝不可在已有数据或部分导入的数据库上重放。真实 Ubuntu 安装与回退须通过发行门禁，不能仅凭文档视为已验收。
+本次稳定版只支持**全新空库首装**。表结构与种子由 Flyway 的 `V1`–`V4` 在 `bixi-upms`（cloud）或 `bixi-single`（single）启动时创建；`baseline-on-migrate=false`，非空且没有 `flyway_schema_history` 的库会直接失败，绝不可在已有数据或部分导入的数据库上重放基线。原生部署先启动一次应用，再用发行包内的 `ops/init-db.sh` 注入运行期密钥。真实 Ubuntu 安装与回退须通过发行门禁，不能仅凭文档视为已验收。
 
 ## 源码门禁
 
@@ -245,7 +245,7 @@ make workflow-test
 make ci-gate
 ```
 
-`make generator-ci` 和 `make workflow-test` 分别验证代码生成器与 Workflow 重点链路。AI 开发约束、模块职责、常用命令和任务模板见 [AGENTS.md](AGENTS.md) 与 [.docs/5_AI_DEVELOPMENT.md](.docs/5_AI_DEVELOPMENT.md)。v1.0.0 的发行边界和验收状态分别见[发行规格](docs/superpowers/specs/2026-10-14-stable-release-design.md)与[发行验收总账](.docs/RELEASE_1_0_0_LEDGER.md)。
+`make generator-ci` 和 `make workflow-test` 分别验证代码生成器与 Workflow 重点链路。AI 开发约束、模块职责、常用命令和任务模板见 [AGENTS.md](AGENTS.md) 与 [docs/5_AI_DEVELOPMENT.md](docs/5_AI_DEVELOPMENT.md)。v1.0.0 的发行边界和验收状态分别见[发行规格](docs/plans/archive/specs/2026-10-14-stable-release-design.md)与[发行验收总账](docs/RELEASE_1_0_0_LEDGER.md)。
 
 ---
 
@@ -284,9 +284,9 @@ single 模式下 AI 默认关闭；需要 DashScope 能力时设置 `AI_ENABLED=
 | `AI_ENABLED` | `false` | 启动独立 AI 服务 | 条件装配同一 `bixi-ai-biz` 实现 | 开启时必须提供 `DASHSCOPE_API_KEY` |
 | `WORKFLOW_ENABLED` | `false` | 启动独立 Workflow 服务 | 条件装配已聚合的 Workflow 实现 | 必须同时设置 `BIXI_RELIABLE_ENABLED=true` |
 | `BIXI_RELIABLE_RABBIT_ENABLED` | `false` | Workflow 开启时必须为 `true` | 可保持 `false`，使用本地持久化适配 | 仅 cloud 使用 Rabbit 可靠适配 |
-| `WORKFLOW_SCHEMA_UPDATE` | `false` | 仅可丢弃的新库可临时开启 | 仅可丢弃的新库可临时开启 | 开发期存量库使用受控迁移；v1.0.0 只支持空库首装 |
+| `WORKFLOW_SCHEMA_UPDATE` | `false` | 保持 `false` | 保持 `false` | 引擎表已由 `V1__schema.sql` 创建；v1.0.0 只支持空库首装 |
 
-Workflow 开关修改后需要重启应用。v1.0.0 使用空库初始化；[增量迁移说明](bixi-project-documents/sql/migrations/README.md)及 `make phase2-migration-list`、`make phase2-schema-migrate` 仅供开发期已有数据库维护参考，不属于本版生产升级路径。
+Workflow 开关修改后需要重启应用。v1.0.0 使用空库初始化：结构与种子统一由 Flyway 的 `V1`–`V4` 承担，在应用启动时迁移，不再有增量迁移文件，也不属于本版生产升级路径。规则见 [Flyway 迁移说明](sql/migrations/README.md)。
 
 ### 微服务模式 Nacos 配置
 
@@ -379,16 +379,16 @@ make ci-gate
 
 ## 文档入口
 
-- [架构说明](.docs/1_ARCHITECTURE.md)
-- [AI 开发约束](.docs/5_AI_DEVELOPMENT.md)
-- [数据库脚本说明](bixi-project-documents/sql/README.md)
-- [开发期数据库增量迁移说明（非 v1.0.0 升级路径）](bixi-project-documents/sql/migrations/README.md)
-- [数据字典](bixi-project-documents/sql/DATA_DICTIONARY.md)
+- [架构说明](docs/1_ARCHITECTURE.md)
+- [AI 开发约束](docs/5_AI_DEVELOPMENT.md)
+- [数据库脚本说明](sql/README.md)
+- [Flyway 迁移说明（V1–V4 基线）](sql/migrations/README.md)
+- [数据字典](sql/DATA_DICTIONARY.md)
 - [环境变量模板](.env.example)
 - [AI 辅助开发契约](AGENTS.md)
-- [历史第一阶段发布基线（0.0.3）](.docs/6_RELEASE_BASELINE.md)
-- [Workflow 运行说明](.docs/workflow/OPERATIONS.md)
-- [Workflow 进度与验证记录](.docs/workflow/PROGRESS.md)
+- [历史第一阶段发布基线（0.0.3）](docs/6_RELEASE_BASELINE.md)
+- [Workflow 运行说明](docs/workflow/OPERATIONS.md)
+- [Workflow 进度与验证记录](docs/workflow/PROGRESS.md)
 - [许可证](LICENSE)
 
 ---
@@ -409,10 +409,10 @@ make ci-gate
 
 ## 当前限制
 
-- v1.0.0 仅支持全新空库首装；非空库不得运行初始化脚本。开发期已有数据库的[增量迁移说明](bixi-project-documents/sql/migrations/README.md)仅供历史维护参考，不属于本版受支持的升级路径。
+- v1.0.0 仅支持全新空库首装；结构与种子统一由 Flyway 的 `V1`–`V4` 承担，不再有增量迁移文件，非空库不得重放基线。规则见 [Flyway 迁移说明](sql/migrations/README.md)。
 - AI、Email、Webhook、SMS 和 WeChat 的外部供应商能力需要对应配置；仓库内的构建或接口测试不等于第三方实际送达。
-- Workflow 默认关闭。启用后必须满足可靠投递配置；模式切换和恢复应按 [Workflow 运行说明](.docs/workflow/OPERATIONS.md) 执行。
-- 静态门禁和模块测试不能替代双模 HTTP 验收、外部中间件验证或生产级高可用演练，实际覆盖范围以[进度与验证记录](.docs/workflow/PROGRESS.md)为准。
+- Workflow 默认关闭。启用后必须满足可靠投递配置；模式切换和恢复应按 [Workflow 运行说明](docs/workflow/OPERATIONS.md) 执行。
+- 静态门禁和模块测试不能替代双模 HTTP 验收、外部中间件验证或生产级高可用演练，实际覆盖范围以[进度与验证记录](docs/workflow/PROGRESS.md)为准。
 
 ---
 

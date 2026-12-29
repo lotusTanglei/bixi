@@ -13,15 +13,15 @@ const requiredDocuments = [
 // Keep this deliberate list in step with the reference implementation and guide.
 const projectReferences = [
   ['AGENTS.md', 'file'],
-  ['.docs/1_ARCHITECTURE.md', 'file'],
-  ['.docs/5_AI_DEVELOPMENT.md', 'file'],
+  ['docs/1_ARCHITECTURE.md', 'file'],
+  ['docs/5_AI_DEVELOPMENT.md', 'file'],
   ['bixi-module/bixi-upms-biz/src/main/java/com/lotus/bixi/upms/demo', 'directory'],
   ['bixi-ui/src/views/demo/task', 'directory'],
   ['bixi-ui/src/api/demo/task.ts', 'file'],
-  ['bixi-project-documents/sql/01_schema.sql', 'file'],
-  ['bixi-project-documents/sql/02_data.sql', 'file'],
-  ['bixi-project-documents/sql/03_constraints.sql', 'file'],
-  ['bixi-project-documents/sql/04_indexes.sql', 'file'],
+  ['sql/migrations/V1__schema.sql', 'file'],
+  ['sql/migrations/V2__seed.sql', 'file'],
+  ['sql/migrations/V3__constraints.sql', 'file'],
+  ['sql/migrations/V4__indexes.sql', 'file'],
   ['scripts/acceptance.mjs', 'file'],
 ];
 const requiredTargets = [

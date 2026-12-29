@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 
 const script = await readFile(new URL('./test-workflow-process-restart.sh', import.meta.url), 'utf8');
-const evidence = await readFile(new URL('../.docs/workflow/EVIDENCE-2G.md', import.meta.url), 'utf8');
+const evidence = await readFile(new URL('../docs/workflow/EVIDENCE-2G.md', import.meta.url), 'utf8');
 const makefile = await readFile(new URL('../Makefile', import.meta.url), 'utf8');
 const runtimeVerifier = await readFile(new URL('./verify-runtime-config.sh', import.meta.url), 'utf8');
 

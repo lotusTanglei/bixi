@@ -6,14 +6,23 @@ import test from 'node:test';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
-const dataSql = read('bixi-project-documents/sql/02_data.sql');
+const dataSql = read('sql/migrations/V2__seed.sql');
 const ciYaml = read('.gitlab-ci.yml');
 const dockerfile = read('deploy/docker/frontend.Dockerfile');
 
-const menuSql = [...dataSql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_menu\b[\s\S]*?;/g)]
-	.map((match) => match[0]).join('\n');
-const roleMenuSql = [...dataSql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_role_menu\b[\s\S]*?;/g)]
-	.map((match) => match[0]).join('\n');
+// 验收影子域的权限行不在生产基线里，由 sql/dev/acceptance_seed.sql 在开关打开时加载；
+// 这里把两者合并检查，避免把 dev-only 权限误判成「种子缺权限」。
+const devSeedSql = readdirSync(join(root, 'sql/dev'))
+	.filter((name) => name.endsWith('.sql'))
+	.map((name) => read(`sql/dev/${name}`))
+	.join('\n');
+
+const menuSql = [dataSql, devSeedSql]
+	.map((sql) => [...sql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_menu\b[\s\S]*?;/g)].map((match) => match[0]).join('\n'))
+	.join('\n');
+const roleMenuSql = [dataSql, devSeedSql]
+	.map((sql) => [...sql.matchAll(/INSERT\s+(?:IGNORE\s+)?INTO\s+sys_role_menu\b[\s\S]*?;/g)].map((match) => match[0]).join('\n'))
+	.join('\n');
 
 const addedMenus = [
 	[2220, 'sensitive_word_view', 2000], [2221, 'sensitive_word_add', 2000],
@@ -95,38 +104,24 @@ test('generator CI job runs the documented generator gate and the frontend Docke
 	assert.ok(argIndex >= 0 && runIndex > argIndex, 'PUBLIC_MICRO_MODE must be declared inside the build stage before docker-build.sh');
 });
 
-test('UPMS-DATA-02 department closure is seeded for new databases and rebuildable for existing ones', () => {
+test('UPMS-DATA-02 department closure is seeded for new databases', () => {
 	assert.match(
 		dataSql,
 		/INSERT INTO sys_dept_relation \(ancestor, descendant\)\s+WITH RECURSIVE dept_closure AS \(/,
-		'02_data.sql must seed the department closure'
+		'V2__seed.sql must seed the department closure'
 	);
 	assert.match(dataSql, /FROM sys_dept d\s+WHERE d\.del_flag = '0'/, 'closure seed must only cover active departments');
-	const migration = read('bixi-project-documents/sql/migrations/20261227_dept_relation_backfill.sql');
-	assert.match(migration, /CREATE PROCEDURE bixi_migrate_dept_relation_backfill_20261227/);
-	assert.match(migration, /START TRANSACTION;/);
-	assert.match(migration, /COMMIT;/);
-	assert.match(migration, /DELETE FROM sys_dept_relation;/);
-	assert.match(migration, /SIGNAL SQLSTATE '45000'/, 'the backfill must fail loudly instead of leaving a partial closure');
 });
 
-test('NOTICE-03 sys_notice carries a tenant-scoped source event key in schema and migration', () => {
-	const schema = read('bixi-project-documents/sql/01_schema.sql');
+test('NOTICE-03 sys_notice carries a tenant-scoped source event key in schema', () => {
+	const schema = read('sql/migrations/V1__schema.sql');
 	const notice = schema.slice(schema.indexOf('CREATE TABLE `sys_notice`'), schema.indexOf('CREATE TABLE `sys_user_notice`'));
 	assert.match(notice, /`source_event_id` varchar\(128\) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL/);
 	assert.match(notice, /UNIQUE KEY `uk_sys_notice_source_event` \(`tenant_id`, `source_event_id`\)/);
-	const migration = read('bixi-project-documents/sql/migrations/20261227_notice_source_event.sql');
-	assert.match(migration, /CREATE PROCEDURE bixi_migrate_notice_source_event_20261227/);
-	assert.match(migration, /information_schema\.columns/);
-	assert.match(migration, /CREATE UNIQUE INDEX uk_sys_notice_source_event/);
-	assert.match(migration, /SIGNAL SQLSTATE '45000'/);
 });
 
-test('FRONTEND-02 the retired form-design entry is neither seeded nor left behind for existing databases', () => {
+test('FRONTEND-02 the retired form-design entry is not seeded', () => {
 	assert.doesNotMatch(menuSql, /\(9006,/);
 	assert.doesNotMatch(menuSql, /'\/gen\/design\/index'/);
 	assert.doesNotMatch(roleMenuSql, /\(1,\s*9006,/);
-	const migration = read('bixi-project-documents/sql/migrations/20261227_remove_gen_design_menu.sql');
-	assert.match(migration, /CREATE PROCEDURE bixi_migrate_remove_gen_design_menu_20261227/);
-	assert.match(migration, /SIGNAL SQLSTATE '45000'/);
 });

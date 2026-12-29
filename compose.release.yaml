@@ -8,7 +8,7 @@ services:
   mysql:
     image: ${BIXI_RELEASE_MYSQL_IMAGE:?set BIXI_RELEASE_MYSQL_IMAGE}
     healthcheck:
-      test: ["CMD-SHELL", "test -f /var/lib/mysql/.bixi-init-complete && MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysqladmin ping -h 127.0.0.1 -uroot --silent"]
+      test: ["CMD-SHELL", "MYSQL_PWD=$${MYSQL_ROOT_PASSWORD} mysqladmin ping -h 127.0.0.1 -uroot --silent"]
   redis:
     image: ${BIXI_RELEASE_REDIS_IMAGE:?set BIXI_RELEASE_REDIS_IMAGE}
   rabbitmq:

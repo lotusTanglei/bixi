@@ -1,0 +1,96 @@
+[INFO] Scanning for projects...
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Build Order:
+[INFO]
+[INFO] bixi                                                               [pom]
+[INFO] bixi-common                                                        [pom]
+[INFO] bixi-common-core                                                   [jar]
+[INFO] bixi-common-seata                                                  [jar]
+[INFO]
+[INFO] ---------------------------< com.lotus:bixi >---------------------------
+[INFO] Building bixi 1.0.0                                                [1/4]
+[INFO]   from pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO]
+[INFO] --- flatten-maven-plugin:1.6.0:flatten (flatten) @ bixi ---
+[INFO] Generating flattened POM of project com.lotus:bixi:pom:1.0.0...
+[INFO]
+[INFO] -----------------------< com.lotus:bixi-common >------------------------
+[INFO] Building bixi-common 1.0.0                                         [2/4]
+[INFO]   from bixi-common/pom.xml
+[INFO] --------------------------------[ pom ]---------------------------------
+[INFO]
+[INFO] --- flatten-maven-plugin:1.6.0:flatten (flatten) @ bixi-common ---
+[INFO] Generating flattened POM of project com.lotus:bixi-common:pom:1.0.0...
+[INFO]
+[INFO] ---------------------< com.lotus:bixi-common-core >---------------------
+[INFO] Building bixi-common-core 1.0.0                                    [3/4]
+[INFO]   from bixi-common/bixi-common-core/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- maven-resources-plugin:2.6:resources (default-resources) @ bixi-common-core ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] Copying 6 resources
+[INFO]
+[INFO] --- flatten-maven-plugin:1.6.0:flatten (flatten) @ bixi-common-core ---
+[INFO] Generating flattened POM of project com.lotus:bixi-common-core:jar:1.0.0...
+[INFO]
+[INFO] --- maven-compiler-plugin:3.13.0:compile (default-compile) @ bixi-common-core ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO]
+[INFO] --- maven-resources-plugin:2.6:testResources (default-testResources) @ bixi-common-core ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] skip non existing resourceDirectory /workspace/bixi-0o02nb6l/bixi-common/bixi-common-core/src/test/resources
+[INFO]
+[INFO] --- maven-compiler-plugin:3.13.0:testCompile (default-testCompile) @ bixi-common-core ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO]
+[INFO] --- maven-surefire-plugin:2.12.4:test (default-test) @ bixi-common-core ---
+[INFO] Tests are skipped.
+[INFO]
+[INFO] --- maven-jar-plugin:2.4:jar (default-jar) @ bixi-common-core ---
+[INFO] Building jar: /workspace/bixi-0o02nb6l/bixi-common/bixi-common-core/target/bixi-common-core.jar
+[INFO]
+[INFO] --------------------< com.lotus:bixi-common-seata >---------------------
+[INFO] Building bixi-common-seata 1.0.0                                   [4/4]
+[INFO]   from bixi-common/bixi-common-seata/pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO]
+[INFO] --- maven-resources-plugin:2.6:resources (default-resources) @ bixi-common-seata ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] Copying 3 resources
+[INFO]
+[INFO] --- flatten-maven-plugin:1.6.0:flatten (flatten) @ bixi-common-seata ---
+[INFO] Generating flattened POM of project com.lotus:bixi-common-seata:jar:1.0.0...
+[INFO]
+[INFO] --- maven-compiler-plugin:3.13.0:compile (default-compile) @ bixi-common-seata ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 2 source files with javac [debug parameters release 17] to target/classes
+[INFO]
+[INFO] --- maven-resources-plugin:2.6:testResources (default-testResources) @ bixi-common-seata ---
+[INFO] Using 'UTF-8' encoding to copy filtered resources.
+[INFO] skip non existing resourceDirectory /workspace/bixi-0o02nb6l/bixi-common/bixi-common-seata/src/test/resources
+[INFO]
+[INFO] --- maven-compiler-plugin:3.13.0:testCompile (default-testCompile) @ bixi-common-seata ---
+[INFO] Recompiling the module because of changed dependency.
+[INFO] Compiling 2 source files with javac [debug parameters release 17] to target/test-classes
+[INFO]
+[INFO] --- maven-surefire-plugin:2.12.4:test (default-test) @ bixi-common-seata ---
+[INFO] Tests are skipped.
+[INFO]
+[INFO] --- maven-jar-plugin:2.4:jar (default-jar) @ bixi-common-seata ---
+[INFO] Building jar: /workspace/bixi-0o02nb6l/bixi-common/bixi-common-seata/target/bixi-common-seata.jar
+[INFO] ------------------------------------------------------------------------
+[INFO] Reactor Summary for bixi 1.0.0:
+[INFO]
+[INFO] bixi ............................................... SUCCESS [  7.007 s]
+[INFO] bixi-common ........................................ SUCCESS [  1.930 s]
+[INFO] bixi-common-core ................................... SUCCESS [  9.099 s]
+[INFO] bixi-common-seata .................................. SUCCESS [ 12.494 s]
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  32.930 s
+[INFO] Finished at: 2026-12-28T17:31:26+08:00
+[INFO] ------------------------------------------------------------------------
+EXIT=0

@@ -131,8 +131,8 @@ help.md
 .trae/
 .tmp/
 .claude/
-docs/
-.docs/users/*/notepad.md
+# docs/ 是仓库文档根，必须被跟踪；只忽略个人笔记
+docs/users/*/notepad.md
 
 # Python verification helpers
 __pycache__/

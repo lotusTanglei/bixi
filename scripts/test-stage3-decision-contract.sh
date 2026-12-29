@@ -2,8 +2,8 @@
 set -eu
 
 ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-MATRIX="$ROOT/.docs/COMPATIBILITY_MATRIX.md"
-GATE="$ROOT/.docs/EXTENSION_DECISION_GATE.md"
+MATRIX="$ROOT/docs/COMPATIBILITY_MATRIX.md"
+GATE="$ROOT/docs/EXTENSION_DECISION_GATE.md"
 
 require_text() {
     file="$1"
