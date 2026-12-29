@@ -34,6 +34,7 @@
 
 | 日期 | 路径 | 来源 | 结论一句话 |
 | --- | --- | --- | --- |
+| 2026-12-29 | [SysLog 导入修复](../evidence/20261229-fix-syslog-import/README.md) | `ai/fix-syslog-import` | cloud UPMS 与 single 编译通过，3 项审计测试通过 |
 | 2026-12-28 | `docs/evidence/20261228-control/` | `ai/control` | 掌控机制落地：台账 + 索引 + 变更政策 + 过期拦截 |
 | 2026-12-28 | `docs/evidence/20261228-s4-structure/` | `ai/s4-structure` | demo 不迁出，给方案与 common 提案 |
 | 2026-12-28 | `docs/evidence/20261228-p1-acceptance/` | `ai/p1-acceptance` | 影子域默认关闭，验收能力保留 |
