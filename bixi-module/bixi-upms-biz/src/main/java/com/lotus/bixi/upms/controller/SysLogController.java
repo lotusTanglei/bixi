@@ -9,7 +9,6 @@ import com.lotus.bixi.upms.api.entity.SysLog;
 import com.lotus.bixi.upms.api.service.OperationLogService;
 import com.lotus.bixi.upms.service.SysLogService;
 import com.lotus.bixi.common.core.util.R;
-import com.lotus.bixi.common.log.annotation.SysLog;
 import com.lotus.bixi.common.security.annotation.HasPermission;
 import com.lotus.bixi.common.security.annotation.Inner;
 import com.pig4cloud.plugin.excel.annotation.ResponseExcel;
@@ -61,7 +60,7 @@ public class SysLogController {
      * @param ids ID
      * @return success/false
      */
-    @SysLog("删除操作日志")
+    @com.lotus.bixi.common.log.annotation.SysLog("删除操作日志")
     @DeleteMapping
     @HasPermission("sys_log_del")
     public R removeByIds(@RequestBody Long[] ids) {
